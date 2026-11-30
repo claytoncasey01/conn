@@ -9,29 +9,59 @@ const page = readFileSync(new URL('../pages/Sessions.svelte', import.meta.url), 
 /** The card's markup, from the surface to the end of the list of cards */
 const card = /class="surf sess brk"[\s\S]*?<\/section>/.exec(page)?.[0] ?? ''
 
-test('the card holds its link, then a footer of the chips and the buttons', () => {
-  assert.match(card, /<a class="sess-link"[\s\S]*?<\/a>\s*<div style="display: flex; flex-wrap: wrap/)
-  assert.match(card, /<\/a>[\s\S]*?~\{usd\(s\.costUsd\)\}[\s\S]*?<StopSession /)
+/** The card's markup after its link: the footer of chips and buttons */
+const footer = card.includes('</a>') ? card.slice(card.indexOf('</a>')) : ''
+
+/** The opening tag of the card's link */
+const link = /<a class="sess-link"[^>]*>/.exec(card)?.[0] ?? ''
+
+/** The inline style of the footer's group of buttons */
+const buttonGroupStyle = /<div style="(position: relative; margin-left: auto;[^"]*)"/.exec(footer)?.[1] ?? ''
+
+test('the card, its link and its footer are found', () => {
+  assert.ok(card, 'the card')
+  assert.ok(link, 'the link')
+  assert.ok(footer.includes('<StopSession '), 'the footer')
 })
 
-test('the link opens the session from anywhere on the card the chips and buttons leave free', () => {
+test('the card holds its link, then a footer of the chips and the buttons', () => {
+  assert.match(card, /<a class="sess-link"[\s\S]*?<\/a>\s*<div style="display: flex; flex-wrap: wrap/)
+  assert.match(footer, /~\{usd\(s\.costUsd\)\}[\s\S]*?<StopSession /)
+})
+
+test('the link opens the session from anywhere on the card, the chips included', () => {
   assert.match(page, /\.sess-link::after \{ content: ''; position: absolute; inset: 0; \}/)
-  const footer = card.slice(card.indexOf('</a>'))
-  assert.equal(footer.match(/<div style="position: relative;/g)?.length, 2, 'the chips and the buttons are raised above it')
+  assert.match(footer, /<div id="sess-chips-\{s\.id\}" style="display: flex;/)
+})
+
+// The stretched link paints over whatever is not positioned, so each title and each control is raised above it.
+test('what has a title or a click of its own is raised above the stretched link', () => {
+  for (const [name, pattern] of [
+    ['the teammate badge', /<span title="A teammate[^"]*" style="position: relative;/],
+    ['the cost chip', /<span title=\{COST_NOTE\} style="position: relative;/],
+    ['the buttons', /<div style="position: relative; margin-left: auto;/],
+  ] as const) {
+    assert.match(card, pattern, name)
+  }
+})
+
+test('the link names the chips as its description', () => {
+  assert.match(link, /aria-describedby="sess-chips-\{s\.id\}"/)
 })
 
 test('nothing in the card is laid over the footer', () => {
-  const footer = card.slice(card.indexOf('</a>'))
   assert.doesNotMatch(footer, /position: absolute/)
 })
 
-test('the buttons sit on the card itself, with no fill of their own that a glass look would frost into a box', () => {
-  const buttons = /<div style="(position: relative; margin-left: auto;[^"]*)"/.exec(card)?.[1] ?? ''
-  assert.ok(buttons, 'the button group is in the footer')
-  assert.doesNotMatch(buttons, /background|var\(--panel\)/)
+test('the button group sits on the card itself, with no fill that a glass look would frost into a box', () => {
+  assert.doesNotMatch(buttonGroupStyle, /background|var\(--panel\)/)
 })
 
 test('the card shows the link\'s focus ring, which the link itself does not draw', () => {
   assert.match(page, /\.sess-link:focus-visible \{ outline: none; \}/)
-  assert.match(page, /\.sess:has\(> \.sess-link:focus-visible\) \{ outline: 2px solid/)
+  assert.match(page, /a:focus-visible, \.sess:has\(> \.sess-link:focus-visible\) \{ outline: 2px solid/)
+})
+
+test('the card places its focus ring by the look\'s focus offset, so a cut corner never clips it away', () => {
+  assert.match(page, /\.sess:has\(> \.sess-link:focus-visible\) \{ outline-offset: var\(--look-focus, 3px\); \}/)
 })
