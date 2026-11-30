@@ -162,90 +162,96 @@
           {@const accent = waiting ? 'var(--warn)' : busy ? 'var(--role-lead)' : 'color-mix(in oklab, var(--mu) 55%, var(--bg))'}
           {@const nodes = nodesFor(s.agentsTotal, s.agentsRunning)}
           {@const ctx = pct(s.ctxTokens, s.ctxWindow)}
-          <div style="position: relative; display: flex" in:bootIn={{ index: i }} out:bootOut animate:flip={{ duration: 380 }}>
-          <a
+          <!-- The card is a surface holding the link and, below it, a footer where the chips and the buttons share one wrapping row,
+               so a button takes room from the chips instead of covering them (a button cannot sit inside the link). -->
+          <div style="display: flex" in:bootIn={{ index: i }} out:bootOut animate:flip={{ duration: 380 }}>
+          <div
             class="surf sess brk"
-            href={href.overview(s.id)}
-            style="--c: {accent}; flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; padding: 18px 20px 16px; --rim: {waiting ? 'color-mix(in oklch, var(--warn) 55%, transparent)' : busy ? 'color-mix(in oklch, var(--role-lead) 40%, transparent)' : 'color-mix(in oklch, var(--edge) 18%, transparent)'}; --r: calc(var(--radius) * 1.5); --wash: linear-gradient(170deg, {waiting ? 'color-mix(in oklch, var(--warn) 12%, transparent)' : busy ? 'color-mix(in oklch, var(--role-lead) 10%, transparent)' : 'color-mix(in oklch, var(--edge) 6%, transparent)'}, color-mix(in oklch, var(--panel) 92%, transparent) 55%); backdrop-filter: var(--look-surf-blur, blur(6px)); text-decoration: none; color: inherit"
+            style="--c: {accent}; flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; box-sizing: border-box; --rim: {waiting ? 'color-mix(in oklch, var(--warn) 55%, transparent)' : busy ? 'color-mix(in oklch, var(--role-lead) 40%, transparent)' : 'color-mix(in oklch, var(--edge) 18%, transparent)'}; --r: calc(var(--radius) * 1.5); --wash: linear-gradient(170deg, {waiting ? 'color-mix(in oklch, var(--warn) 12%, transparent)' : busy ? 'color-mix(in oklch, var(--role-lead) 10%, transparent)' : 'color-mix(in oklch, var(--edge) 6%, transparent)'}, color-mix(in oklch, var(--panel) 92%, transparent) 55%); backdrop-filter: var(--look-surf-blur, blur(6px))"
           >
             <div class="stripe" style="position: absolute; left: 0; top: 0; width: 100%; height: 2px; background: linear-gradient(90deg, {accent}, transparent); box-shadow: 0 0 12px color-mix(in oklch, {accent} calc(100% * var(--glow)), transparent)"></div>
 
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
-              <div style="display: flex; align-items: center; gap: 10px; min-width: 0">
-                <span class="led" style="flex-shrink: 0; width: 9px; height: 9px; background: {dot}; box-shadow: 0 0 10px color-mix(in oklch, {dot} calc(100% * var(--glow)), transparent)"></span>
-                <span data-content class="hud" style="font-weight: 700; font-size: 22px; letter-spacing: calc(var(--tracking) * 0.2857); color: color-mix(in oklab, var(--tx) 50%, var(--bright)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{s.name}</span>
-                {#if s.team}
-                  <span title="A teammate: its own claude, started by a lead" style="flex-shrink: 0; padding: 1px 6px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) {TEAMMATE_COLORS.border}; background: {TEAMMATE_COLORS.bg}; font-size: 10px; letter-spacing: calc(var(--tracking) * 0.8571); color: {TEAMMATE_COLORS.fg}">{TEAMMATE_LABEL}</span>
+            <a class="sess-link" href={href.overview(s.id)} style="flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 14px; text-decoration: none; color: inherit">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+                <div style="display: flex; align-items: center; gap: 10px; min-width: 0">
+                  <span class="led" style="flex-shrink: 0; width: 9px; height: 9px; background: {dot}; box-shadow: 0 0 10px color-mix(in oklch, {dot} calc(100% * var(--glow)), transparent)"></span>
+                  <span data-content class="hud" style="font-weight: 700; font-size: 22px; letter-spacing: calc(var(--tracking) * 0.2857); color: color-mix(in oklab, var(--tx) 50%, var(--bright)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{s.name}</span>
+                  {#if s.team}
+                    <span title="A teammate: its own claude, started by a lead" style="flex-shrink: 0; padding: 1px 6px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) {TEAMMATE_COLORS.border}; background: {TEAMMATE_COLORS.bg}; font-size: 10px; letter-spacing: calc(var(--tracking) * 0.8571); color: {TEAMMATE_COLORS.fg}">{TEAMMATE_LABEL}</span>
+                  {/if}
+                </div>
+                <span style="flex-shrink: 0; font-size: 11px; letter-spacing: calc(var(--tracking) * 0.8571); color: {dot}" class="cap">{waiting ? 'Needs input' : busy ? 'Live' : 'Idle'}</span>
+              </div>
+
+              <div style="font-size: 12px; color: var(--mu); overflow: hidden; text-overflow: ellipsis; white-space: nowrap">⎇ {s.branch || '—'}</div>
+              <div style="font-size: 12px; line-height: 1.45; color: var(--tx); min-height: 34px"><span class="g-bullet" aria-hidden="true" style="color: {dot}"></span>{waiting ? `waiting · ${s.waitingFor ?? 'input needed'}` : s.activity || (busy ? 'working' : 'idle')}</div>
+
+              <div style="display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: center">
+                <div aria-hidden="true" style="flex-shrink: 0; width: 96px; display: flex; flex-direction: column; align-items: center">
+                  <div style="width: 34px; height: 14px; border-radius: calc(var(--radius) * 0.75); background: var(--role-lead); box-shadow: 0 0 12px color-mix(in oklch, var(--role-lead) calc(60% * var(--glow)), transparent)"></div>
+                  <div style="width: 2px; height: 8px; background: color-mix(in oklch, var(--edge) 50%, transparent)"></div>
+                  <div style="height: 2px; width: {Math.max(0, (nodes.length - 1) * 26)}px; background: color-mix(in oklch, var(--edge) 50%, transparent)"></div>
+                  <div style="display: flex; gap: 12px; margin-top: 0">
+                    {#each nodes as n, i (i)}
+                      <div style="display: flex; flex-direction: column; align-items: center"><div style="width: 2px; height: 7px; background: color-mix(in oklch, var(--edge) 50%, transparent)"></div><div style="width: 14px; height: 14px; border-radius: calc(var(--radius) * 0.75); background: {ST[n]}; box-shadow: {n === 'run' ? '0 0 10px color-mix(in oklch, var(--edge) calc(70% * var(--glow)), transparent)' : 'none'}"></div></div>
+                    {/each}
+                  </div>
+                </div>
+                <div style="flex: 1; min-width: 150px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+                  <div>
+                    <div style="font-size: 10px; letter-spacing: var(--tracking); color: color-mix(in oklab, var(--mu) 85%, var(--panel))" class="cap">Agents</div>
+                    <div class="hud" style="font-weight: 700; font-size: 19px; margin-top: 2px; color: color-mix(in oklab, var(--edge) 45%, var(--bright))">{s.agentsTotal ? `${s.agentsRunning} / ${s.agentsTotal}` : '0'}</div>
+                  </div>
+                  <div>
+                    <div style="font-size: 10px; letter-spacing: var(--tracking); color: color-mix(in oklab, var(--mu) 85%, var(--panel))" class="cap">Advisor</div>
+                    <div class="hud" style="font-weight: 700; font-size: 19px; margin-top: 2px; color: color-mix(in oklab, var(--role-advisor) 50%, var(--bright))">{s.advisorCalls}</div>
+                  </div>
+                  <div>
+                    <div style="font-size: 10px; letter-spacing: var(--tracking); color: color-mix(in oklab, var(--mu) 85%, var(--panel))" class="cap">Up</div>
+                    <div class="hud" style="font-weight: 700; font-size: 19px; margin-top: 2px">{dur(live.now - s.startedAt)}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--mu)">
+                <span style="letter-spacing: calc(var(--tracking) * 0.8571)">{modelName(s.model)}</span>
+                <div class="seg" style="flex: 1; height: 4px; position: relative"><div style="position: absolute; left: 0; top: 0; bottom: 0; width: {ctx}%; overflow: hidden"><div style="width: 400px; height: 100%; background: repeating-linear-gradient(90deg,var(--tx) 0 var(--look-seg-on, 8px),transparent var(--look-seg-on, 8px) 8px)"></div></div></div>
+                <span>CTX {tokens(s.ctxTokens)}{s.ctxWindow ? ` / ${tokens(s.ctxWindow)}` : ''}</span>
+              </div>
+            </a>
+
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 20px; padding: 12px 0 14px; border-top: 1px var(--border-style) color-mix(in oklch, var(--edge) 14%, transparent)">
+              <div style="position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px">
+                {#if s.mode !== 'default'}
+                <span style="padding: 4px 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) color-mix(in oklch, var(--role-lead) 40%, transparent); background: color-mix(in oklch, var(--role-lead) 10%, transparent); color: color-mix(in oklab, var(--role-lead) 65%, var(--bright)); font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714)">⏵⏵ {modeLabel(s.mode)}</span>
+                {/if}
+                {#if s.pr}
+                  <span style="padding: 4px 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) color-mix(in oklch, var(--ac) 45%, transparent); background: color-mix(in oklch, var(--ac) 10%, transparent); color: color-mix(in oklab, var(--ac) 60%, var(--bright)); font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714)">PR #{s.pr.number}</span>
+                {:else}
+                  <span style="padding: 4px 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) color-mix(in oklch, var(--edge) 18%, transparent); background: transparent; color: color-mix(in oklab, var(--mu) 75%, var(--panel)); font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714)" class="cap">No PR</span>
+                {/if}
+                <span title={COST_NOTE} style="padding: 4px 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) color-mix(in oklch, var(--edge) 22%, transparent); background: transparent; color: var(--tx); font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714)">~{usd(s.costUsd)}{s.costPartial ? '+' : ''}</span>
+                {#if s.shells > 0}
+                  <span style="padding: 4px 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) color-mix(in oklch, var(--edge) 22%, transparent); background: transparent; color: var(--tx); font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714)">{s.shells} SHELL{s.shells === 1 ? '' : 'S'}</span>
                 {/if}
               </div>
-              <span style="flex-shrink: 0; font-size: 11px; letter-spacing: calc(var(--tracking) * 0.8571); color: {dot}" class="cap">{waiting ? 'Needs input' : busy ? 'Live' : 'Idle'}</span>
-            </div>
-
-            <div style="font-size: 12px; color: var(--mu); overflow: hidden; text-overflow: ellipsis; white-space: nowrap">⎇ {s.branch || '—'}</div>
-            <div style="font-size: 12px; line-height: 1.45; color: var(--tx); min-height: 34px"><span class="g-bullet" aria-hidden="true" style="color: {dot}"></span>{waiting ? `waiting · ${s.waitingFor ?? 'input needed'}` : s.activity || (busy ? 'working' : 'idle')}</div>
-
-            <div style="display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: center">
-              <div aria-hidden="true" style="flex-shrink: 0; width: 96px; display: flex; flex-direction: column; align-items: center">
-                <div style="width: 34px; height: 14px; border-radius: calc(var(--radius) * 0.75); background: var(--role-lead); box-shadow: 0 0 12px color-mix(in oklch, var(--role-lead) calc(60% * var(--glow)), transparent)"></div>
-                <div style="width: 2px; height: 8px; background: color-mix(in oklch, var(--edge) 50%, transparent)"></div>
-                <div style="height: 2px; width: {Math.max(0, (nodes.length - 1) * 26)}px; background: color-mix(in oklch, var(--edge) 50%, transparent)"></div>
-                <div style="display: flex; gap: 12px; margin-top: 0">
-                  {#each nodes as n, i (i)}
-                    <div style="display: flex; flex-direction: column; align-items: center"><div style="width: 2px; height: 7px; background: color-mix(in oklch, var(--edge) 50%, transparent)"></div><div style="width: 14px; height: 14px; border-radius: calc(var(--radius) * 0.75); background: {ST[n]}; box-shadow: {n === 'run' ? '0 0 10px color-mix(in oklch, var(--edge) calc(70% * var(--glow)), transparent)' : 'none'}"></div></div>
-                  {/each}
-                </div>
-              </div>
-              <div style="flex: 1; min-width: 150px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
-                <div>
-                  <div style="font-size: 10px; letter-spacing: var(--tracking); color: color-mix(in oklab, var(--mu) 85%, var(--panel))" class="cap">Agents</div>
-                  <div class="hud" style="font-weight: 700; font-size: 19px; margin-top: 2px; color: color-mix(in oklab, var(--edge) 45%, var(--bright))">{s.agentsTotal ? `${s.agentsRunning} / ${s.agentsTotal}` : '0'}</div>
-                </div>
-                <div>
-                  <div style="font-size: 10px; letter-spacing: var(--tracking); color: color-mix(in oklab, var(--mu) 85%, var(--panel))" class="cap">Advisor</div>
-                  <div class="hud" style="font-weight: 700; font-size: 19px; margin-top: 2px; color: color-mix(in oklab, var(--role-advisor) 50%, var(--bright))">{s.advisorCalls}</div>
-                </div>
-                <div>
-                  <div style="font-size: 10px; letter-spacing: var(--tracking); color: color-mix(in oklab, var(--mu) 85%, var(--panel))" class="cap">Up</div>
-                  <div class="hud" style="font-weight: 700; font-size: 19px; margin-top: 2px">{dur(live.now - s.startedAt)}</div>
-                </div>
+              <div style="position: relative; margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px">
+                {#if s.team?.leadId}
+                  <a class="tab" href={href.overview(s.team.leadId)} aria-label="Open the lead of {s.name}" style="display: flex; align-items: center; min-height: 28px; padding: 0 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) {TEAMMATE_COLORS.border}; color: {TEAMMATE_COLORS.fg}; font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714); text-decoration: none"><span class="cap">Lead <span class="g-fwd" aria-hidden="true"></span></span></a>
+                {/if}
+                {#if notLinked(s)}
+                  <span title={NOT_LINKED_WHY} style="font-size: 11px; color: var(--mu)">{NOT_LINKED}</span>
+                {/if}
+                {#if s.hosted}
+                  <button type="button" class="tab cap" onclick={() => toggleTerminal(s.id)} aria-pressed={terminalPanel.open === s.id} aria-label="Terminal of {s.name}" style="display: flex; align-items: center; min-height: 28px; padding: 0 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) color-mix(in oklch, var(--edge) 40%, transparent); background: {terminalPanel.open === s.id ? 'color-mix(in oklch, var(--edge) 14%, transparent)' : 'transparent'}; color: color-mix(in oklab, var(--edge) 55%, var(--bright)); font: inherit; font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714); cursor: pointer">Terminal</button>
+                  {#if interruptOnRow(s)}
+                    <InterruptButton id={s.id} compact />
+                  {/if}
+                {/if}
+                <StopSession id={s.id} name={s.name} busy={hot} compact />
               </div>
             </div>
-
-            <div style="display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--mu)">
-              <span style="letter-spacing: calc(var(--tracking) * 0.8571)">{modelName(s.model)}</span>
-              <div class="seg" style="flex: 1; height: 4px; position: relative"><div style="position: absolute; left: 0; top: 0; bottom: 0; width: {ctx}%; overflow: hidden"><div style="width: 400px; height: 100%; background: repeating-linear-gradient(90deg,var(--tx) 0 var(--look-seg-on, 8px),transparent var(--look-seg-on, 8px) 8px)"></div></div></div>
-              <span>CTX {tokens(s.ctxTokens)}{s.ctxWindow ? ` / ${tokens(s.ctxWindow)}` : ''}</span>
-            </div>
-
-            <div style="display: flex; flex-wrap: wrap; gap: 6px; padding-top: 12px; border-top: 1px var(--border-style) color-mix(in oklch, var(--edge) 14%, transparent)">
-              {#if s.mode !== 'default'}
-              <span style="padding: 4px 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) color-mix(in oklch, var(--role-lead) 40%, transparent); background: color-mix(in oklch, var(--role-lead) 10%, transparent); color: color-mix(in oklab, var(--role-lead) 65%, var(--bright)); font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714)">⏵⏵ {modeLabel(s.mode)}</span>
-              {/if}
-              {#if s.pr}
-                <span style="padding: 4px 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) color-mix(in oklch, var(--ac) 45%, transparent); background: color-mix(in oklch, var(--ac) 10%, transparent); color: color-mix(in oklab, var(--ac) 60%, var(--bright)); font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714)">PR #{s.pr.number}</span>
-              {:else}
-                <span style="padding: 4px 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) color-mix(in oklch, var(--edge) 18%, transparent); background: transparent; color: color-mix(in oklab, var(--mu) 75%, var(--panel)); font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714)" class="cap">No PR</span>
-              {/if}
-              <span title={COST_NOTE} style="padding: 4px 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) color-mix(in oklch, var(--edge) 22%, transparent); background: transparent; color: var(--tx); font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714)">~{usd(s.costUsd)}{s.costPartial ? '+' : ''}</span>
-              {#if s.shells > 0}
-                <span style="padding: 4px 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) color-mix(in oklch, var(--edge) 22%, transparent); background: transparent; color: var(--tx); font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714)">{s.shells} SHELL{s.shells === 1 ? '' : 'S'}</span>
-              {/if}
-            </div>
-          </a>
-          <div style="position: absolute; right: 14px; bottom: 12px; display: flex; align-items: center; gap: 8px; justify-content: flex-end; max-width: calc(100% - 28px); padding: 2px 0 2px 8px; background: color-mix(in oklch, var(--panel) 96%, transparent)">
-            {#if s.team?.leadId}
-              <a class="tab" href={href.overview(s.team.leadId)} aria-label="Open the lead of {s.name}" style="display: flex; align-items: center; min-height: 28px; padding: 0 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) {TEAMMATE_COLORS.border}; color: {TEAMMATE_COLORS.fg}; font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714); text-decoration: none"><span class="cap">Lead <span class="g-fwd" aria-hidden="true"></span></span></a>
-            {/if}
-            {#if notLinked(s)}
-              <span title={NOT_LINKED_WHY} style="font-size: 11px; color: var(--mu)">{NOT_LINKED}</span>
-            {/if}
-            {#if s.hosted}
-              <button type="button" class="tab cap" onclick={() => toggleTerminal(s.id)} aria-pressed={terminalPanel.open === s.id} aria-label="Terminal of {s.name}" style="display: flex; align-items: center; min-height: 28px; padding: 0 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) color-mix(in oklch, var(--edge) 40%, transparent); background: {terminalPanel.open === s.id ? 'color-mix(in oklch, var(--edge) 14%, transparent)' : 'transparent'}; color: color-mix(in oklab, var(--edge) 55%, var(--bright)); font: inherit; font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714); cursor: pointer">Terminal</button>
-              {#if interruptOnRow(s)}
-                <InterruptButton id={s.id} compact />
-              {/if}
-            {/if}
-            <StopSession id={s.id} name={s.name} busy={hot} compact /></div>
+          </div>
           </div>
         {/each}
       </section>
@@ -257,6 +263,11 @@
 <style>
   :global {
     a:focus-visible { outline: 2px solid color-mix(in oklab, var(--edge) 55%, var(--bright)); outline-offset: 3px; }
+    /* The link is not all of the card: it stretches over the rest, under the footer's chips and buttons (positioned, so they
+       paint above it and keep their own clicks and titles), and its focus ring is drawn on the card, where the look places it. */
+    .sess-link::after { content: ''; position: absolute; inset: 0; }
+    .sess-link:focus-visible { outline: none; }
+    .sess:has(> .sess-link:focus-visible) { outline: 2px solid color-mix(in oklab, var(--edge) 55%, var(--bright)); outline-offset: var(--look-focus, 3px); }
     .sess { transition: transform .18s, border-color .18s, box-shadow .18s; }
     .sess:hover { transform: translateY(calc(-3px * var(--look-lift, 0))); --lit: 0 0 34px color-mix(in oklch, var(--edge) calc(20% * var(--glow)), transparent); }
     @media (prefers-reduced-motion: reduce) { .sess { transition: none; } }
