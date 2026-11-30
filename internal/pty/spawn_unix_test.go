@@ -502,9 +502,17 @@ func TestRealTerminalIsTheOwnersOnly(t *testing.T) {
 
 // A program that is not Go, with no runtime of its own, holds no more than stdin, stdout and
 // stderr: ls lists /dev/fd in the session exactly as it does when os/exec starts it with nothing
-// but those three (ls opens one or two of its own to read the folder).
+// but those three (ls opens one or two of its own to read the folder). The baseline is taken
+// after the spawn's sweep, since os/exec passes on what this process inherited without
+// close-on-exec (a CI runner's descriptors) and the sweep, which a parallel test's spawn may or
+// may not have made yet, keeps those from the session.
 func TestRealNonGoChildHoldsOnlyItsTerminal(t *testing.T) {
 	t.Parallel()
+
+	err := pty.MarkCloseOnExec()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	baseline, err := exec.CommandContext(t.Context(), "/bin/ls", "-1", "/dev/fd").Output()
 	if err != nil {

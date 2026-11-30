@@ -14,3 +14,7 @@ func SweepWithoutListing() error {
 		limit: descriptorLimit,
 	})
 }
+
+// MarkCloseOnExec is the spawn's close-on-exec sweep, so a test can see this process as a spawn
+// leaves it.
+func MarkCloseOnExec() error { return markCloseOnExec() }
