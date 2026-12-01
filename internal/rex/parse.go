@@ -410,35 +410,6 @@ func readSessionID(raw []byte) (string, error) {
 	return identifier, nil
 }
 
-// ParseRun reads the reply of rex run --json: the id of the first block it made.
-func ParseRun(raw []byte) (string, error) {
-	object, err := readObject(raw)
-	if err != nil {
-		return "", err
-	}
-
-	blocks, err := listField(object, "block_ids")
-	if err != nil {
-		return "", err
-	}
-
-	if len(blocks) == 0 {
-		return "", shapeError("block_ids is empty")
-	}
-
-	block, isText := blocks[0].(string)
-	if !isText {
-		return "", shapeError("the first of block_ids is not text")
-	}
-
-	err = checkID(block, blockPrefix)
-	if err != nil {
-		return "", err
-	}
-
-	return block, nil
-}
-
 // Place decides where a new session opens, from the setting (ConnLabel or PlacementSession),
 // the id of the session the person picked, and the sessions Rex has. The conn setting, and any
 // setting it does not know, opens in the first session labelled ConnLabel, or says to make

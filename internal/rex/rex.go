@@ -19,8 +19,9 @@ import (
 
 const (
 	// rexTimeout bounds one rex call, and bringing Rex to the front. rex ends a request itself
-	// after its own --timeout, 10 s by default, so this is longer: a slow server is reported in
-	// rex's own words, and this stops a rex that hangs before it gets there.
+	// after its own --timeout, 10 s by default, and says why on stderr; Conn's bound exceeds
+	// it so that Conn receives rex's own error rather than stopping rex first. It still stops
+	// a rex that hangs past its own limit.
 	rexTimeout = 15 * time.Second
 
 	// maxOutputBytes caps what one rex call may print. A read asks for readBytes at a time.
@@ -30,10 +31,21 @@ const (
 	// 80 lines of a wide terminal is a few KiB.
 	readBytes = 16 << 10
 
-	// maxReadCalls bounds the blob_read calls of one read. Rex counts max_bytes on the JSON
-	// text, where one byte takes at most 6 (\u001b), so readBytes come in at most 7 replies;
-	// up to utf8.UTFMax-1 more step a start that falls inside a character.
-	maxReadCalls = 12
+	// maxEscapedBytes is the most bytes JSON writes for one raw byte of text: a control
+	// character, as \u001b. Rex counts a reply's max_bytes on the JSON text.
+	maxEscapedBytes = 6
+
+	// minReplyBytes is the fewest raw bytes a blob_read reply that is not the last carries:
+	// readBytes of JSON at maxEscapedBytes each, less a character it stops short of, since a
+	// reply ends on a character.
+	minReplyBytes = readBytes/maxEscapedBytes - (utf8.UTFMax - 1)
+
+	// tailReplies is the most replies a tail of readBytes takes.
+	tailReplies = (readBytes + minReplyBytes - 1) / minReplyBytes
+
+	// maxReadCalls bounds the blob_read calls of one read: the replies of the tail, and
+	// utf8.UTFMax-1 more that step a start falling inside a character onto the next one.
+	maxReadCalls = tailReplies + utf8.UTFMax - 1
 
 	// errorUnits is how much of rex's error an open shows, as the sessions' app errors are cut.
 	errorUnits = 200
@@ -518,7 +530,10 @@ func OpenWith(rex Runner, placement func() (string, string)) termapp.Opener {
 			"--label", sessionarg.SafeName(name, ""), jsonFlag, "--",
 		}, args...)
 
-		_, result = ask(ctx, rex, "rex run", runArgs, ParseRun)
+		// rex run exiting 0 has opened the window and started the program, whatever it printed:
+		// its reply is not read, so a reply Conn does not understand never offers a line that
+		// would start the same program a second time.
+		result = rex(ctx, runArgs, "")
 		if result.Err != nil {
 			return failedOpen(result, dir, args)
 		}

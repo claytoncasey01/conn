@@ -424,54 +424,6 @@ func TestParseBlockSession(t *testing.T) {
 	}
 }
 
-func TestParseRun(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name    string
-		raw     string
-		fixture string
-		want    string
-		wantErr error
-	}{
-		{
-			"the captured reply", "", "run.json",
-			"block:00000000-0000-4000-8000-000000000012", nil,
-		},
-		{
-			"the first of several blocks",
-			`{"block_ids":["` + blockID + `","block:00000000-0000-4000-8000-000000000012"]}`, "",
-			blockID, nil,
-		},
-		{"not JSON", `{`, "", "", rex.ErrShape},
-		{"not an object", `[]`, "", "", rex.ErrShape},
-		{"no block ids", `{"window_id":"x"}`, "", "", rex.ErrShape},
-		{"block ids that is text", `{"block_ids":"` + blockID + `"}`, "", "", rex.ErrShape},
-		{"no block", `{"block_ids":[]}`, "", "", rex.ErrShape},
-		{"a block id that is a number", `{"block_ids":[4]}`, "", "", rex.ErrShape},
-		{
-			"a block id without the prefix",
-			`{"block_ids":["00000000-0000-4000-8000-000000000012"]}`, "", "", rex.ErrShape,
-		},
-		{"a session id in its place", `{"block_ids":["` + sessionID + `"]}`, "", "", rex.ErrShape},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			got, err := rex.ParseRun(reply(t, tt.raw, tt.fixture))
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("error = %v, want %v", err, tt.wantErr)
-			}
-
-			if got != tt.want {
-				t.Errorf("block = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestPlace(t *testing.T) {
 	t.Parallel()
 

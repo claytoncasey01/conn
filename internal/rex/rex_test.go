@@ -673,6 +673,12 @@ func TestOpenPlaces(t *testing.T) {
 			[][]string{sessionList, runArgs(connSessionID)},
 			goneText,
 		},
+		{
+			"a run that exits 0 with a reply not in Rex's shape", placed(rex.ConnLabel, ""),
+			[]run.Result{listed, answered(`{"block_ids":3}`)},
+			[][]string{sessionList, runArgs(connSessionID)},
+			"",
+		},
 	}
 
 	for _, tt := range tests {
@@ -685,6 +691,14 @@ func TestOpenPlaces(t *testing.T) {
 			got := open(t.Context(), "my name!", "/work", []string{"claude", "--name", "my name!"})
 			if !got.OK {
 				t.Fatalf("not opened: %+v", got)
+			}
+
+			if got.Error != "" {
+				t.Errorf("Error = %q, want none", got.Error)
+			}
+
+			if got.ManualCommand != "" {
+				t.Errorf("ManualCommand = %q, want none", got.ManualCommand)
 			}
 
 			if got.Note != tt.wantNote {
