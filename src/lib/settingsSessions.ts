@@ -104,7 +104,7 @@ export interface RexSession {
   label: string
 }
 
-/** One line of the "A session of my own" list: `gone` marks the saved id that Rex no longer lists. */
+/** One line of the "A session of my own" list: `label` is what the line shows, and `gone` marks the saved id that Rex no longer lists. */
 export interface RexSessionChoice extends RexSession {
   gone: boolean
 }
@@ -114,12 +114,24 @@ const CONN_LABEL = 'conn'
 
 const GONE_LABEL = 'a session that no longer exists'
 
+// A Rex session id's prefix, and how many hex digits of the UUID after it tell two sessions with one label apart.
+const ID_PREFIX = 'session:'
+const SHORT_ID_DIGITS = 8
+
 /**
  * The Rex sessions offered as "A session of my own", by label, in the order Rex listed them. The session labelled conn is left out (choosing conn
  * is the other placement), unless it is the saved one. A saved id Rex does not list is kept, last, so the draft never drops it.
  */
 export function rexSessionChoices(list: readonly RexSession[], saved: string): RexSessionChoice[] {
-  const choices = list.filter((s) => s.label !== CONN_LABEL || s.id === saved).map((s) => ({ id: s.id, label: s.label, gone: false }))
+  const offered = list.filter((s) => s.label !== CONN_LABEL || s.id === saved)
+  const choices = offered.map((s) => ({ id: s.id, label: shownLabel(s, offered), gone: false }))
   if (saved === '' || list.some((s) => s.id === saved)) return choices
   return [...choices, { id: saved, label: GONE_LABEL, gone: true }]
+}
+
+/** What a Rex session's line shows: its label; its id when it has none; and its label with the start of its id when another offered shares it. */
+function shownLabel(s: RexSession, offered: readonly RexSession[]): string {
+  if (s.label === '') return s.id
+  const shared = offered.filter((o) => o.label === s.label).length > 1
+  return shared ? `${s.label} (${s.id.slice(ID_PREFIX.length, ID_PREFIX.length + SHORT_ID_DIGITS)})` : s.label
 }

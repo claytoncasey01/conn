@@ -142,6 +142,33 @@ test('with no saved Rex session the list is as it came, and an empty list is emp
   assert.deepEqual(rexSessionChoices([], REX_SESSION), [{ id: REX_SESSION, label: 'a session that no longer exists', gone: true }])
 })
 
+test('a Rex session without a label is offered by its id, and labels that repeat each show the start of their id', () => {
+  const unlabelled = { id: OTHER_SESSION, label: '' }
+  const twin = { id: 'session:33333333-4444-4555-8666-777777777777', label: 'personal' }
+  const rows: { list: { id: string; label: string }[]; want: string[] }[] = [
+    { list: [unlabelled], want: [OTHER_SESSION] },
+    { list: [LISTED[0], twin], want: ['personal (0b1f2c3d)', 'personal (33333333)'] },
+    { list: [LISTED[0], unlabelled, twin, LISTED[1]], want: ['personal (0b1f2c3d)', OTHER_SESSION, 'personal (33333333)', 'work'] },
+    // The conn session left out does not make another session's label a repeat.
+    { list: [{ id: twin.id, label: 'conn' }, { ...LISTED[0], label: 'conn' }], want: [] },
+  ]
+  for (const row of rows) {
+    assert.deepEqual(
+      rexSessionChoices(row.list, '').map((c) => c.label),
+      row.want,
+    )
+  }
+  // A saved conn session is offered, so a second one with that label is a repeat.
+  assert.deepEqual(
+    rexSessionChoices([{ id: twin.id, label: 'conn' }, { ...LISTED[0], label: 'conn' }], twin.id).map((c) => c.label),
+    ['conn'],
+  )
+  assert.deepEqual(
+    rexSessionChoices([{ id: twin.id, label: 'work' }, LISTED[1], { id: REX_SESSION, label: 'conn' }], REX_SESSION).map((c) => c.label),
+    ['work (33333333)', 'work (11111111)', 'conn'],
+  )
+})
+
 test('the Rex session conn made is not offered as a session of my own, since choosing conn is the other placement', () => {
   const connId = 'session:22222222-3333-4444-8555-666666666666'
   const withConn = [{ id: connId, label: 'conn' }, ...LISTED]
