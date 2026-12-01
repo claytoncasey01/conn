@@ -25,8 +25,9 @@ const (
 	// PlacementSession is the setting that opens sessions in a Rex session the person picked.
 	PlacementSession = settings.PlaceSession
 
-	// maxSessions bounds how many sessions one session.list reply may hold.
-	maxSessions = 256
+	// MaxSessions bounds how many sessions one session.list reply may hold, and so how many Rex
+	// sessions Settings offers to pick from.
+	MaxSessions = 256
 
 	// maxClients bounds how many clients one client.list reply may hold.
 	maxClients = 1000
@@ -235,7 +236,7 @@ func TailLines(data string, cut bool, lines int) (string, error) {
 	return kept, nil
 }
 
-// ParseSessions reads session.list's reply, at most maxSessions, else ErrTooMany.
+// ParseSessions reads session.list's reply, at most MaxSessions, else ErrTooMany.
 func ParseSessions(raw []byte) ([]Session, error) {
 	object, err := readObject(raw)
 	if err != nil {
@@ -247,8 +248,8 @@ func ParseSessions(raw []byte) ([]Session, error) {
 		return nil, err
 	}
 
-	if len(entries) > maxSessions {
-		return nil, fmt.Errorf("%w: %d sessions, at most %d", ErrTooMany, len(entries), maxSessions)
+	if len(entries) > MaxSessions {
+		return nil, fmt.Errorf("%w: %d sessions, at most %d", ErrTooMany, len(entries), MaxSessions)
 	}
 
 	sessions := make([]Session, 0, len(entries))

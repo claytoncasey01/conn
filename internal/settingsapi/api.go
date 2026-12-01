@@ -25,9 +25,6 @@ const (
 	// maxSeen is the most repositories the page is offered.
 	maxSeen = 200
 
-	// maxRexSessions is the most Rex sessions the page is offered.
-	maxRexSessions = 200
-
 	// maxRexErrorUnits is the most UTF-16 units of a Rex error the page is told.
 	maxRexErrorUnits = 300
 
@@ -206,8 +203,9 @@ type rexSessionsBody struct {
 	Error    string       `json:"error,omitempty"`
 }
 
-// rexSessions answers the Rex sessions. A Rex that cannot be run is a 200 with no sessions and
-// its error cut to maxRexErrorUnits, so the page can say why.
+// rexSessions answers the Rex sessions, at most rex.MaxSessions (what a session.list reply may
+// hold, so a source other than rex is held to it too). A Rex that cannot be run is a 200 with no
+// sessions and its error cut to maxRexErrorUnits, so the page can say why.
 func (a *API) rexSessions(ctx context.Context) Reply {
 	if a.deps.RexSessions == nil {
 		return refuse(http.StatusNotFound, "not found")
@@ -221,10 +219,10 @@ func (a *API) rexSessions(ctx context.Context) Reply {
 		}}
 	}
 
-	rows := make([]rexSession, 0, min(len(listed), maxRexSessions))
+	rows := make([]rexSession, 0, min(len(listed), rex.MaxSessions))
 
 	for _, session := range listed {
-		if len(rows) >= maxRexSessions {
+		if len(rows) >= rex.MaxSessions {
 			break
 		}
 

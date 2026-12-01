@@ -94,12 +94,12 @@ func TestRexSessionsAreCapped(t *testing.T) {
 
 	world := newWorld(withAllow("acme/*"))
 	world.rex = func(context.Context) ([]rex.Session, error) {
-		return make([]rex.Session, settingsapi.MaxRexSessions+50), nil
+		return make([]rex.Session, rex.MaxSessions+50), nil
 	}
 
 	_, body := rexSessionsReply(t, world)
-	if got := strings.Count(body, `"id"`); got != settingsapi.MaxRexSessions {
-		t.Errorf("sessions = %d, want %d", got, settingsapi.MaxRexSessions)
+	if got := strings.Count(body, `"id"`); got != rex.MaxSessions {
+		t.Errorf("sessions = %d, want %d", got, rex.MaxSessions)
 	}
 }
 
