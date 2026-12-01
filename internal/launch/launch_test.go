@@ -8,10 +8,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/claytoncasey01/conn/internal/cmux"
+	"github.com/claytoncasey01/conn/internal/argv"
 	"github.com/claytoncasey01/conn/internal/launch"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/settings"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 const (
@@ -60,16 +61,18 @@ func (r *rig) opener() launch.Opener {
 
 			return hostedID, nil
 		},
-		Cmux: func(_ context.Context, name, cwd, command string) cmux.Opened {
+		Cmux: func(_ context.Context, name, cwd string, args []string) termapp.Opened {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 
-			r.cmuxCalls = append(r.cmuxCalls, []string{name, cwd, command})
+			r.cmuxCalls = append(r.cmuxCalls, []string{name, cwd, argv.ShellLine(args)})
 			if !r.cmuxOK {
-				return cmux.Opened{OK: false, Error: errCmuxDown.Error(), ManualCommand: "pasted"}
+				return termapp.Opened{
+					OK: false, Error: errCmuxDown.Error(), ManualCommand: "pasted", Note: "",
+				}
 			}
 
-			return cmux.Opened{OK: true, Error: "", ManualCommand: ""}
+			return termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: ""}
 		},
 		LookPath: func(string) (string, error) { return r.found, r.foundErr },
 		Environ:  func() []string { return []string{"HOME=/home/me", "CONN_PORT=7777"} },

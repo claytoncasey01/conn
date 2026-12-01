@@ -20,9 +20,9 @@ import (
 	"strings"
 
 	"github.com/claytoncasey01/conn/internal/argv"
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/settings"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 const (
@@ -80,7 +80,7 @@ type Deps struct {
 	// Start starts a session on a terminal Conn hosts (pty.Host.Start).
 	Start func(ctx context.Context, spec pty.Spec) (pty.ID, error)
 	// Cmux opens a command in a new cmux workspace.
-	Cmux cmux.Opener
+	Cmux termapp.Opener
 	// LookPath finds a program named without a folder, as exec.LookPath does.
 	LookPath func(file string) (string, error)
 	// Environ is the environment a hosted session starts from (the login environment);
@@ -281,10 +281,10 @@ func findProgram(lookPath func(string) (string, error), program string) (string,
 	return found, nil
 }
 
-// startInTerminal opens spec in a new cmux workspace, with the program as one shell line; when
+// startInTerminal opens spec in a new cmux workspace, with the program and its arguments; when
 // cmux fails, cmux leaves the line to paste.
 func startInTerminal(ctx context.Context, deps Deps, spec pty.Spec) Opened {
-	opened := deps.Cmux(ctx, spec.Name, spec.Dir, argv.ShellLine(spec.Argv))
+	opened := deps.Cmux(ctx, spec.Name, spec.Dir, spec.Argv)
 
 	return Opened{
 		OK: opened.OK, Where: settings.WhereTerminal, HostedID: "", Place: placeCmux,

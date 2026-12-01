@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/reviews"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 // The rest of the launch tests, on the rig in more_launch_test.go.
@@ -183,7 +183,7 @@ func TestDLaunchCmuxFailureGivesTheManualCommand(t *testing.T) {
 	manual := "cd " + dWorktree + " && claude --name pr-412-acme--widget-app --model sonnet " +
 		"-- 'Read .conn/prompt.md and follow it exactly.'"
 	rig := dNewRig()
-	rig.opened = cmux.Opened{OK: false, Error: "cmux not found", ManualCommand: manual}
+	rig.opened = termapp.Opened{OK: false, Error: "cmux not found", ManualCommand: manual, Note: ""}
 
 	got := rig.launch(t, nil)
 	want := reviews.LaunchResult{
