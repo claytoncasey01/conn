@@ -301,7 +301,8 @@ func TestAnOldTerminalCommandIsNeverRead(t *testing.T) {
 	}
 
 	if !slices.Equal(loaded.Dropped, []string{"sessions.terminalCommand is no longer read: " +
-		"sessions set to open in your terminal open in cmux, and saving this section drops it"}) {
+		"a session set to open in a terminal opens in the terminal app chosen in Settings, " +
+		"and saving this section drops it"}) {
 		t.Fatalf("dropped %q", loaded.Dropped)
 	}
 

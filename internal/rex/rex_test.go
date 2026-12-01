@@ -631,6 +631,12 @@ func runArgs(session string) []string {
 	}
 }
 
+// newTab is the block of the empty tab new.json made with the session.
+const newTab = "block:00000000-0000-4000-8000-000000000013"
+
+// tabNote starts the note of a new conn session whose empty tab was not closed.
+const tabNote = "the new Rex session conn keeps an empty tab, which Conn could not close: "
+
 func TestOpenPlaces(t *testing.T) {
 	t.Parallel()
 
@@ -638,6 +644,10 @@ func TestOpenPlaces(t *testing.T) {
 	noConn := `{"sessions":[{"session_id":"` + sessionID + `","label":"work"}]}`
 	listed := answered(fixture(t, "session_list.json"))
 	ran := answered(fixture(t, "run.json"))
+	made := answered(fixture(t, "new.json"))
+	newConn := []string{noAutostart, "new", "conn", "--json"}
+	closeTab := []string{noAutostart, "block", "close", "-s", newTab, newTab}
+	gone := placed(rex.PlacementSession, "session:00000000-0000-4000-8000-000000000009")
 
 	tests := []struct {
 		name      string
@@ -653,12 +663,29 @@ func TestOpenPlaces(t *testing.T) {
 			"",
 		},
 		{
-			"in a new conn session", placed(rex.ConnLabel, ""),
-			[]run.Result{
-				answered(noConn), answered(fixture(t, "new.json")), ran,
-			},
-			[][]string{sessionList, {noAutostart, "new", "conn", "--json"}, runArgs(newSessionID)},
+			"in a new conn session, its empty tab closed", placed(rex.ConnLabel, ""),
+			[]run.Result{answered(noConn), made, ran, answered("")},
+			[][]string{sessionList, newConn, runArgs(newSessionID), closeTab},
 			"",
+		},
+		{
+			"in a new conn session whose empty tab will not close", placed(rex.ConnLabel, ""),
+			[]run.Result{answered(noConn), made, ran, failed("Error: busy\nmore")},
+			[][]string{sessionList, newConn, runArgs(newSessionID), closeTab},
+			tabNote + "Error: busy",
+		},
+		{
+			"in a new conn session whose reply names no tab", placed(rex.ConnLabel, ""),
+			[]run.Result{answered(noConn), answered(`{"session_id":"` + newSessionID + `"}`), ran},
+			[][]string{sessionList, newConn, runArgs(newSessionID)},
+			tabNote + "rex new: " + rex.ErrShape.Error() +
+				": initial_windows is missing or not a list",
+		},
+		{
+			"in a new conn session when the session picked is gone, its tab not closed", gone,
+			[]run.Result{answered(noConn), made, ran, failed("Error: busy")},
+			[][]string{sessionList, newConn, runArgs(newSessionID), closeTab},
+			goneText + "; " + tabNote + "Error: busy",
 		},
 		{
 			"in the session picked", placed(rex.PlacementSession, sessionID),
@@ -667,8 +694,7 @@ func TestOpenPlaces(t *testing.T) {
 			"",
 		},
 		{
-			"in conn when the session picked is gone",
-			placed(rex.PlacementSession, "session:00000000-0000-4000-8000-000000000009"),
+			"in conn when the session picked is gone", gone,
 			[]run.Result{listed, ran},
 			[][]string{sessionList, runArgs(connSessionID)},
 			goneText,

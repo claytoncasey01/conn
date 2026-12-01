@@ -391,6 +391,50 @@ func ParseNew(raw []byte) (string, error) {
 	return readSessionID(raw)
 }
 
+// ParseNewTab reads the reply of rex new --json: the block of the tab the session was made
+// with, the first block of its first window.
+func ParseNewTab(raw []byte) (string, error) {
+	object, err := readObject(raw)
+	if err != nil {
+		return "", err
+	}
+
+	windows, err := listField(object, "initial_windows")
+	if err != nil {
+		return "", err
+	}
+
+	if len(windows) == 0 {
+		return "", shapeError("initial_windows is empty")
+	}
+
+	window, isObject := windows[0].(*js.Object)
+	if !isObject {
+		return "", shapeError("the first window is not an object")
+	}
+
+	blocks, err := listField(window, "block_ids")
+	if err != nil {
+		return "", err
+	}
+
+	if len(blocks) == 0 {
+		return "", shapeError("the first window has no block")
+	}
+
+	block, isText := blocks[0].(string)
+	if !isText {
+		return "", shapeError("the first block id is not text")
+	}
+
+	err = checkID(block, blockPrefix)
+	if err != nil {
+		return "", err
+	}
+
+	return block, nil
+}
+
 // readSessionID is the session id at the top of a reply.
 func readSessionID(raw []byte) (string, error) {
 	object, err := readObject(raw)

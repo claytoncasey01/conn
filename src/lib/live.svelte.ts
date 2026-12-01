@@ -1,7 +1,7 @@
 import { api } from './api.ts'
 import { startStream } from './stream.ts'
 import { onSnapshot } from './notify.svelte.ts'
-import { answerBody, parseAnswer, parseOk, type AnswerResult } from './ask.ts'
+import { answerBody, parseAnswer, parseOpened, type AnswerResult } from './ask.ts'
 import { parseEntryAction, type EntryActionResult } from './entryAction.ts'
 import { fetchEntry as readEntry } from './entry.ts'
 import { repoBody } from './runLegs.ts'
@@ -52,7 +52,7 @@ export async function stopSession(sessionId: string, force: boolean): Promise<{ 
   return r.ok ? { ok: true } : { ok: false, busy: !!j.busy, error: j.error ?? `HTTP ${r.status}` }
 }
 
-/** Type a message into the session's own terminal (inside Conn, or cmux). The server refuses anything it cannot send safely. */
+/** Type a message into the session's own terminal (inside Conn, or cmux or Rex). The server refuses anything it cannot send safely. */
 export async function replySession(sessionId: string, text: string): Promise<{ ok: boolean; error?: string }> {
   try {
     const r = await api(`/api/sessions/${sessionId}/reply`, {
@@ -82,11 +82,11 @@ export async function answerSession(sessionId: string, askId: string, choice: st
   }
 }
 
-/** Make the session's cmux workspace the active one. */
-export async function openTerminal(sessionId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+/** Bring the session's terminal forward: its cmux workspace, or its tab in its Rex session. The text says which. */
+export async function openTerminal(sessionId: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   try {
     const r = await api(`/api/sessions/${sessionId}/terminal`, { method: 'POST', headers: { 'x-conn': '1' } })
-    return parseOk(r.status, await r.json().catch(() => null))
+    return parseOpened(r.status, await r.json().catch(() => null))
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'request failed' }
   }

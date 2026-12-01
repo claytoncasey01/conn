@@ -63,7 +63,7 @@ What you need besides the binary:
 Optional:
 
 - `gh`, signed in. Needed for My PRs, Reviews and the PR links on sessions.
-- cmux. Only if you set sessions to open in your terminal (Settings, Where sessions open), or to reply to a session you started in cmux yourself. Sessions Conn starts run inside Conn by default and need no terminal app.
+- cmux or Rex. Only if you set sessions to open in your terminal (Settings, Where sessions open), or to reply to a session you started in cmux or Rex yourself. Sessions Conn starts run inside Conn by default and need no terminal app.
 - The claude.ai Slack and Atlassian connectors. Needed for the Slack scans in Reviews and for Open work.
 
 ## Build from source
@@ -92,7 +92,7 @@ Open work, Reviews, My PRs and History's RESUME start Claude Code sessions, and 
 - Quitting Conn (Cmd-Q, or Ctrl-C or SIGTERM to `conn serve`) stops every session, after writing down which ones ran. A second Ctrl-C or SIGTERM to `conn serve` while it stops them quits at once, once that list is written: the sessions still running end as their terminals hang up.
 - The next launch resumes those sessions on their own conversations. The page says how many, and offers **Stop all**. *Resume on launch* in Settings turns this off.
 
-Settings, *Where sessions open*, can send new sessions to cmux instead, or show the command to paste into any terminal. How the terminal is protected, and what is kept on disk, is in [SECURITY.md](SECURITY.md#sessions-inside-conn).
+Settings, *Where sessions open*, can send new sessions to cmux or Rex instead, or show the command to paste into any terminal. How the terminal is protected, and what is kept on disk, is in [SECURITY.md](SECURITY.md#sessions-inside-conn).
 
 ## What Conn touches
 
@@ -117,7 +117,7 @@ Most settings are on the Settings page. A few come from the environment:
 | `CONN_TRANSCRIPTS` | `~/.claude/projects` | Where Claude Code's transcripts are read from |
 | `CONN_CLAUDE` | `claude` | The Claude Code binary. Inside Conn it must be `claude` itself or a wrapper that `exec`s it |
 | `CONN_CMUX` | `cmux` | The cmux binary: for sessions set to open in your terminal, and replies to sessions you run in cmux |
-| `CONN_REX` | `rex` | The rex binary: for replies to sessions you run in Rex |
+| `CONN_REX` | `rex` | The rex binary: for sessions set to open in Rex, and replies to sessions you run in Rex |
 | `CONN_SUMMARY_MODEL` | Haiku | Model for History summaries |
 | `CONN_THEME_INDEX` | `claytoncasey01/conn-themes` | Gallery repository, or `off` |
 | `CONN_UPDATE_CHECK` | on | `off` stops the app's check for a newer release |

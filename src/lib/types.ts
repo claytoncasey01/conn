@@ -79,7 +79,7 @@ export interface SessionSummary {
   status: SessionStatus
   /** Why it is waiting: 'permission prompt', 'input needed', 'sandbox request', 'dialog open'; null otherwise */
   waitingFor: string | null
-  /** Running in a cmux surface the dashboard can type into, or hosted inside Conn and still running */
+  /** Running in a cmux or Rex terminal the dashboard can type into, or hosted inside Conn and still running */
   canReply: boolean
   /** Set on a session Conn hosts on a terminal of its own; absent on every other */
   hosted?: boolean

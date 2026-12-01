@@ -232,7 +232,7 @@ func (s *store) tick(ctx context.Context) {
 	s.refreshProcs(now)
 
 	// The host's sessions are read before the registry, so a hosted session is known as one
-	// before anything can look it up as a cmux one.
+	// before anything can look it up in a terminal app.
 	changed := s.refreshHosted()
 
 	if s.refreshRegistry(ctx, now) {

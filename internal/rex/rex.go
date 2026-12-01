@@ -72,6 +72,9 @@ const (
 	// --autostart, true by default).
 	noAutostart = "--autostart=false"
 
+	// tabNote starts the note of a new conn session whose empty tab Conn could not close.
+	tabNote = "the new Rex session conn keeps an empty tab, which Conn could not close: "
+
 	// noLine is why a failed open offers no command to paste.
 	noLine = "; the folder or the command holds a character other than printable ASCII, so " +
 		"there is no command to paste"
@@ -152,10 +155,15 @@ func OpsWith(rex Runner, front func(ctx context.Context) run.Result) termapp.Ops
 		// session: a close never ends a Rex session.
 		Close: func(ctx context.Context, at termapp.Terminal) run.Result {
 			return onBlock(at, func(block string) run.Result {
-				return rex(ctx, []string{blockCommand, "close", "-s", block, block}, "")
+				return closeBlock(ctx, rex, block)
 			})
 		},
 	}
+}
+
+// closeBlock closes block alone. Closing a session's last block leaves the session.
+func closeBlock(ctx context.Context, rex Runner, block string) run.Result {
+	return rex(ctx, []string{blockCommand, "close", "-s", block, block}, "")
 }
 
 // onBlock is action on the block terminal names, or ErrNotBlock when it names none.
@@ -520,7 +528,7 @@ func OpenWith(rex Runner, placement func() (string, string)) termapp.Opener {
 			panic("rex.Open: no program to run")
 		}
 
-		where, result := placeSession(ctx, rex, placement)
+		where, tab, result := placeSession(ctx, rex, placement)
 		if result.Err != nil {
 			return failedOpen(result, dir, args)
 		}
@@ -538,44 +546,114 @@ func OpenWith(rex Runner, placement func() (string, string)) termapp.Opener {
 			return failedOpen(result, dir, args)
 		}
 
-		return termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: where.Note}
+		note := where.Note
+		if where.Create {
+			note = joinNotes(note, closeTab(ctx, rex, tab))
+		}
+
+		return termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: note}
 	}
 }
 
-// placeSession is where a new session opens, with the conn session made first when it must be.
+// newTab is the empty tab rex new made the conn session with, or why its reply named none.
+type newTab struct {
+	block string
+	err   error
+}
+
+// created is rex new's reply: the session, and the tab it was made with.
+type created struct {
+	session string
+	tab     newTab
+}
+
+// parseCreated reads rex new's reply. A reply without a tab still made the session.
+func parseCreated(raw []byte) (created, error) {
+	session, err := ParseNew(raw)
+	if err != nil {
+		return created{session: "", tab: newTab{block: "", err: nil}}, err
+	}
+
+	block, err := ParseNewTab(raw)
+	if err != nil {
+		err = fmt.Errorf("rex new: %w", err)
+	}
+
+	return created{session: session, tab: newTab{block: block, err: err}}, nil
+}
+
+// placeSession is where a new session opens, with the conn session made first when it must be,
+// and the empty tab that made it.
 func placeSession(
 	ctx context.Context, rex Runner, placement func() (string, string),
-) (Placement, run.Result) {
+) (Placement, newTab, run.Result) {
 	setting, picked := placement()
+	none := newTab{block: "", err: nil}
 
 	args := apiCall("session.list")
 
 	sessions, result := ask(ctx, rex, "rex api call session.list", args, ParseSessions)
 	if result.Err != nil {
-		return Placement{SessionID: "", Create: false, Note: ""}, result
+		return Placement{SessionID: "", Create: false, Note: ""}, none, result
 	}
 
 	where := Place(setting, picked, sessions)
 	if !where.Create {
-		return where, result
+		return where, none, result
 	}
 
-	session, result := ask(ctx, rex, "rex new", []string{"new", ConnLabel, jsonFlag}, ParseNew)
-	where.SessionID = session
+	made, result := ask(ctx, rex, "rex new", []string{"new", ConnLabel, jsonFlag}, parseCreated)
+	where.SessionID = made.session
 
-	return where, result
+	return where, made.tab, result
 }
 
-// failedOpen is the outcome of an open that failed: the first line of why, and the line to
-// paste instead, unless it holds a byte other than printable ASCII (argv.PastableLine).
-func failedOpen(result run.Result, dir string, args []string) termapp.Opened {
+// closeTab closes the empty tab a new conn session was made with, once the session's own window
+// is open beside it, and closes no other block. It is "" when the tab closed, else the note
+// saying the tab stays: the session opened all the same.
+func closeTab(ctx context.Context, rex Runner, tab newTab) string {
+	if tab.err != nil {
+		return tabNote + firstLine(tab.err.Error())
+	}
+
+	result := closeBlock(ctx, rex, tab.block)
+	if result.Err != nil {
+		return tabNote + reasonOf(result)
+	}
+
+	return ""
+}
+
+// joinNotes is both notes, either of which may be empty.
+func joinNotes(first, second string) string {
+	if first == "" || second == "" {
+		return first + second
+	}
+
+	return first + "; " + second
+}
+
+// reasonOf is why a rex call failed: the first line of what it said, cut.
+func reasonOf(result run.Result) string {
 	why := js.Trim(result.Stderr)
 	if why == "" {
 		why = js.Trim(result.Err.Error())
 	}
 
-	why, _, _ = strings.Cut(why, "\n")
-	why = js.Cut(why, errorUnits)
+	return firstLine(why)
+}
+
+// firstLine is the first line of text, cut to errorUnits.
+func firstLine(text string) string {
+	line, _, _ := strings.Cut(js.Trim(text), "\n")
+
+	return js.Cut(line, errorUnits)
+}
+
+// failedOpen is the outcome of an open that failed: the first line of why, and the line to
+// paste instead, unless it holds a byte other than printable ASCII (argv.PastableLine).
+func failedOpen(result run.Result, dir string, args []string) termapp.Opened {
+	why := reasonOf(result)
 
 	line := argv.ShellLine([]string{"cd", dir}) + " && " + argv.ShellLine(args)
 	if !argv.PastableLine(line) {

@@ -1,0 +1,24 @@
+
+  Ran 1 shell command
+
+⏺ I ran touch probe-done.txt. It finished without errors, so probe-done.txt now
+  exists in the working directory.
+
+✻ Churned for 2s · done 4:38 PM
+
+❯ Use the AskUserQuestion tool to ask me one question: "Red or blue?", with the
+  options Red (Pick red) and Blue (Pick blue). Do nothing else.
+────────────────────────────────────────────────────────────────────────────────
+ ☐ Color
+
+Red or blue?
+
+❯ 1. Red
+     Pick red
+  2. Blue
+     Pick blue
+  3. Type something.
+────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

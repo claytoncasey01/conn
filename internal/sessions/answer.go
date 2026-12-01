@@ -92,8 +92,8 @@ func refuse(reply Reply) (sendPlan, *Reply) { return sendPlan{}, &reply }
 
 func refuseText(reply Reply) (string, *Reply) { return "", &reply }
 
-// answerTarget is the rest of answerStart: the session must be waiting, in a cmux surface, and
-// not already being sent to.
+// answerTarget is the rest of answerStart: the session must be waiting, in a terminal Conn
+// found, and not already being sent to.
 func (s *store) answerTarget(pid string, session *Session, message string) (sendPlan, *Reply) {
 	if session.reg.Status != regWaiting {
 		return refuse(conflictAsk(textNotWaiting, nil))
@@ -101,8 +101,8 @@ func (s *store) answerTarget(pid string, session *Session, message string) (send
 
 	terminal := s.terminalOf(session)
 	if terminal == nil {
-		return refuse(failure(http.StatusConflict, "this session is not running in a cmux "+
-			"workspace, so there is no terminal to answer in"))
+		return refuse(failure(http.StatusConflict,
+			textNoTerminal+"there is no terminal to answer in"))
 	}
 
 	// One send per session at a time, shared with reply: two clicks must not both pass the
@@ -183,7 +183,7 @@ func (s *store) readAgain(plan sendPlan, screen string, stamp, now float64) *ask
 		}
 	}
 
-	// A hosted session has a terminal of its own: it shares no cmux workspace.
+	// A hosted session has a terminal of its own: it shares no terminal app's group.
 	shared := plan.shared
 	if plan.hosted == "" {
 		if !shared {

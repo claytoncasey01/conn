@@ -576,6 +576,55 @@ func TestParseNew(t *testing.T) {
 	}
 }
 
+func TestParseNewTab(t *testing.T) {
+	t.Parallel()
+
+	window := func(blocks string) string {
+		return `{"session_id":"session:00000000-0000-4000-8000-000000000003",` +
+			`"initial_windows":[{"window_id":"window:00000000-0000-4000-8000-000000000023",` +
+			`"block_ids":` + blocks + `}]}`
+	}
+
+	tests := []struct {
+		name    string
+		raw     string
+		fixture string
+		want    string
+		wantErr error
+	}{
+		{"the captured reply", "", "new.json", "block:00000000-0000-4000-8000-000000000013", nil},
+		{"not JSON", `{`, "", "", rex.ErrShape},
+		{
+			"no windows", `{"session_id":"session:00000000-0000-4000-8000-000000000003"}`, "", "",
+			rex.ErrShape,
+		},
+		{"an empty list of windows", `{"initial_windows":[]}`, "", "", rex.ErrShape},
+		{"a window that is not an object", `{"initial_windows":[3]}`, "", "", rex.ErrShape},
+		{"no blocks", window(`[]`), "", "", rex.ErrShape},
+		{"a block that is not text", window(`[7]`), "", "", rex.ErrShape},
+		{"a session id in its place", window(`["` + sessionID + `"]`), "", "", rex.ErrShape},
+		{
+			"an id in capitals", window(`["block:00000000-0000-4000-8000-00000000001A"]`), "", "",
+			rex.ErrShape,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := rex.ParseNewTab(reply(t, tt.raw, tt.fixture))
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("error = %v, want %v", err, tt.wantErr)
+			}
+
+			if got != tt.want {
+				t.Errorf("tab = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestAnIdTheSettingsTakeIsAnIdRexReads: the settings and this package each hold what a Rex
 // session's id looks like, so a session the person picked in Settings is one Place can find.
 func TestAnIdTheSettingsTakeIsAnIdRexReads(t *testing.T) {

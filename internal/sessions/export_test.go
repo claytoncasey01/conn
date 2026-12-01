@@ -1,6 +1,10 @@
 package sessions
 
-import "context"
+import (
+	"context"
+
+	"github.com/claytoncasey01/conn/internal/termapp"
+)
 
 // KeptRows are the ids of the hosted sessions whose last row the session list keeps.
 func KeptRows(ctx context.Context, loop *Loop) []string {
@@ -25,3 +29,9 @@ func CmuxIDOf(environment []string, name string) (string, bool) {
 
 // CloseFailure is closeFailure.
 func CloseFailure(err error) Reply { return closeFailure(err) }
+
+// FocusedText is focusedText.
+func FocusedText(app termapp.App, printed string) string { return focusedText(app, printed) }
+
+// MaxRexSessionUnits is maxRexSessionUnits.
+const MaxRexSessionUnits = maxRexSessionUnits

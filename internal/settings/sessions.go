@@ -110,8 +110,9 @@ func readSessions(raw any, present bool, found *problems) Sessions {
 
 	_, retired := object.Get(retiredTerminalCommand)
 	if retired {
-		found.addf("sessions.terminalCommand is no longer read: sessions set to open in your " +
-			"terminal open in cmux, and saving this section drops it")
+		found.addf("sessions.terminalCommand is no longer read: a session set to open in a " +
+			"terminal opens in the terminal app chosen in Settings, and saving this section " +
+			"drops it")
 	}
 
 	value.ResumeOnLaunch = boolField(object, "resumeOnLaunch", true, SectionSessions, found)

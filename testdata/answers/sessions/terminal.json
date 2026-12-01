@@ -1,0 +1,46 @@
+{
+  "noTerminalAnswer": {
+    "status": 409,
+    "body": {
+      "error": "this session is not running in a cmux or Rex terminal, so there is no terminal to answer in"
+    }
+  },
+  "noTerminalClose": {
+    "status": 409,
+    "body": {
+      "error": "this session is not running in a cmux or Rex terminal, so there is nothing to close"
+    }
+  },
+  "noTerminalOpen": {
+    "status": 409,
+    "body": {
+      "error": "this session is not running in a cmux or Rex terminal, so there is no terminal to open"
+    }
+  },
+  "noTerminalReply": {
+    "status": 409,
+    "body": {
+      "error": "this session is not running in a cmux or Rex terminal, so there is no terminal to type into"
+    }
+  },
+  "openedCmux": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "text": "cmux workspace selected"
+    }
+  },
+  "openedRex": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "text": "Rex: the tab is selected in the Rex session conn"
+    }
+  },
+  "rexNotRunning": {
+    "status": 502,
+    "body": {
+      "error": "Rex would not open it: the Rex app is not running"
+    }
+  }
+}

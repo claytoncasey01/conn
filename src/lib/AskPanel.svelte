@@ -106,7 +106,7 @@
     st = begin(st)
     const r = await openTerminal(session.id)
     sending = false
-    st = r.ok ? { ...st, opened: true } : { ...st, error: r.error }
+    st = r.ok ? { ...st, opened: r.text } : { ...st, error: r.error }
   }
 
   const replyS = $derived({ id: session.id, name: session.name, status: session.status, waitingFor: session.waitingFor, canReply: session.canReply, hosted: session.hosted, ask: ask ?? st.last })
@@ -138,8 +138,8 @@
           {/if}
         {/if}
 
-        {#if view.view === 'nocmux'}
-          <div class="line">not running inside Conn or in a cmux terminal, so it cannot be answered here</div>
+        {#if view.view === 'noterminal'}
+          <div class="line">not running inside Conn or in a cmux or Rex terminal, so it cannot be answered here</div>
         {:else if view.view === 'pending'}
           {#if pending === 'unread'}
             <div class="line dim">The screen has not been read yet.</div>

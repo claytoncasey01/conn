@@ -91,7 +91,7 @@ type Session struct {
 	claim     *teamClaim
 	// hosted is the id the host issued when this is a session Conn hosts, else "". It is set
 	// from the host's own record of the process, never from what the process prints or holds,
-	// and such a session is never looked up as a cmux one.
+	// and such a session is never looked up in a terminal app.
 	hosted pty.ID
 }
 

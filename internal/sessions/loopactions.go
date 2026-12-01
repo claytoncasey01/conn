@@ -3,15 +3,16 @@ package sessions
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/claytoncasey01/conn/internal/ask"
 	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
-// The actions on a live session. Each makes its checks on the loop's goroutine, runs ps and
-// cmux off it, and comes back to the loop for anything that reads or changes the session list.
-// They go on after the page that asked has gone.
+// The actions on a live session. Each makes its checks on the loop's goroutine, runs ps and the
+// terminal app off it, and comes back to the loop for anything that reads or changes the session
+// list. They go on after the page that asked has gone.
 
 // Stop sends SIGTERM to a session (see store.stop).
 func (l *Loop) Stop(ctx context.Context, pid string, force bool) Reply {
@@ -26,9 +27,9 @@ func (l *Loop) Stop(ctx context.Context, pid string, force bool) Reply {
 	return reply
 }
 
-// Reply types a message into a session's own terminal: only where cmux can name the exact
-// surface, only into an empty prompt, and never text the prompt would read as a shell escape or
-// slash command.
+// Reply types a message into a session's own terminal: only where its terminal app can name the
+// exact terminal, only into an empty prompt, and never text the prompt would read as a shell escape
+// or slash command.
 func (l *Loop) Reply(ctx context.Context, pid string, text any) Reply {
 	if sessionID, hosted := hostedID(pid); hosted {
 		return l.replyHosted(ctx, sessionID, text)
@@ -149,8 +150,8 @@ func (l *Loop) Answer(ctx context.Context, pid string, body AnswerBody) Reply {
 	return done()
 }
 
-// OpenTerminal makes the session's cmux workspace the one in front, so its terminal can be
-// answered by hand. Nothing is typed.
+// OpenTerminal brings the session's terminal to the front, so it can be answered by hand: its
+// cmux workspace, or its tab in its Rex session. The reply's text says which. Nothing is typed.
 func (l *Loop) OpenTerminal(ctx context.Context, pid string) Reply {
 	if sessionID, hosted := hostedID(pid); hosted {
 		return l.openHosted(ctx, sessionID)
@@ -170,8 +171,7 @@ func (l *Loop) OpenTerminal(ctx context.Context, pid string) Reply {
 
 		terminal = state.terminalOf(session)
 		if terminal == nil {
-			reply = failure(http.StatusConflict, "this session is not running in a cmux "+
-				"workspace, so there is no terminal to open")
+			reply = failure(http.StatusConflict, textNoTerminal+"there is no terminal to open")
 		}
 	})
 
@@ -185,7 +185,27 @@ func (l *Loop) OpenTerminal(ctx context.Context, pid string) Reply {
 			terminal.App.Name()+" would not open it: "+appError(result))
 	}
 
-	return done()
+	reply = done()
+	reply.Body.Set("text", focusedText(terminal.App, result.Stdout))
+
+	return reply
+}
+
+// maxRexSessionUnits caps the name of a Rex session a focus reply shows. Rex gives the label
+// the person chose, which nothing else bounds.
+const maxRexSessionUnits = 100
+
+// focusedText says what a focus selected. cmux shows the session's workspace; Rex makes the
+// session's tab the active one in its Rex session, whose name its focus printed, since the
+// window in front may show another Rex session.
+func focusedText(app termapp.App, printed string) string {
+	if app == termapp.Rex {
+		name, _, _ := strings.Cut(js.Trim(printed), "\n")
+
+		return "Rex: the tab is selected in the Rex session " + js.Cut(name, maxRexSessionUnits)
+	}
+
+	return "cmux workspace selected"
 }
 
 // InputState is what a session's input box shows right now (ask.PromptEmpty, PromptDraft or
@@ -252,10 +272,11 @@ func (s *store) readPrompt(ctx context.Context, plan sendPlan) (string, bool) {
 	return ask.PromptState(read.Stdout), true
 }
 
-// CloseWorkspace closes a session's whole cmux workspace, or stops a hosted session through the
-// host (closeHosted). cmux refuses a workspace with a
-// running process, so this uses --force, which ends every process in it: another live session in
-// the same workspace is a refusal. The screen is read again right before the close.
+// CloseWorkspace closes a session's terminal, or stops a hosted session through the host
+// (closeHosted). In cmux that is the whole workspace: cmux refuses a workspace with a running
+// process, so the close uses --force, which ends every process in it, and another live session
+// in the same workspace is a refusal. In Rex it is the session's block. The screen is read again
+// right before the close.
 func (l *Loop) CloseWorkspace(ctx context.Context, pid string) Reply {
 	if sessionID, hosted := hostedID(pid); hosted {
 		return l.closeHosted(ctx, sessionID)
@@ -317,8 +338,8 @@ func (s *store) closeStart(pid string) (sendPlan, Reply, bool) {
 
 	terminal := s.terminalOf(session)
 	if terminal == nil {
-		return sendPlan{}, failure(http.StatusConflict, "this session is not running in a cmux "+
-			"workspace, so there is nothing to close"), false
+		return sendPlan{}, failure(http.StatusConflict, textNoTerminal+"there is nothing to close"),
+			false
 	}
 
 	if s.closing[pid] {
