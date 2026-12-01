@@ -291,12 +291,27 @@ func TestParseSessionsLimit(t *testing.T) {
 	}
 }
 
-// clientsOf is a client.list reply holding count connected app clients.
+// clientsOf is a client.list reply holding count connected local app clients.
 func clientsOf(count int) []byte {
-	entry := `{"connection_state":"connected","info":{"kind":"app"}}`
+	entry := `{"connection_state":"connected","info":{"kind":"app"},` +
+		`"principal":{"transport":"unix"}}`
 	entries := strings.TrimSuffix(strings.Repeat(entry+",", count), ",")
 
 	return []byte(`{"clients":[` + entries + `]}`)
+}
+
+// The clients of client.list's reply the rows build: connected, with what makes each local or
+// not.
+const (
+	localApp = `{"connection_state":"connected","info":{"kind":"app","platform":"macos"},` +
+		`"principal":{"kind":"peer","transport":"unix"}}`
+	remoteApp = `{"connection_state":"connected","info":{"kind":"app","platform":"macos"},` +
+		`"principal":{"kind":"peer","transport":"tcp"}}`
+)
+
+// clientsReply is a client.list reply holding clients.
+func clientsReply(clients ...string) string {
+	return `{"clients":[` + strings.Join(clients, ",") + `]}`
 }
 
 func TestParseAppClients(t *testing.T) {
@@ -324,8 +339,50 @@ func TestParseAppClients(t *testing.T) {
 			"a command line client",
 			`{"clients":[{"connection_state":"connected","info":{"kind":"cli"}}]}`, "", 0, nil,
 		},
+		{"a local app client", clientsReply(localApp), "", 1, nil},
+		{"only a remote app client", clientsReply(remoteApp), "", 0, nil},
+		{"a local and a remote app client", clientsReply(remoteApp, localApp), "", 1, nil},
+		{
+			"an app client that does not say how it connects",
+			clientsReply(`{"connection_state":"connected","info":{"kind":"app"}}`), "", 0, nil,
+		},
+		{
+			"an app client with a principal that names no transport",
+			clientsReply(`{"connection_state":"connected","info":{"kind":"app"},"principal":{}}`),
+			"", 0, nil,
+		},
+		{
+			"a local app client on another platform",
+			clientsReply(`{"connection_state":"connected","info":{"kind":"app",` +
+				`"platform":"linux"},"principal":{"transport":"unix"}}`),
+			"", 0, nil,
+		},
+		{
+			"a local app client that names no platform",
+			clientsReply(`{"connection_state":"connected","info":{"kind":"app"},` +
+				`"principal":{"transport":"unix"}}`),
+			"", 1, nil,
+		},
 		{"not JSON", `[`, "", 0, rex.ErrShape},
 		{"no clients field", `{"sessions":[]}`, "", 0, rex.ErrShape},
+		{
+			"a principal that is text",
+			clientsReply(`{"connection_state":"connected","info":{"kind":"app"},` +
+				`"principal":"unix"}`),
+			"", 0, rex.ErrShape,
+		},
+		{
+			"a transport that is a number",
+			clientsReply(`{"connection_state":"connected","info":{"kind":"app"},` +
+				`"principal":{"transport":1}}`),
+			"", 0, rex.ErrShape,
+		},
+		{
+			"a platform that is a number",
+			clientsReply(`{"connection_state":"connected","info":{"kind":"app","platform":1},` +
+				`"principal":{"transport":"unix"}}`),
+			"", 0, rex.ErrShape,
+		},
 		{"clients that is text", `{"clients":"none"}`, "", 0, rex.ErrShape},
 		{"a client that is text", `{"clients":["app"]}`, "", 0, rex.ErrShape},
 		{"a client without a state", `{"clients":[{"info":{"kind":"app"}}]}`, "", 0, rex.ErrShape},

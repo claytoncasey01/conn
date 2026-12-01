@@ -31,6 +31,10 @@ const (
 
 	// cutChar is what Rex gives for each byte of a character a read starts inside.
 	cutChar = string(utf8.RuneError)
+
+	// oneAppReply is a client.list reply with one Rex app, on this machine.
+	oneAppReply = `{"clients":[{"connection_state":"connected","info":{"kind":"app"},` +
+		`"principal":{"transport":"unix"}}]}`
 )
 
 // errRexFailed is the error of a rex call that failed.
@@ -818,7 +822,7 @@ func TestFocus(t *testing.T) {
 	inspect := answered(fixture(t, "block_inspect.json"))
 	focused := answered(`{"revision":1}`)
 	sessions := answered(fixture(t, "session_list.json"))
-	oneApp := answered(`{"clients":[{"connection_state":"connected","info":{"kind":"app"}}]}`)
+	oneApp := answered(oneAppReply)
 	twoApps := answered(fixture(t, "client_list.json"))
 	unlabelled := answered(`{"sessions":[{"session_id":"` + connSessionID + `"}]}`)
 
@@ -841,6 +845,12 @@ func TestFocus(t *testing.T) {
 			"an app that is gone",
 			[]run.Result{answered(
 				`{"clients":[{"connection_state":"lost","info":{"kind":"app"}}]}`)},
+			"", rex.ErrNoApp, 1, 0,
+		},
+		{
+			"only an app on another machine",
+			[]run.Result{answered(`{"clients":[{"connection_state":"connected",` +
+				`"info":{"kind":"app"},"principal":{"transport":"tcp"}}]}`)},
 			"", rex.ErrNoApp, 1, 0,
 		},
 		{"one app", []run.Result{oneApp, inspect, focused, sessions}, "conn", nil, 4, 1},
@@ -907,7 +917,7 @@ func checkFocusCalls(t *testing.T, rexCalls *script, want int) {
 func TestFocusFails(t *testing.T) {
 	t.Parallel()
 
-	oneApp := answered(`{"clients":[{"connection_state":"connected","info":{"kind":"app"}}]}`)
+	oneApp := answered(oneAppReply)
 	inspect := answered(fixture(t, "block_inspect.json"))
 
 	tests := []struct {

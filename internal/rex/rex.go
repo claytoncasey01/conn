@@ -476,12 +476,11 @@ func sessionName(ctx context.Context, rex Runner, session string) string {
 }
 
 // bringForward brings the Rex app to the front. On macOS, open -b activates the app with that
-// bundle id. It is called only once a Rex app is connected, so Rex is running and open does
-// not start it. Checked on this machine: open -b com.superlogical.rex exits 0 at once, and adds
-// no app client, session or window. Rex coming forward was not seen, because the screen was
-// locked while it was checked; activating an app is what open does for one already running.
-// macOS chooses which Rex window comes forward. Elsewhere there is no such call, and only the
-// block is focused.
+// bundle id. It is called only once a Rex app on this machine is connected (ParseAppClients),
+// so Rex is running here and open does not start it. Checked on this machine: open -b
+// com.superlogical.rex exits 0 at once and adds no app client, session or window, and the
+// end-to-end run saw the running Rex come to the front. macOS chooses which Rex window comes
+// forward. Elsewhere there is no such call, and only the block is focused.
 func bringForward(ctx context.Context) run.Result {
 	if runtime.GOOS != "darwin" {
 		return answered("")

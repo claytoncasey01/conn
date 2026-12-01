@@ -43,6 +43,11 @@ const (
 
 	// kindApp is the info.kind of a client that is the Rex app.
 	kindApp = "app"
+	// transportLocal is the principal.transport of a client on this machine, through Rex's
+	// socket. Only such an app can be brought to the front here.
+	transportLocal = "unix"
+	// platformLocal is the info.platform of a Rex app that open -b can bring to the front.
+	platformLocal = "macos"
 	// stateConnected is the connection_state of a client that is still there.
 	stateConnected = "connected"
 )
@@ -286,8 +291,10 @@ func readSession(entry any) (Session, error) {
 }
 
 // ParseAppClients reads client.list's reply and counts the clients that are connected and are
-// the Rex app (info.kind "app"). A client without info, or of another kind such as the command
-// line, is not counted. More than maxClients is ErrTooMany.
+// the Rex app on this machine: info.kind "app", principal.transport "unix", and info.platform
+// "macos" when it names one. A client without info, of another kind such as the command line, on
+// another machine, or that does not say how it connects is not counted: bringing Rex to the
+// front with none of those would start it. More than maxClients is ErrTooMany.
 func ParseAppClients(raw []byte) (int, error) {
 	object, err := readObject(raw)
 	if err != nil {
@@ -319,7 +326,7 @@ func ParseAppClients(raw []byte) (int, error) {
 	return apps, nil
 }
 
-// isAppClient is whether one entry of client.list is a connected Rex app.
+// isAppClient is whether one entry of client.list is a connected Rex app on this machine.
 func isAppClient(entry any) (bool, error) {
 	object, isObject := entry.(*js.Object)
 	if !isObject {
@@ -331,22 +338,59 @@ func isAppClient(entry any) (bool, error) {
 		return false, err
 	}
 
-	info, present := object.Get("info")
-	if !present {
-		return false, nil
+	info, present, err := optionalObject(object, "info")
+	if err != nil || !present {
+		return false, err
 	}
 
-	infoObject, isInfo := info.(*js.Object)
-	if !isInfo {
-		return false, shapeError("info is not an object")
-	}
-
-	kind, err := optionalString(infoObject, "kind")
+	kind, err := optionalString(info, "kind")
 	if err != nil {
 		return false, err
 	}
 
-	return state == stateConnected && kind == kindApp, nil
+	if state != stateConnected || kind != kindApp {
+		return false, nil
+	}
+
+	return isLocal(object, info)
+}
+
+// isLocal is whether an app client is on this machine: connected through Rex's socket, and on
+// macOS when its info names a platform.
+func isLocal(client, info *js.Object) (bool, error) {
+	platform, err := optionalString(info, "platform")
+	if err != nil {
+		return false, err
+	}
+
+	principal, present, err := optionalObject(client, "principal")
+	if err != nil || !present {
+		return false, err
+	}
+
+	transport, err := optionalString(principal, "transport")
+	if err != nil {
+		return false, err
+	}
+
+	onMac := platform == "" || platform == platformLocal
+
+	return transport == transportLocal && onMac, nil
+}
+
+// optionalObject is the object at key, and false when the key is absent.
+func optionalObject(object *js.Object, key string) (*js.Object, bool, error) {
+	value, present := object.Get(key)
+	if !present {
+		return nil, false, nil
+	}
+
+	inner, isObject := value.(*js.Object)
+	if !isObject {
+		return nil, false, shapeError("%s is not an object", key)
+	}
+
+	return inner, true, nil
 }
 
 // ParseFormatWhole reads the format call's reply when the whole text fit in it: the text, and

@@ -142,7 +142,8 @@ of calls.
 
 **Open and close.** OPEN TERMINAL in Rex focuses the session's block in its Rex session and brings
 the Rex app to the front (`open -b com.superlogical.rex`); it switches no Rex window to another
-session. Its reply names the Rex session by its label, which the page shows as plain text, with
+session. It does so only while `client.list` shows a Rex app on this machine (connected through
+Rex's own socket, on macOS), so it never starts the app. Its reply names the Rex session by its label, which the page shows as plain text, with
 invisible and bidi characters made visible. A close in Rex closes only the session's block (`rex
 block close`), never a Rex session. When Conn makes the `conn` Rex session, it closes the one empty
 tab `rex new` named in its reply, and no other block. A new session in Rex is started with `rex
