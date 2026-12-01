@@ -6,11 +6,11 @@ import (
 	"strings"
 
 	"github.com/claytoncasey01/conn/internal/advisor"
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/launch"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/repos"
+	"github.com/claytoncasey01/conn/internal/sessionarg"
 )
 
 const (
@@ -19,7 +19,7 @@ const (
 	keyName    = "name"
 	keyAdvisor = "advisor"
 	// maxNameBytes bounds the name a request carries, before it is made safe: a name is a few
-	// words, and cmux.WorkspaceName keeps at most 64 characters of it.
+	// words, and sessionarg.SafeName keeps at most 64 characters of it.
 	maxNameBytes = 256
 	// flagSessionID and flagName are claude's options for the conversation's id and its name.
 	flagSessionID = "--session-id"
@@ -27,7 +27,7 @@ const (
 )
 
 // startRequest is what a start asks for once it is read: an allowed-looking repository name,
-// the session's name made safe (cmux.WorkspaceName), "" for none, and its advisor (one of
+// the session's name made safe (sessionarg.SafeName), "" for none, and its advisor (one of
 // advisor.Choices), "" for the one Settings has.
 type startRequest struct {
 	Repo    string
@@ -124,7 +124,7 @@ func nameOf(body *js.Object) (string, []string) {
 
 // safeName is name as claude's --name and the session list get it: checked by launch's rule for
 // a session's name (no control, bidi or invisible character, UTF-8), at most maxNameBytes bytes,
-// then reduced to [A-Za-z0-9._-] by cmux.WorkspaceName. A name with nothing left once reduced is
+// then reduced to [A-Za-z0-9._-] by sessionarg.SafeName. A name with nothing left once reduced is
 // refused, rather than replaced by something the person did not type.
 func safeName(name string) (string, error) {
 	if len(name) > maxNameBytes {
@@ -137,7 +137,7 @@ func safeName(name string) (string, error) {
 		return "", fmt.Errorf("checking the name: %w", err)
 	}
 
-	safe := cmux.WorkspaceName(name, "")
+	safe := sessionarg.SafeName(name, "")
 	if safe == "" {
 		return "", fmt.Errorf("%w: the name must hold a letter or a digit (A-Z, a-z, 0-9)",
 			launch.ErrInvalidSession)
@@ -152,7 +152,7 @@ func safeName(name string) (string, error) {
 // one of advisor.Choices). Nothing else from the request is in it. sessionID must be a UUID:
 // anything else is a program error.
 func specOf(claude, sessionID, folder string, request startRequest) pty.Spec {
-	if !cmux.IsSessionID(sessionID) {
+	if !sessionarg.IsSessionID(sessionID) {
 		panic(fmt.Sprintf("newsession: the conversation id %q is not a UUID", sessionID))
 	}
 
@@ -167,7 +167,7 @@ func specOf(claude, sessionID, folder string, request startRequest) pty.Spec {
 
 	if name == "" {
 		_, repoName, _ := strings.Cut(request.Repo, "/")
-		name = cmux.WorkspaceName(repoName, sessionID)
+		name = sessionarg.SafeName(repoName, sessionID)
 	}
 
 	return pty.Spec{Argv: argv, Dir: folder, Env: nil, Name: name}
