@@ -28,15 +28,17 @@ var (
 
 // opening is what the terminal app's opener was given.
 type opening struct {
-	name string
-	dir  string
-	args []string
+	saved settings.Sessions
+	name  string
+	dir   string
+	args  []string
 }
 
 // rig is an Opener's world: what each of its calls was given, and what they answer.
 type rig struct {
 	mu        sync.Mutex
 	sessions  settings.Sessions
+	reads     int
 	started   []pty.Spec
 	cmuxCalls []opening
 	rexCalls  []opening
@@ -57,9 +59,19 @@ func newRig(where string) *rig {
 	}
 }
 
+// read is the sessions settings, counting each read.
+func (r *rig) read() settings.Sessions {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.reads++
+
+	return r.sessions
+}
+
 func (r *rig) opener() launch.Opener {
 	return launch.New(launch.Deps{
-		Sessions: func() settings.Sessions { return r.sessions },
+		Sessions: r.read,
 		Start: func(_ context.Context, spec pty.Spec) (pty.ID, error) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
@@ -71,7 +83,7 @@ func (r *rig) opener() launch.Opener {
 
 			return hostedID, nil
 		},
-		Openers: map[termapp.App]termapp.Opener{
+		Openers: map[termapp.App]launch.AppOpener{
 			termapp.Cmux: r.openCmux, termapp.Rex: r.openRex,
 		},
 		LookPath: func(string) (string, error) { return r.found, r.foundErr },
@@ -80,11 +92,13 @@ func (r *rig) opener() launch.Opener {
 }
 
 // openCmux is the cmux opener: it records its call and answers as cmuxOK says.
-func (r *rig) openCmux(_ context.Context, name, dir string, args []string) termapp.Opened {
+func (r *rig) openCmux(
+	_ context.Context, saved settings.Sessions, name, dir string, args []string,
+) termapp.Opened {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.cmuxCalls = append(r.cmuxCalls, opening{name: name, dir: dir, args: args})
+	r.cmuxCalls = append(r.cmuxCalls, opening{saved: saved, name: name, dir: dir, args: args})
 	if !r.cmuxOK {
 		return termapp.Opened{
 			OK: false, Error: errCmuxDown.Error(), ManualCommand: "pasted", Note: "",
@@ -95,11 +109,13 @@ func (r *rig) openCmux(_ context.Context, name, dir string, args []string) terma
 }
 
 // openRex is the Rex opener: it records its call and answers with rexNote.
-func (r *rig) openRex(_ context.Context, name, dir string, args []string) termapp.Opened {
+func (r *rig) openRex(
+	_ context.Context, saved settings.Sessions, name, dir string, args []string,
+) termapp.Opened {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.rexCalls = append(r.rexCalls, opening{name: name, dir: dir, args: args})
+	r.rexCalls = append(r.rexCalls, opening{saved: saved, name: name, dir: dir, args: args})
 
 	return termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: r.rexNote}
 }
@@ -295,6 +311,36 @@ func TestInATerminalTheChosenAppOpensTheSession(t *testing.T) {
 
 	if opened.Place != "in a new Rex window" {
 		t.Errorf("place %q", opened.Place)
+	}
+}
+
+// TestAStartReadsTheSettingsOnce: the Rex opener is given where in Rex from the same settings
+// value the start chose the app by, so one start never mixes two saves.
+func TestAStartReadsTheSettingsOnce(t *testing.T) {
+	t.Parallel()
+
+	const picked = "session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+
+	world := newRig(settings.WhereTerminal)
+	world.sessions.TerminalApp = settings.AppRex
+	world.sessions.RexPlacement = settings.PlaceSession
+	world.sessions.RexSession = picked
+
+	opened := world.opener()(t.Context(), reviewSpec())
+	if !opened.OK {
+		t.Fatalf("not opened: %+v", opened)
+	}
+
+	if world.reads != 1 {
+		t.Errorf("the settings were read %d times, want 1", world.reads)
+	}
+
+	if len(world.rexCalls) != 1 {
+		t.Fatalf("rex calls %v", world.rexCalls)
+	}
+
+	if world.rexCalls[0].saved != world.sessions {
+		t.Errorf("rex was given %+v, want %+v", world.rexCalls[0].saved, world.sessions)
 	}
 }
 
@@ -584,7 +630,7 @@ func checkNoOpenerPanics(t *testing.T, app termapp.App) {
 			}
 		},
 		Start:    nil,
-		Openers:  map[termapp.App]termapp.Opener{},
+		Openers:  map[termapp.App]launch.AppOpener{},
 		LookPath: func(string) (string, error) { return claudePath, nil },
 		Environ:  nil,
 	}

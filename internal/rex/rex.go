@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -508,50 +509,80 @@ func listSessions(ctx context.Context, rex Runner) ([]Session, error) {
 	return sessions, nil
 }
 
-// Open starts a program and its arguments in a new window of a Rex session, through the rex
-// program bin, in the session placement says (ConnLabel or PlacementSession, and the session
-// picked).
-func Open(bin string, placement func() (place, picked string)) termapp.Opener {
-	return OpenWith(Command(bin), placement)
+// Setting is where the settings one start read ask a new session to open: Placement is ConnLabel
+// or PlacementSession, and Picked is the Rex session picked for PlacementSession.
+type Setting struct {
+	Placement string
+	Picked    string
+}
+
+// Opener opens a program and its arguments in a new window of a Rex session, in the Rex session
+// setting says. It is termapp.Opener with the setting of the start that calls it.
+type Opener func(
+	ctx context.Context, setting Setting, name, dir string, args []string,
+) termapp.Opened
+
+// Open is an Opener through the rex program bin.
+func Open(bin string) Opener {
+	return OpenWith(Command(bin))
 }
 
 // OpenWith is Open over rex. rex run is given the program and its arguments as its own
 // arguments, with no shell between, so they need no quoting. The window does not take the
 // focus, and is labelled with the session's name made safe. A failed open says why, with the
 // line to paste instead, and has no note: it opened nowhere.
-func OpenWith(rex Runner, placement func() (string, string)) termapp.Opener {
+//
+// One open runs at a time through an Opener, from listing the Rex sessions to closing the new
+// conn session's empty tab. Two opens at once would otherwise both find no conn session and each
+// make one. Whether an open makes it is known only once the list is read, so every open waits
+// its turn; each is bounded by its calls' own limits.
+func OpenWith(rex Runner) Opener {
 	rex = withoutAutostart(rex)
 
-	return func(ctx context.Context, name, dir string, args []string) termapp.Opened {
+	var opening sync.Mutex
+
+	return func(
+		ctx context.Context, setting Setting, name, dir string, args []string,
+	) termapp.Opened {
 		if len(args) == 0 {
 			panic("rex.Open: no program to run")
 		}
 
-		where, tab, result := placeSession(ctx, rex, placement)
-		if result.Err != nil {
-			return failedOpen(result, dir, args)
-		}
+		opening.Lock()
+		defer opening.Unlock()
 
-		runArgs := append([]string{
-			"run", "-s", where.SessionID, "--focus=false", "--cwd", dir,
-			"--label", sessionarg.SafeName(name, ""), jsonFlag, "--",
-		}, args...)
-
-		// rex run exiting 0 has opened the window and started the program, whatever it printed:
-		// its reply is not read, so a reply Conn does not understand never offers a line that
-		// would start the same program a second time.
-		result = rex(ctx, runArgs, "")
-		if result.Err != nil {
-			return failedOpen(result, dir, args)
-		}
-
-		note := where.Note
-		if where.Create {
-			note = joinNotes(note, closeTab(ctx, rex, tab))
-		}
-
-		return termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: note}
+		return openIn(ctx, rex, setting, name, dir, args)
 	}
+}
+
+// openIn opens args in the Rex session setting says, making the conn session first when it must.
+func openIn(
+	ctx context.Context, rex Runner, setting Setting, name, dir string, args []string,
+) termapp.Opened {
+	where, tab, result := placeSession(ctx, rex, setting)
+	if result.Err != nil {
+		return failedOpen(result, dir, args)
+	}
+
+	runArgs := append([]string{
+		"run", "-s", where.SessionID, "--focus=false", "--cwd", dir,
+		"--label", sessionarg.SafeName(name, ""), jsonFlag, "--",
+	}, args...)
+
+	// rex run exiting 0 has opened the window and started the program, whatever it printed: its
+	// reply is not read, so a reply Conn does not understand never offers a line that would
+	// start the same program a second time.
+	result = rex(ctx, runArgs, "")
+	if result.Err != nil {
+		return failedOpen(result, dir, args)
+	}
+
+	note := where.Note
+	if where.Create {
+		note = joinNotes(note, closeTab(ctx, rex, tab))
+	}
+
+	return termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: note}
 }
 
 // newTab is the empty tab rex new made the conn session with, or why its reply named none.
@@ -584,9 +615,8 @@ func parseCreated(raw []byte) (created, error) {
 // placeSession is where a new session opens, with the conn session made first when it must be,
 // and the empty tab that made it.
 func placeSession(
-	ctx context.Context, rex Runner, placement func() (string, string),
+	ctx context.Context, rex Runner, setting Setting,
 ) (Placement, newTab, run.Result) {
-	setting, picked := placement()
 	none := newTab{block: "", err: nil}
 
 	args := apiCall("session.list")
@@ -596,7 +626,7 @@ func placeSession(
 		return Placement{SessionID: "", Create: false, Note: ""}, none, result
 	}
 
-	where := Place(setting, picked, sessions)
+	where := Place(setting.Placement, setting.Picked, sessions)
 	if !where.Create {
 		return where, none, result
 	}

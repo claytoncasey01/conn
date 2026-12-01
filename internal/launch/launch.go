@@ -74,15 +74,22 @@ type Opened struct {
 // fails other than through Opened.
 type Opener func(ctx context.Context, spec pty.Spec) Opened
 
+// AppOpener opens a program and its arguments in a new window of one terminal app, given the
+// sessions settings the start read: Rex takes where in Rex from them, and cmux takes nothing.
+type AppOpener func(
+	ctx context.Context, saved settings.Sessions, name, dir string, args []string,
+) termapp.Opened
+
 // Deps are what an Opener reads and calls.
 type Deps struct {
-	// Sessions are the sessions settings now: read at each start.
+	// Sessions are the sessions settings now: read once at each start, and that one value
+	// decides everything about the start.
 	Sessions func() settings.Sessions
 	// Start starts a session on a terminal Conn hosts (pty.Host.Start).
 	Start func(ctx context.Context, spec pty.Spec) (pty.ID, error)
 	// Openers open a command in a terminal app, by app: each app Conn can open a session in has
 	// one.
-	Openers map[termapp.App]termapp.Opener
+	Openers map[termapp.App]AppOpener
 	// LookPath finds a program named without a folder, as exec.LookPath does.
 	LookPath func(file string) (string, error)
 	// Environ is the environment a hosted session starts from (the login environment);
@@ -295,9 +302,9 @@ func places(app termapp.App) (string, string) {
 	panic(fmt.Sprintf("launch: no words for the terminal app %q", app.Name()))
 }
 
-// startInTerminal opens spec in a new window of the terminal app the settings name, with the
-// program and its arguments; when the app fails, it leaves the line to paste. An app with no
-// opener is a bug in how Conn was built.
+// startInTerminal opens spec in a new window of the terminal app the settings where name, with
+// the program and its arguments and where itself; when the app fails, it leaves the line to
+// paste. An app with no opener is a bug in how Conn was built.
 func startInTerminal(
 	ctx context.Context, deps Deps, where settings.Sessions, spec pty.Spec,
 ) Opened {
@@ -308,7 +315,7 @@ func startInTerminal(
 		panic(fmt.Sprintf("launch: no opener for the terminal app %q", app.Name()))
 	}
 
-	opened := open(ctx, spec.Name, spec.Dir, spec.Argv)
+	opened := open(ctx, where, spec.Name, spec.Dir, spec.Argv)
 	place, tried := places(app)
 
 	return Opened{

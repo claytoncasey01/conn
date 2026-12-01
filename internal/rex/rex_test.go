@@ -11,11 +11,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/claytoncasey01/conn/internal/rex"
 	"github.com/claytoncasey01/conn/internal/run"
 	"github.com/claytoncasey01/conn/internal/termapp"
+	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
 const (
@@ -622,9 +624,9 @@ func TestPasteRefusesTextThatIsNotUTF8(t *testing.T) {
 	}
 }
 
-// placed is a placement setting that returns place and picked.
-func placed(place, picked string) func() (string, string) {
-	return func() (string, string) { return place, picked }
+// placed is the setting that asks for place, with picked as the session picked.
+func placed(place, picked string) rex.Setting {
+	return rex.Setting{Placement: place, Picked: picked}
 }
 
 // runArgs is the argv of the run call in session.
@@ -655,7 +657,7 @@ func TestOpenPlaces(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		placement func() (string, string)
+		placement rex.Setting
 		replies   []run.Result
 		want      [][]string
 		wantNote  string
@@ -716,9 +718,10 @@ func TestOpenPlaces(t *testing.T) {
 			t.Parallel()
 
 			rexCalls := newScript(tt.replies...)
-			open := rex.OpenWith(rexCalls.run, tt.placement)
+			open := rex.OpenWith(rexCalls.run)
 
-			got := open(t.Context(), "my name!", "/work", []string{"claude", "--name", "my name!"})
+			got := open(t.Context(), tt.placement, "my name!", "/work",
+				[]string{"claude", "--name", "my name!"})
 			if !got.OK {
 				t.Fatalf("not opened: %+v", got)
 			}
@@ -742,6 +745,133 @@ func TestOpenPlaces(t *testing.T) {
 	}
 }
 
+// listWait is how long a session.list of connMaker waits for a second open to list too.
+const listWait = 200 * time.Millisecond
+
+// connMaker is a rex with no conn session until rex new makes one. Each session.list waits for a
+// second one, at most listWait, so two opens that are not kept apart both list before either
+// makes the conn session. It holds no lock while it waits, so it never keeps two opens apart
+// itself.
+type connMaker struct {
+	mu     sync.Mutex
+	lists  int
+	both   chan struct{}
+	made   bool
+	news   int
+	runs   [][]string
+	closes int
+}
+
+func (m *connMaker) run(_ context.Context, args []string, _ string) run.Result {
+	switch {
+	case slices.Contains(args, "session.list"):
+		return m.list()
+	case slices.Contains(args, "new"):
+		m.mu.Lock()
+		defer m.mu.Unlock()
+
+		m.made = true
+		m.news++
+
+		return answered(newReply)
+	case slices.Contains(args, "run"):
+		m.mu.Lock()
+		defer m.mu.Unlock()
+
+		m.runs = append(m.runs, slices.Clone(args))
+
+		return answered(`{"block_ids":[]}`)
+	case slices.Contains(args, "close"):
+		m.mu.Lock()
+		defer m.mu.Unlock()
+
+		m.closes++
+
+		return answered("")
+	}
+
+	return failed("no reply for " + strings.Join(args, " "))
+}
+
+// list answers session.list once a second list has come, or listWait has passed.
+func (m *connMaker) list() run.Result {
+	m.mu.Lock()
+	m.lists++
+
+	if m.lists == 2 {
+		close(m.both)
+	}
+	m.mu.Unlock()
+
+	select {
+	case <-m.both:
+	case <-time.After(testtime.Scaled(listWait)):
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.made {
+		return answered(`{"sessions":[{"session_id":"` + newSessionID + `","label":"conn"}]}`)
+	}
+
+	return answered(`{"sessions":[]}`)
+}
+
+// newReply is what rex new answers: the session made, and its first tab.
+const newReply = `{"session_id":"` + newSessionID + `","initial_windows":[{"block_ids":["` +
+	newTab + `"]}]}`
+
+// TestOpensAtOnceMakeOneConnSession: two opens at once with no conn session make it once, and
+// both open in it.
+func TestOpensAtOnceMakeOneConnSession(t *testing.T) {
+	t.Parallel()
+
+	maker := &connMaker{
+		mu: sync.Mutex{}, lists: 0, both: make(chan struct{}), made: false, news: 0, runs: nil,
+		closes: 0,
+	}
+	open := rex.OpenWith(maker.run)
+
+	var (
+		waiting sync.WaitGroup
+		opened  [2]termapp.Opened
+	)
+
+	for index := range opened {
+		waiting.Go(func() {
+			opened[index] = open(t.Context(), placed(rex.ConnLabel, ""), "n", "/work",
+				[]string{"claude", "--name", "n"})
+		})
+	}
+
+	waiting.Wait()
+
+	for index, each := range opened {
+		if !each.OK || each.Note != "" {
+			t.Errorf("open %d = %+v, want opened with no note", index, each)
+		}
+	}
+
+	if maker.news != 1 {
+		t.Errorf("rex new called %d times, want 1", maker.news)
+	}
+
+	if maker.closes != 1 {
+		t.Errorf("empty tabs closed %d, want 1", maker.closes)
+	}
+
+	for _, args := range maker.runs {
+		if !slices.Contains(args, newSessionID) {
+			t.Errorf("run %q, want it in the conn session %s", args, newSessionID)
+		}
+	}
+
+	if len(maker.runs) != len(opened) {
+		t.Errorf("%d runs, want %d", len(maker.runs), len(opened))
+	}
+}
+
 func TestOpenFailureOffersALine(t *testing.T) {
 	t.Parallel()
 
@@ -751,7 +881,7 @@ func TestOpenFailureOffersALine(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		placement func() (string, string)
+		placement rex.Setting
 		dir       string
 		replies   []run.Result
 		wantError string
@@ -794,9 +924,9 @@ func TestOpenFailureOffersALine(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			open := rex.OpenWith(newScript(tt.replies...).run, tt.placement)
+			open := rex.OpenWith(newScript(tt.replies...).run)
 
-			got := open(t.Context(), "n", tt.dir, []string{"claude", "--continue"})
+			got := open(t.Context(), tt.placement, "n", tt.dir, []string{"claude", "--continue"})
 			if got.OK {
 				t.Fatal("opened")
 			}
@@ -1034,9 +1164,10 @@ func TestCommandRunsTheProgram(t *testing.T) {
 func TestOpenRunsTheProgram(t *testing.T) {
 	t.Parallel()
 
-	open := rex.Open("/nonexistent/rex", placed(rex.ConnLabel, ""))
+	open := rex.Open("/nonexistent/rex")
 
-	got := open(t.Context(), "n", "/tmp", []string{"claude", "--continue"})
+	got := open(t.Context(), placed(rex.ConnLabel, ""), "n", "/tmp",
+		[]string{"claude", "--continue"})
 	if got.OK {
 		t.Fatal("a missing program opened")
 	}
@@ -1100,8 +1231,8 @@ func TestRexIsNeverStarted(t *testing.T) {
 		}
 	}
 
-	opened := rex.OpenWith(rexCalls.run, placed(rex.ConnLabel, ""))(
-		t.Context(), "n", "/work", []string{"claude"})
+	opened := rex.OpenWith(rexCalls.run)(
+		t.Context(), placed(rex.ConnLabel, ""), "n", "/work", []string{"claude"})
 	if !opened.OK {
 		t.Errorf("not opened: %+v", opened)
 	}
