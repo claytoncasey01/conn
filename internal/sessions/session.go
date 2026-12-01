@@ -17,6 +17,8 @@ import (
 const (
 	// cmuxApp ends the path of the cmux app's own executable.
 	cmuxApp = "/cmux.app/Contents/MacOS/cmux"
+	// rexApp ends the path of the Rex app's own executable.
+	rexApp = "/Rex Server.app/Contents/MacOS/rex"
 
 	jsonlExt  = ".jsonl"
 	metaExt   = ".meta.json"
@@ -31,6 +33,10 @@ const (
 // cmuxID is the shape of a cmux id, the whole of an entry's value.
 var cmuxID = regexp.MustCompile(`^[0-9A-Fa-f-]{36}$`)
 
+// rexID is the shape of a Rex block id, the whole of REX_BLOCK's value: it is kept unchanged as
+// both Group and Pane, which is the form Rex's own operations accept.
+var rexID = regexp.MustCompile(`^block:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
 // terminalRule is how one app's terminal is recognised.
 type terminalRule struct {
 	app       termapp.App
@@ -42,10 +48,16 @@ type terminalRule struct {
 
 // terminalRules are the apps a session's terminal can be found in, one row each.
 func terminalRules() []terminalRule {
-	return []terminalRule{{
-		app: termapp.Cmux, ancestor: cmuxApp, groupName: workspaceName, paneName: surfaceName,
-		id: cmuxID,
-	}}
+	return []terminalRule{
+		{
+			app: termapp.Cmux, ancestor: cmuxApp, groupName: workspaceName,
+			paneName: surfaceName, id: cmuxID,
+		},
+		{
+			app: termapp.Rex, ancestor: rexApp, groupName: rexBlockName, paneName: rexBlockName,
+			id: rexID,
+		},
+	}
 }
 
 // agentEntry is one subagent transcript being read.
@@ -372,6 +384,9 @@ const (
 	workspaceName = "CMUX_WORKSPACE_ID"
 	surfaceName   = "CMUX_SURFACE_ID"
 )
+
+// rexBlockName is the environment entry that names a Rex block, the only id Rex gives a pane.
+const rexBlockName = "REX_BLOCK"
 
 // idOf is the id an environment's entry name holds, its whole value matching shape, and false
 // for none.
