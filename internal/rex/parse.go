@@ -395,8 +395,9 @@ func optionalObject(object *js.Object, key string) (*js.Object, bool, error) {
 
 // ParseFormatWhole reads the format call's reply when the whole text fit in it: the text, and
 // true. Such a reply has eof true and the text in content, and no id to read the text from (an
-// empty screen, or a text no longer than the max_bytes asked). A reply without eof, or with eof
-// false, is false: ParseFormat reads it.
+// empty screen, or a text no longer than the max_bytes asked). A total, when the reply has one,
+// must be the content's length in raw bytes, else it is ErrShape. A reply without eof, or with
+// eof false, is false: ParseFormat reads it.
 func ParseFormatWhole(raw []byte) (string, bool, error) {
 	object, err := readObject(raw)
 	if err != nil {
@@ -422,7 +423,33 @@ func ParseFormatWhole(raw []byte) (string, bool, error) {
 		return "", false, err
 	}
 
+	err = checkWholeTotal(object, content)
+	if err != nil {
+		return "", false, err
+	}
+
 	return content, true, nil
+}
+
+// checkWholeTotal is whether the total a whole text's reply gives, when it gives one, is the
+// content's length in raw bytes: a content cut short, or with more than Rex counted, is not the
+// whole text.
+func checkWholeTotal(object *js.Object, content string) error {
+	_, present := object.Get("total")
+	if !present {
+		return nil
+	}
+
+	total, err := countField(object, "total")
+	if err != nil {
+		return err
+	}
+
+	if total != len(content) {
+		return shapeError("the content holds %d bytes, and total says %d", len(content), total)
+	}
+
+	return nil
 }
 
 // ParseBlockSession reads block inspect's reply: the id of the session the block is in.

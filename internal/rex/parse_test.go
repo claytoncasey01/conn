@@ -576,6 +576,22 @@ func TestParseFormatWhole(t *testing.T) {
 		{"eof that is text", `{"content":"","eof":"true"}`, "", "", false, rex.ErrShape},
 		{"eof with no content", `{"eof":true}`, "", "", false, rex.ErrShape},
 		{"content that is a number", `{"content":1,"eof":true}`, "", "", false, rex.ErrShape},
+		{
+			"a total in raw bytes, not characters", `{"content":"é\n","total":3,"eof":true}`, "",
+			"é\n", true, nil,
+		},
+		{
+			"a total longer than the content", `{"content":"x","total":2,"eof":true}`, "", "",
+			false, rex.ErrShape,
+		},
+		{
+			"a total shorter than the content", `{"content":"xy","total":1,"eof":true}`, "", "",
+			false, rex.ErrShape,
+		},
+		{
+			"a total that is text", `{"content":"x","total":"1","eof":true}`, "", "", false,
+			rex.ErrShape,
+		},
 	}
 
 	for _, tt := range tests {
