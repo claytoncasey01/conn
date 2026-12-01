@@ -10,6 +10,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/snapshot"
+	"github.com/claytoncasey01/conn/internal/termapp"
 	"github.com/claytoncasey01/conn/internal/transcript"
 )
 
@@ -30,10 +31,21 @@ const (
 // cmuxID is the shape of a cmux id, the whole of an entry's value.
 var cmuxID = regexp.MustCompile(`^[0-9A-Fa-f-]{36}$`)
 
-// Target is the exact cmux surface a CLI runs in.
-type Target struct {
-	Workspace string
-	Surface   string
+// terminalRule is how one app's terminal is recognised.
+type terminalRule struct {
+	app       termapp.App
+	ancestor  string         // the app's executable path ends with this
+	groupName string         // the environment entry holding Group
+	paneName  string         // the environment entry holding Pane
+	id        *regexp.Regexp // both values must match it whole
+}
+
+// terminalRules are the apps a session's terminal can be found in, one row each.
+func terminalRules() []terminalRule {
+	return []terminalRule{{
+		app: termapp.Cmux, ancestor: cmuxApp, groupName: workspaceName, paneName: surfaceName,
+		id: cmuxID,
+	}}
 }
 
 // agentEntry is one subagent transcript being read.
@@ -54,10 +66,10 @@ type Session struct {
 	known  map[string]bool
 	// firstAt is the time of the lead's first timestamped line (NaN when it did not parse).
 	firstAt float64
-	// cmux is nil until looked up; looked is set once it has been, a nil cmux then meaning the
-	// CLI does not run in a cmux surface.
-	cmux   *Target
-	looked bool
+	// terminal is nil until looked up; looked is set once it has been, a nil terminal then
+	// meaning the CLI does not run in a terminal of an app Conn knows.
+	terminal *termapp.Terminal
+	looked   bool
 	// finder looks for this lead's teammates; made when its transcript first names a team.
 	finder    *Finder
 	scannedAt float64
@@ -88,7 +100,7 @@ type teamClaim struct {
 func newSession(reg Reg) *Session {
 	return &Session{
 		reg: reg, lead: transcript.NewLeadState(0), leadTail: nil, leadPath: "", agents: nil,
-		known: map[string]bool{}, firstAt: 0, cmux: nil, looked: false, finder: nil,
+		known: map[string]bool{}, firstAt: 0, terminal: nil, looked: false, finder: nil,
 		scannedAt: negativeInfinity(), teammates: nil, tagRead: nil, claim: nil, hosted: "",
 	}
 }
@@ -269,53 +281,59 @@ func readMeta(path string) transcript.AgentMeta {
 	return meta
 }
 
-// underCmux is whether the cmux app itself is up the process tree: the process runs in one of
-// its terminals.
-func underCmux(pid float64, procs map[float64]Proc, hosted map[float64]pty.ID) bool {
+// nearestApp is the rule of the nearest app up the process tree, the process itself included:
+// the process runs in one of that app's terminals. The walk stops at a cycle, and at what a
+// hosted session started.
+func nearestApp(
+	pid float64, procs map[float64]Proc, hosted map[float64]pty.ID,
+) (terminalRule, bool) {
+	rules := terminalRules()
 	seen := map[float64]bool{}
 
 	for proc, found := procs[pid]; found; proc, found = procs[proc.PPID] {
 		if seen[proc.PPID] {
-			return false
+			return terminalRule{}, false
 		}
 
-		if strings.HasSuffix(proc.Path, cmuxApp) {
-			return true
+		for _, rule := range rules {
+			if strings.HasSuffix(proc.Path, rule.ancestor) {
+				return rule, true
+			}
 		}
 
 		// What a hosted session started runs on Conn's terminal, whatever Conn runs under.
 		if _, isHosted := hosted[proc.PPID]; isHosted {
-			return false
+			return terminalRule{}, false
 		}
 
 		seen[proc.PPID] = true
 	}
 
-	return false
+	return terminalRule{}, false
 }
 
-// cmuxOf is a session's cmux surface (see cmuxTarget), read with this machine's processes and
-// the host's running sessions.
-func (s *store) cmuxOf(session *Session) *Target {
-	return session.cmuxTarget(s.procs, s.deps.Env, s.hosts.byPID)
+// terminalOf is a session's terminal (see Session.terminalOf), read with this machine's
+// processes and the host's running sessions.
+func (s *store) terminalOf(session *Session) *termapp.Terminal {
+	return session.terminalOf(s.procs, s.deps.Env, s.hosts.byPID)
 }
 
-// cmuxTarget is the exact cmux surface this CLI was started in, from its own environment.
-// Matching a workspace by name is not safe: names collide, a workspace can hold several panes,
-// and text typed into the wrong surface can land in a shell. The environment alone is not enough
-// either: a background session started from a cmux terminal inherits that terminal's ids but has
-// no terminal of its own, so the cmux app must also be one of its ancestors. Looked up once;
-// env reads `ps eww -p <pid>`.
-func (s *Session) cmuxTarget(
+// terminalOf is the exact terminal this CLI was started in, from its own environment. Matching
+// a workspace by name is not safe: names collide, a workspace can hold several panes, and text
+// typed into the wrong pane can land in a shell. The environment alone is not enough either: a
+// background session started from a terminal inherits that terminal's ids but has no terminal of
+// its own, so the app must also be one of its ancestors, the nearest one deciding which app it
+// is. Looked up once; env reads `ps eww -p <pid>`.
+func (s *Session) terminalOf(
 	procs map[float64]Proc, env func(pid float64) ([]string, error), hosted map[float64]pty.ID,
-) *Target {
+) *termapp.Terminal {
 	// A hosted session runs on Conn's own terminal: its environment is never read.
 	if s.hosted != "" {
 		return nil
 	}
 
 	if s.looked {
-		return s.cmux
+		return s.terminal
 	}
 
 	if _, alive := procs[s.reg.PID]; !alive {
@@ -324,7 +342,8 @@ func (s *Session) cmuxTarget(
 
 	s.looked = true
 
-	if !underCmux(s.reg.PID, procs, hosted) {
+	rule, found := nearestApp(s.reg.PID, procs, hosted)
+	if !found {
 		return nil
 	}
 
@@ -333,19 +352,19 @@ func (s *Session) cmuxTarget(
 		return nil
 	}
 
-	workspace, found := cmuxIDOf(environment, workspaceName)
+	group, found := idOf(environment, rule.groupName, rule.id)
 	if !found {
 		return nil
 	}
 
-	surface, found := cmuxIDOf(environment, surfaceName)
+	pane, found := idOf(environment, rule.paneName, rule.id)
 	if !found {
 		return nil
 	}
 
-	s.cmux = &Target{Workspace: workspace, Surface: surface}
+	s.terminal = &termapp.Terminal{App: rule.app, Group: group, Pane: pane}
 
-	return s.cmux
+	return s.terminal
 }
 
 // The environment entries that name a cmux pane.
@@ -354,14 +373,15 @@ const (
 	surfaceName   = "CMUX_SURFACE_ID"
 )
 
-// cmuxIDOf is the cmux id an environment's entry name holds, whole, and false for none.
-func cmuxIDOf(environment []string, name string) (string, bool) {
+// idOf is the id an environment's entry name holds, its whole value matching shape, and false
+// for none.
+func idOf(environment []string, name string, shape *regexp.Regexp) (string, bool) {
 	value, found := environmentValue(environment, name)
 	if !found {
 		return "", false
 	}
 
-	if !cmuxID.MatchString(value) {
+	if !shape.MatchString(value) {
 		return "", false
 	}
 

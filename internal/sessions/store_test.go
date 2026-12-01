@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/sessions"
+	"github.com/claytoncasey01/conn/internal/termapp"
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
@@ -158,7 +160,8 @@ func (w *world) deps() sessions.Deps {
 
 			return []byte(answer), nil
 		},
-		Cmux: w.term.cmux, Stat: w.term.stat, Kill: w.term.kill,
+		Terminals: termapp.Apps{Cmux: cmux.OpsWith(w.term.cmux), Rex: termapp.Ops{}},
+		Stat:      w.term.stat, Kill: w.term.kill,
 		RepoOf:   func(folder string) string { return w.repos[folder] },
 		Upstream: func(_, branch string) string { return w.ups[branch] },
 		Hooks: sessions.Hooks{

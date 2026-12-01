@@ -43,26 +43,16 @@ func PRView(ctx context.Context, cwd string, args []string) ([]byte, error) {
 }
 
 const (
-	// cmuxTimeout bounds one cmux call.
-	cmuxTimeout = 10 * time.Second
-	cmuxBytes   = 1 << 20
 	// statTimeout bounds `ps -o stat=` of one process.
 	statTimeout = 5 * time.Second
+	// statBytes caps what `ps -o stat=` of one process may print.
+	statBytes = 1 << 20
 )
-
-// Cmux runs the cmux program bin.
-func Cmux(bin string) func(ctx context.Context, args []string) run.Result {
-	return func(ctx context.Context, args []string) run.Result {
-		return run.Cmd(ctx, bin, args, run.Opts{
-			Dir: "", Timeout: cmuxTimeout, MaxOutputBytes: cmuxBytes, Stdin: "", Env: nil,
-		})
-	}
-}
 
 // Stat is `ps -o stat= -p <pid>`: the process's state letters.
 func Stat(ctx context.Context, pid float64) run.Result {
 	return run.Cmd(ctx, "ps", []string{"-o", "stat=", "-p", js.Number(pid)}, run.Opts{
-		Dir: "", Timeout: statTimeout, MaxOutputBytes: cmuxBytes, Stdin: "", Env: nil,
+		Dir: "", Timeout: statTimeout, MaxOutputBytes: statBytes, Stdin: "", Env: nil,
 	})
 }
 

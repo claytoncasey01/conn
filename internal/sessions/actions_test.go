@@ -607,6 +607,23 @@ func TestCloseWorkspaceReadsTheScreenItself(t *testing.T) {
 	}
 }
 
+// A close cmux refuses names cmux and what it said.
+func TestAFailedCloseSaysCmuxWouldNotCloseIt(t *testing.T) {
+	t.Parallel()
+
+	fake := newWorld(t)
+	fake.cmuxSession(74, "w74", "idle", "", idleBox, 1)
+	fake.term.failing["workspace"] = "Error: gone"
+
+	loop := start(t, fake)
+	read(t, loop)
+
+	failed := loop.CloseWorkspace(t.Context(), "74")
+	if body(failed) != `{"error":"cmux would not close it: Error: gone"}` {
+		t.Errorf("a failed close: %s", body(failed))
+	}
+}
+
 func TestOpenTerminalSelectsTheWorkspace(t *testing.T) {
 	t.Parallel()
 

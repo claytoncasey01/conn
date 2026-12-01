@@ -18,9 +18,9 @@ func KeptRows(ctx context.Context, loop *Loop) []string {
 // ProcArgsEnvironment is procArgsEnvironment.
 func ProcArgsEnvironment(raw []byte) ([]string, bool) { return procArgsEnvironment(raw) }
 
-// CmuxIDOf is cmuxIDOf.
+// CmuxIDOf is idOf with the shape of a cmux id.
 func CmuxIDOf(environment []string, name string) (string, bool) {
-	return cmuxIDOf(environment, name)
+	return idOf(environment, name, cmuxID)
 }
 
 // CloseFailure is closeFailure.

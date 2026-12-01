@@ -11,6 +11,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/ask"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/snapshot"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 // The actions on a hosted session. Each is reached by the id the host issued, before anything
@@ -324,9 +325,10 @@ func (s *store) hostedAnswerStart(sessionID pty.ID, body AnswerBody) (sendPlan, 
 	}
 
 	return sendPlan{
-		pid: row.session.reg.PID, key: row.key, target: Target{Workspace: "", Surface: ""},
-		message: message, session: row.session, stamp: statusStamp(row.session.reg),
-		shared: false, hosted: sessionID, inputs: 0,
+		pid: row.session.reg.PID, key: row.key,
+		terminal: termapp.Terminal{App: "", Group: "", Pane: ""}, message: message,
+		session: row.session, stamp: statusStamp(row.session.reg), shared: false,
+		hosted: sessionID, inputs: 0,
 	}, nil
 }
 
