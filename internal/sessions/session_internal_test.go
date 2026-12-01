@@ -62,8 +62,8 @@ func TestTerminalOf(t *testing.T) {
 	cycle := chain(Proc{PPID: cliPID, Comm: "login", Path: "/usr/bin/login"})
 	rexIDs := []string{"REX_BLOCK=" + rexBlock}
 	both := append(slices.Clone(cmuxIDs), rexIDs...)
-	rexApp := Proc{PPID: 1, Comm: "rex", Path: rexExecutable}
-	cmuxApp := Proc{PPID: 1, Comm: "cmux", Path: cmuxExecutable}
+	rexProc := Proc{PPID: 1, Comm: "rex", Path: rexExecutable}
+	cmuxProc := Proc{PPID: 1, Comm: "cmux", Path: cmuxExecutable}
 	rexTerminal := &termapp.Terminal{App: termapp.Rex, Group: rexBlock, Pane: rexBlock}
 	cmuxTerminal := &termapp.Terminal{App: termapp.Cmux, Group: cmuxWorkspace, Pane: cmuxSurface}
 
@@ -95,19 +95,23 @@ func TestTerminalOf(t *testing.T) {
 			nil,
 		},
 		{"a cycle in the process chain", cmuxIDs, cycle, nil, nil},
-		{"a Rex block, with Rex as an ancestor", rexIDs, chain(rexApp), nil, rexTerminal},
+		{"a Rex block, with Rex as an ancestor", rexIDs, chain(rexProc), nil, rexTerminal},
 		{"a Rex block, with no Rex ancestor", rexIDs, underCmuxApp, nil, nil},
-		{"both ids, Rex nearer", both, chainOf(rexApp, cmuxApp), nil, rexTerminal},
-		{"both ids, cmux nearer", both, chainOf(cmuxApp, rexApp), nil, cmuxTerminal},
+		{"both ids, Rex nearer", both, chainOf(rexProc, cmuxProc), nil, rexTerminal},
+		{"both ids, cmux nearer", both, chainOf(cmuxProc, rexProc), nil, cmuxTerminal},
+		// The nearer app decides which ids count: the other app's ids never stand in for them.
+		{"Rex nearer, only cmux ids", cmuxIDs, chainOf(rexProc, cmuxProc), nil, nil},
+		{"Rex as an ancestor, no REX_BLOCK", []string{"HOME=/Users/me"}, chain(rexProc), nil, nil},
+		{"cmux nearer, only REX_BLOCK", rexIDs, chainOf(cmuxProc, rexProc), nil, nil},
 		{
 			"a Rex session id, not a block",
 			[]string{"REX_BLOCK=session:01234567-89ab-4cde-8f01-23456789abcd"},
-			chain(rexApp), nil, nil,
+			chain(rexProc), nil, nil,
 		},
 		{
 			"a Rex block with a capital letter",
 			[]string{"REX_BLOCK=block:01234567-89AB-4cde-8f01-23456789abcd"},
-			chain(rexApp), nil, nil,
+			chain(rexProc), nil, nil,
 		},
 	}
 
@@ -165,7 +169,7 @@ func TestTerminalOfAPidMissingFromTheProcessTable(t *testing.T) {
 		WaitingFor: nil, StartedAt: nil, UpdatedAt: nil, StatusUpdatedAt: nil,
 	})
 	env := &countingEnv{environment: []string{"REX_BLOCK=" + rexBlock}, reads: 0}
-	rexApp := Proc{PPID: 1, Comm: "rex", Path: rexExecutable}
+	rexProc := Proc{PPID: 1, Comm: "rex", Path: rexExecutable}
 
 	if got := session.terminalOf(map[float64]Proc{}, env.read, nil); got != nil {
 		t.Fatalf("terminalOf with no process = %+v, want nil", got)
@@ -175,7 +179,11 @@ func TestTerminalOfAPidMissingFromTheProcessTable(t *testing.T) {
 		t.Error("a missing pid marked the session as looked up")
 	}
 
-	got := session.terminalOf(chain(rexApp), env.read, nil)
+	if env.reads != 0 {
+		t.Errorf("environment reads with no process = %d, want 0", env.reads)
+	}
+
+	got := session.terminalOf(chain(rexProc), env.read, nil)
 	if got == nil || got.App != termapp.Rex {
 		t.Errorf("terminalOf once the process is there = %+v, want the Rex terminal", got)
 	}
