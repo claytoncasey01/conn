@@ -25,8 +25,9 @@ const (
 	// newSessionID is the session new.json made.
 	newSessionID = "session:00000000-0000-4000-8000-000000000003"
 
-	formatArgs = `{"format":"text","trim":true,"max_bytes":1}`
-	goneText   = "opened in the Rex session conn: the Rex session you picked is gone"
+	noAutostart = "--autostart=false"
+	formatArgs  = `{"format":"text","trim":true,"max_bytes":1}`
+	goneText    = "opened in the Rex session conn: the Rex session you picked is gone"
 
 	// cutChar is what Rex gives for each byte of a character a read starts inside.
 	cutChar = string(utf8.RuneError)
@@ -101,6 +102,18 @@ func (f *front) calls() int {
 	return f.count
 }
 
+// unexpectedFront is a stand-in for bringing Rex to the front where nothing may be: a call fails
+// the test.
+func unexpectedFront(t *testing.T) func(context.Context) run.Result {
+	t.Helper()
+
+	return func(context.Context) run.Result {
+		t.Error("Rex was brought to the front")
+
+		return answered("")
+	}
+}
+
 // answered is a rex call that printed stdout and succeeded.
 func answered(stdout string) run.Result {
 	return run.Result{
@@ -154,14 +167,16 @@ func blob(t *testing.T, data string, total int, eof bool) run.Result {
 // blobArgs is the argv of a blob_read of the text with id 1 from offset.
 func blobArgs(offset string) []string {
 	return []string{
-		"block", "call", "-s", blockID, "blob_read", "-b", blockID,
+		noAutostart, "block", "call", "-s", blockID, "blob_read", "-b", blockID,
 		`{"id":1,"offset":` + offset + `,"max_bytes":16384}`,
 	}
 }
 
 // formatCall is the argv of the format call.
 func formatCall() []string {
-	return []string{"block", "call", "-s", blockID, "format", "-b", blockID, formatArgs}
+	return []string{
+		noAutostart, "block", "call", "-s", blockID, "format", "-b", blockID, formatArgs,
+	}
 }
 
 // at is the terminal the tests act on: a Rex block.
@@ -207,7 +222,7 @@ func closing(ctx context.Context, ops termapp.Ops) run.Result {
 
 // inspectArgs is the argv of the block inspect call.
 func inspectArgs() []string {
-	return []string{"block", "inspect", "-s", blockID, blockID, "--json"}
+	return []string{noAutostart, "block", "inspect", "-s", blockID, blockID, "--json"}
 }
 
 func TestOpsArgv(t *testing.T) {
@@ -225,7 +240,7 @@ func TestOpsArgv(t *testing.T) {
 			"paste", pasting("hi"),
 			[]run.Result{answered(inspect), answered("{}")},
 			[][]string{inspectArgs(), {
-				"api", "call", "block.event", `{"session_id":"` + connSessionID +
+				noAutostart, "api", "call", "block.event", `{"session_id":"` + connSessionID +
 					`","block_id":"` + blockID +
 					`","event":{"type":"paste","payload":{"text":"hi"}}}`,
 			}},
@@ -233,12 +248,12 @@ func TestOpsArgv(t *testing.T) {
 		{
 			"type", typing("2"),
 			[]run.Result{answered("")},
-			[][]string{{"send", "-s", blockID, "-b", blockID}},
+			[][]string{{noAutostart, "send", "-s", blockID, "-b", blockID}},
 		},
 		{
 			"enter", pressingEnter,
 			[]run.Result{answered("")},
-			[][]string{{"send-key", "-s", blockID, "-b", blockID, "enter"}},
+			[][]string{{noAutostart, "send-key", "-s", blockID, "-b", blockID, "enter"}},
 		},
 		{
 			"read", reading(2),
@@ -254,19 +269,19 @@ func TestOpsArgv(t *testing.T) {
 				answered(`{"revision":1}`), answered(fixture(t, "session_list.json")),
 			},
 			[][]string{
-				{"api", "call", "client.list"},
+				{noAutostart, "api", "call", "client.list"},
 				inspectArgs(),
 				{
-					"api", "call", "session.focus_block",
+					noAutostart, "api", "call", "session.focus_block",
 					`{"session_id":"` + connSessionID + `","block_id":"` + blockID + `"}`,
 				},
-				{"api", "call", "session.list"},
+				{noAutostart, "api", "call", "session.list"},
 			},
 		},
 		{
 			"close", closing,
 			[]run.Result{answered("")},
-			[][]string{{"block", "close", "-s", blockID, blockID}},
+			[][]string{{noAutostart, "block", "close", "-s", blockID, blockID}},
 		},
 	}
 
@@ -277,7 +292,7 @@ func TestOpsArgv(t *testing.T) {
 			rexCalls := newScript(tt.replies...)
 			bringing := &front{mu: sync.Mutex{}, count: 0, result: answered("")}
 
-			got := tt.do(t.Context(), rex.OpsWithFront(rexCalls.run, bringing.bring))
+			got := tt.do(t.Context(), rex.OpsWith(rexCalls.run, bringing.bring))
 			if got.Err != nil {
 				t.Fatalf("Err = %v", got.Err)
 			}
@@ -327,7 +342,7 @@ func TestOpsRefuseATerminalThatIsNotABlock(t *testing.T) {
 				bringing := &front{mu: sync.Mutex{}, count: 0, result: answered("")}
 				terminal := termapp.Terminal{App: termapp.Rex, Group: pane, Pane: pane}
 
-				got := tt.do(t.Context(), rex.OpsWithFront(rexCalls.run, bringing.bring), terminal)
+				got := tt.do(t.Context(), rex.OpsWith(rexCalls.run, bringing.bring), terminal)
 				if !errors.Is(got.Err, rex.ErrNotBlock) {
 					t.Errorf("Err = %v, want %v", got.Err, rex.ErrNotBlock)
 				}
@@ -345,7 +360,7 @@ func TestTypeSendsTextOnStdin(t *testing.T) {
 
 	rexCalls := newScript(answered(""))
 
-	got := rex.OpsWith(rexCalls.run).Type(t.Context(), at(), "-1")
+	got := rex.OpsWith(rexCalls.run, unexpectedFront(t)).Type(t.Context(), at(), "-1")
 	if got.Err != nil {
 		t.Fatalf("Err = %v", got.Err)
 	}
@@ -428,7 +443,7 @@ func TestReadReachesTheEnd(t *testing.T) {
 
 			rexCalls := newScript(append([]run.Result{answered(tt.format)}, tt.replies...)...)
 
-			got := rex.OpsWith(rexCalls.run).Read(t.Context(), at(), tt.lines)
+			got := rex.OpsWith(rexCalls.run, unexpectedFront(t)).Read(t.Context(), at(), tt.lines)
 			if got.Err != nil {
 				t.Fatalf("Err = %v", got.Err)
 			}
@@ -461,7 +476,7 @@ func TestReadFailsShortOfTheEnd(t *testing.T) {
 
 	rexCalls := newScript(replies...)
 
-	got := rex.OpsWith(rexCalls.run).Read(t.Context(), at(), 5)
+	got := rex.OpsWith(rexCalls.run, unexpectedFront(t)).Read(t.Context(), at(), 5)
 	if !errors.Is(got.Err, rex.ErrShortRead) {
 		t.Fatalf("Err = %v, want %v", got.Err, rex.ErrShortRead)
 	}
@@ -515,7 +530,9 @@ func TestReadFails(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := rex.OpsWith(newScript(tt.replies...).run).Read(t.Context(), at(), 5)
+			ops := rex.OpsWith(newScript(tt.replies...).run, unexpectedFront(t))
+
+			got := ops.Read(t.Context(), at(), 5)
 			if !errors.Is(got.Err, tt.wantErr) {
 				t.Fatalf("Err = %v, want %v", got.Err, tt.wantErr)
 			}
@@ -531,7 +548,9 @@ func TestReadFails(t *testing.T) {
 func TestReadPassesOnRexsFailure(t *testing.T) {
 	t.Parallel()
 
-	got := rex.OpsWith(newScript(failed("Error: no block")).run).Read(t.Context(), at(), 5)
+	ops := rex.OpsWith(newScript(failed("Error: no block")).run, unexpectedFront(t))
+
+	got := ops.Read(t.Context(), at(), 5)
 	if got.Err == nil {
 		t.Fatal("a failed format call read")
 	}
@@ -547,7 +566,7 @@ func TestPasteJSONIsEncoded(t *testing.T) {
 	text := "say \"hi\"\nthen \\ </b> & go"
 	rexCalls := newScript(answered(fixture(t, "block_inspect.json")), answered("{}"))
 
-	got := rex.OpsWith(rexCalls.run).Paste(t.Context(), at(), text)
+	got := rex.OpsWith(rexCalls.run, unexpectedFront(t)).Paste(t.Context(), at(), text)
 	if got.Err != nil {
 		t.Fatalf("Err = %v", got.Err)
 	}
@@ -589,7 +608,7 @@ func TestPasteRefusesTextThatIsNotUTF8(t *testing.T) {
 
 	rexCalls := newScript(answered(fixture(t, "block_inspect.json")), answered("{}"))
 
-	got := rex.OpsWith(rexCalls.run).Paste(t.Context(), at(), "a\xffb")
+	got := rex.OpsWith(rexCalls.run, unexpectedFront(t)).Paste(t.Context(), at(), "a\xffb")
 	if !errors.Is(got.Err, rex.ErrPasteNotText) {
 		t.Fatalf("Err = %v, want %v", got.Err, rex.ErrPasteNotText)
 	}
@@ -607,15 +626,15 @@ func placed(place, picked string) func() (string, string) {
 // runArgs is the argv of the run call in session.
 func runArgs(session string) []string {
 	return []string{
-		"run", "-s", session, "--focus=false", "--cwd", "/work", "--label", "my-name", "--json",
-		"--", "claude", "--name", "my name!",
+		noAutostart, "run", "-s", session, "--focus=false", "--cwd", "/work", "--label", "my-name",
+		"--json", "--", "claude", "--name", "my name!",
 	}
 }
 
 func TestOpenPlaces(t *testing.T) {
 	t.Parallel()
 
-	sessionList := []string{"api", "call", "session.list"}
+	sessionList := []string{noAutostart, "api", "call", "session.list"}
 	noConn := `{"sessions":[{"session_id":"` + sessionID + `","label":"work"}]}`
 	listed := answered(fixture(t, "session_list.json"))
 	ran := answered(fixture(t, "run.json"))
@@ -638,7 +657,7 @@ func TestOpenPlaces(t *testing.T) {
 			[]run.Result{
 				answered(noConn), answered(fixture(t, "new.json")), ran,
 			},
-			[][]string{sessionList, {"new", "conn", "--json"}, runArgs(newSessionID)},
+			[][]string{sessionList, {noAutostart, "new", "conn", "--json"}, runArgs(newSessionID)},
 			"",
 		},
 		{
@@ -810,7 +829,7 @@ func TestFocus(t *testing.T) {
 			rexCalls := newScript(tt.replies...)
 			bringing := &front{mu: sync.Mutex{}, count: 0, result: answered("")}
 
-			got := rex.OpsWithFront(rexCalls.run, bringing.bring).Focus(t.Context(), at())
+			got := rex.OpsWith(rexCalls.run, bringing.bring).Focus(t.Context(), at())
 			if !errors.Is(got.Err, tt.wantErr) {
 				t.Fatalf("Err = %v, want %v", got.Err, tt.wantErr)
 			}
@@ -896,7 +915,7 @@ func TestFocusFails(t *testing.T) {
 				bringing.result = failed("open: no app")
 			}
 
-			got := rex.OpsWithFront(rexCalls.run, bringing.bring).Focus(t.Context(), at())
+			got := rex.OpsWith(rexCalls.run, bringing.bring).Focus(t.Context(), at())
 			if got.Err == nil {
 				t.Fatal("the focus succeeded")
 			}
@@ -920,7 +939,7 @@ func TestFocusWithNoAppSaysSo(t *testing.T) {
 
 	rexCalls := newScript(answered(`{"clients":[]}`))
 
-	got := rex.OpsWith(rexCalls.run).Focus(t.Context(), at())
+	got := rex.OpsWith(rexCalls.run, unexpectedFront(t)).Focus(t.Context(), at())
 	if got.Stderr != "the Rex app is not running" {
 		t.Errorf("Stderr = %q", got.Stderr)
 	}
@@ -954,7 +973,7 @@ func TestCommandRunsTheProgram(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := rex.Ops(tt.bin).Enter(t.Context(), at())
+			got := rex.OpsWith(rex.Command(tt.bin), unexpectedFront(t)).Enter(t.Context(), at())
 			if (got.Err != nil) != tt.wantErr {
 				t.Errorf("Err = %v", got.Err)
 			}
@@ -992,8 +1011,54 @@ func TestListSessions(t *testing.T) {
 		t.Errorf("sessions = %+v, want %+v", got, want)
 	}
 
-	_, err = rex.ListSessions(t.Context(), newScript(failed("Error: down")).run)
+	wantArgv := [][]string{{noAutostart, "api", "call", "session.list"}}
+	if !slices.EqualFunc(rexCalls.argv(), wantArgv, slices.Equal) {
+		t.Errorf("argv %q, want %q", rexCalls.argv(), wantArgv)
+	}
+
+	failing := newScript(failed("Error: no Rex server is running"))
+
+	_, err = rex.ListSessions(t.Context(), failing.run)
 	if err == nil {
 		t.Error("a failed session.list gave sessions")
+	}
+}
+
+// TestRexIsNeverStarted: every call any op or the opener makes tells rex not to start a server.
+func TestRexIsNeverStarted(t *testing.T) {
+	t.Parallel()
+
+	inspect := answered(fixture(t, "block_inspect.json"))
+	rexCalls := newScript(
+		answered(""), answered(""), answered(""), inspect, answered("{}"),
+		answered(fixture(t, "client_list.json")), inspect, answered(`{"revision":1}`),
+		answered(fixture(t, "session_list.json")), answered(fixture(t, "format_whole.json")),
+		answered(`{"sessions":[]}`), answered(fixture(t, "new.json")),
+		answered(fixture(t, "run.json")),
+	)
+	bringing := &front{mu: sync.Mutex{}, count: 0, result: answered("")}
+	ops := rex.OpsWith(rexCalls.run, bringing.bring)
+
+	results := []run.Result{
+		ops.Type(t.Context(), at(), "x"), ops.Enter(t.Context(), at()),
+		ops.Close(t.Context(), at()), ops.Paste(t.Context(), at(), "x"),
+		ops.Focus(t.Context(), at()), ops.Read(t.Context(), at(), 1),
+	}
+	for _, result := range results {
+		if result.Err != nil {
+			t.Errorf("Err = %v", result.Err)
+		}
+	}
+
+	opened := rex.OpenWith(rexCalls.run, placed(rex.ConnLabel, ""))(
+		t.Context(), "n", "/work", []string{"claude"})
+	if !opened.OK {
+		t.Errorf("not opened: %+v", opened)
+	}
+
+	for _, args := range rexCalls.argv() {
+		if args[0] != noAutostart || slices.Contains(args[1:], noAutostart) {
+			t.Errorf("argv %q does not start with %s once", args, noAutostart)
+		}
 	}
 }

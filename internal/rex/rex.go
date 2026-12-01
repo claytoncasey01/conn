@@ -56,6 +56,10 @@ const (
 	// jsonFlag asks rex for its reply as JSON.
 	jsonFlag = "--json"
 
+	// noAutostart tells rex not to start a Rex server when none is running (rex's global
+	// --autostart, true by default).
+	noAutostart = "--autostart=false"
+
 	// noLine is why a failed open offers no command to paste.
 	noLine = "; the folder or the command holds a character other than printable ASCII, so " +
 		"there is no command to paste"
@@ -77,9 +81,6 @@ var ErrNotBlock = errors.New("the terminal is not a Rex block")
 // Runner runs rex with args, and stdin as its input.
 type Runner func(ctx context.Context, args []string, stdin string) run.Result
 
-// front brings the Rex app to the front.
-type front func(ctx context.Context) run.Result
-
 // Command runs the rex program bin, each call bounded in time and in what it may print. Rex
 // gets Conn's environment: every call names its block or session, so none falls back to the
 // block Conn itself runs in.
@@ -91,17 +92,23 @@ func Command(bin string) Runner {
 	}
 }
 
-// Ops are what Conn does with a session's terminal in Rex, through the rex program bin.
-func Ops(bin string) termapp.Ops { return OpsWith(Command(bin)) }
+// withoutAutostart is rex with every call told not to start a Rex server. Conn never starts
+// one: when Rex is not running, the call fails, and what rex said is the reason.
+func withoutAutostart(rex Runner) Runner {
+	return func(ctx context.Context, args []string, stdin string) run.Result {
+		return rex(ctx, append([]string{noAutostart}, args...), stdin)
+	}
+}
 
-// OpsWith is Ops over rex, which this package's tests give a scripted fake. Its Focus still
-// brings the real Rex app to the front (open on macOS), so tests elsewhere fake termapp.Ops
-// itself rather than the runner.
-func OpsWith(rex Runner) termapp.Ops { return opsWith(rex, bringForward) }
+// Ops are what Conn does with a session's terminal in Rex, through the rex program bin. Focus
+// brings the Rex app to the front with bringForward.
+func Ops(bin string) termapp.Ops { return OpsWith(Command(bin), bringForward) }
 
-// opsWith is OpsWith with bring as the way Rex is brought to the front. Every op first checks
-// that its terminal names a block.
-func opsWith(rex Runner, bring front) termapp.Ops {
+// OpsWith is Ops over rex, with front as the way the Rex app is brought to the front. Tests give
+// both as fakes. Every op first checks that its terminal names a block.
+func OpsWith(rex Runner, front func(ctx context.Context) run.Result) termapp.Ops {
+	rex = withoutAutostart(rex)
+
 	return termapp.Ops{
 		Paste: func(ctx context.Context, at termapp.Terminal, text string) run.Result {
 			return onBlock(at, func(block string) run.Result {
@@ -126,7 +133,7 @@ func opsWith(rex Runner, bring front) termapp.Ops {
 		},
 		Focus: func(ctx context.Context, at termapp.Terminal) run.Result {
 			return onBlock(at, func(block string) run.Result {
-				return focus(ctx, rex, bring, block)
+				return focus(ctx, rex, front, block)
 			})
 		},
 		// block close takes the block alone, and closing a session's last block leaves the
@@ -396,7 +403,9 @@ type focusBlock struct {
 // the Rex session's name. It switches no app window to another session (session.select):
 // Rex cannot say which of several windows the person is typing in. With no Rex app connected
 // there is nothing to bring forward, and it says so.
-func focus(ctx context.Context, rex Runner, bring front, block string) run.Result {
+func focus(
+	ctx context.Context, rex Runner, front func(ctx context.Context) run.Result, block string,
+) run.Result {
 	args := apiCall("client.list")
 
 	apps, result := ask(ctx, rex, "rex api call client.list", args, ParseAppClients)
@@ -420,7 +429,7 @@ func focus(ctx context.Context, rex Runner, bring front, block string) run.Resul
 		return result
 	}
 
-	result = bring(ctx)
+	result = front(ctx)
 	if result.Err != nil {
 		return result
 	}
@@ -432,7 +441,7 @@ func focus(ctx context.Context, rex Runner, bring front, block string) run.Resul
 // session.list cannot say. The name only tells the person where to look, and the block is
 // focused already, so a failed list does not fail the focus.
 func sessionName(ctx context.Context, rex Runner, session string) string {
-	sessions, err := ListSessions(ctx, rex)
+	sessions, err := listSessions(ctx, rex)
 	if err != nil {
 		return session
 	}
@@ -465,6 +474,11 @@ func bringForward(ctx context.Context) run.Result {
 
 // ListSessions is the Rex sessions, from session.list.
 func ListSessions(ctx context.Context, rex Runner) ([]Session, error) {
+	return listSessions(ctx, withoutAutostart(rex))
+}
+
+// listSessions is ListSessions over a rex already told not to start a server.
+func listSessions(ctx context.Context, rex Runner) ([]Session, error) {
 	args := apiCall("session.list")
 
 	sessions, result := ask(ctx, rex, "rex api call session.list", args, ParseSessions)
@@ -487,6 +501,8 @@ func Open(bin string, placement func() (place, picked string)) termapp.Opener {
 // focus, and is labelled with the session's name made safe. A failed open says why, with the
 // line to paste instead, and has no note: it opened nowhere.
 func OpenWith(rex Runner, placement func() (string, string)) termapp.Opener {
+	rex = withoutAutostart(rex)
+
 	return func(ctx context.Context, name, dir string, args []string) termapp.Opened {
 		if len(args) == 0 {
 			panic("rex.Open: no program to run")
