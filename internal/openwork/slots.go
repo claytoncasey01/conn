@@ -195,13 +195,15 @@ func (w *Work) openWorkspace(step *task, record *Record, slot *Leg, spec pty.Spe
 }
 
 // placed is where an open that worked opened the session, as a log line words it: with the
-// terminal app's note after it when the session is not where the setting asked.
+// terminal app's note after it, as a clause of its own, when the session is not where the
+// setting asked. The note says "opened in" itself, so it is not put in brackets after a place
+// that does too.
 func placed(opened launch.Opened) string {
 	if opened.Note == "" {
 		return opened.Place
 	}
 
-	return opened.Place + " (" + opened.Note + ")"
+	return opened.Place + "; " + opened.Note
 }
 
 // bodyRepo is the repository a RESUME SESSION, OPEN PR, FIX FAILING CHECKS or REMOVE WORKTREE

@@ -227,13 +227,13 @@ func TestTheSplitLayoutOpensOneSessionPerWorktree(t *testing.T) {
 	}
 }
 
-func TestTheNoteOfWhereASessionOpenedIsInTheLogLineBesideThePlace(t *testing.T) {
+func TestTheNoteOfWhereASessionOpenedFollowsThePlaceInTheLogLine(t *testing.T) {
 	t.Parallel()
 
 	const note = "opened in the Rex session conn: the Rex session you picked is gone"
 
 	tests := []struct{ name, note, want string }{
-		{"a note", note, "opened in a new cmux workspace (" + note + ")"},
+		{"a note", note, "opened in a new cmux workspace; " + note},
 		{"no note", "", "opened in a new cmux workspace"},
 	}
 
