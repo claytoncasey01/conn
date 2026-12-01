@@ -1,0 +1,426 @@
+// Package rex is the Rex terminal app, the part that needs no process: it reads what the rex
+// command answers in JSON and decides which Rex session a new Conn session opens in. Every
+// reader takes the reply's bytes and gives plain values, or ErrShape when the reply is not the
+// shape Conn was written against, so a change in Rex stops a read instead of misreading it.
+package rex
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/claytoncasey01/conn/internal/js"
+)
+
+const (
+	// ConnLabel is the label of the Rex session Conn opens its sessions in.
+	ConnLabel = "conn"
+
+	// PlacementSession is the setting that opens sessions in a Rex session the person picked.
+	PlacementSession = "session"
+
+	// maxSessions bounds how many sessions one session.list reply may hold.
+	maxSessions = 256
+
+	// maxClients bounds how many clients one client.list reply may hold.
+	maxClients = 1000
+
+	// maxCount bounds a count in a reply (a block's text length in bytes, a blob's id). Rex
+	// holds at most about 64 MiB of text for a block, so a count past this is not Rex's.
+	maxCount = 1 << 30
+
+	// goneNote is why a new session is not in the Rex session the person picked.
+	goneNote = "opened in the Rex session conn: the Rex session you picked is gone"
+
+	sessionPrefix = "session:"
+	blockPrefix   = "block:"
+
+	// kindApp is the info.kind of a client that is the Rex app.
+	kindApp = "app"
+	// stateConnected is the connection_state of a client that is still there.
+	stateConnected = "connected"
+)
+
+// ErrShape is that a reply is not the JSON Rex answers with.
+var ErrShape = errors.New("the reply from Rex is not in the shape Conn reads")
+
+// ErrNotText is that the screen read from Rex is not valid UTF-8.
+var ErrNotText = errors.New("the screen read from Rex is not valid UTF-8 text")
+
+// ErrTooMany is that a reply from Rex lists more than Conn reads.
+var ErrTooMany = errors.New("the reply from Rex lists more than Conn reads")
+
+// uuidPattern is what follows an id's prefix: a lowercase UUID.
+var uuidPattern = regexp.MustCompile(
+	`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// Session is one Rex session from session.list. Label is empty for a session without one.
+type Session struct{ ID, Label string }
+
+// Placement is where a new session opens.
+type Placement struct {
+	// SessionID is the Rex session to open in, empty when the conn session must be created.
+	SessionID string
+	// Create is that the Rex session labelled ConnLabel is made first.
+	Create bool
+	// Note is why it is not where the setting asked, empty when it is.
+	Note string
+}
+
+// shapeError is ErrShape with what was wrong.
+func shapeError(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrShape, fmt.Sprintf(format, args...))
+}
+
+// readObject is the reply as a JSON object.
+func readObject(raw []byte) (*js.Object, error) {
+	parsed, err := js.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrShape, err)
+	}
+
+	object, isObject := parsed.(*js.Object)
+	if !isObject {
+		return nil, shapeError("the reply is not a JSON object")
+	}
+
+	return object, nil
+}
+
+// member is the value at key, nil when the key is absent.
+func member(object *js.Object, key string) any {
+	value, _ := object.Get(key)
+
+	return value
+}
+
+// stringField is the text at key.
+func stringField(object *js.Object, key string) (string, error) {
+	text, isText := member(object, key).(string)
+	if !isText {
+		return "", shapeError("%s is missing or not text", key)
+	}
+
+	return text, nil
+}
+
+// optionalString is the text at key, empty when the key is absent.
+func optionalString(object *js.Object, key string) (string, error) {
+	_, present := object.Get(key)
+	if !present {
+		return "", nil
+	}
+
+	return stringField(object, key)
+}
+
+// countField is the whole number at key, from 0 up to maxCount.
+func countField(object *js.Object, key string) (int, error) {
+	number, isNumber := member(object, key).(float64)
+	if !isNumber {
+		return 0, shapeError("%s is missing or not a number", key)
+	}
+
+	whole := number == math.Trunc(number)
+	if !whole || number < 0 || number > maxCount {
+		return 0, shapeError("%s is not a whole number from 0 to %d", key, maxCount)
+	}
+
+	return int(number), nil
+}
+
+// listField is the array at key.
+func listField(object *js.Object, key string) ([]any, error) {
+	list, isList := member(object, key).([]any)
+	if !isList {
+		return nil, shapeError("%s is missing or not a list", key)
+	}
+
+	return list, nil
+}
+
+// checkID is whether text is prefix followed by a lowercase UUID.
+func checkID(text, prefix string) error {
+	rest, found := strings.CutPrefix(text, prefix)
+	if !found || !uuidPattern.MatchString(rest) {
+		return shapeError("%q is not an id starting with %s", text, prefix)
+	}
+
+	return nil
+}
+
+// ParseFormat reads the reply of the format call: the id of the text it made and the
+// text's length in raw bytes (its total).
+func ParseFormat(raw []byte) (int, int, error) {
+	object, err := readObject(raw)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	identifier, err := countField(object, "id")
+	if err != nil {
+		return 0, 0, err
+	}
+
+	total, err := countField(object, "total")
+	if err != nil {
+		return 0, 0, err
+	}
+
+	return identifier, total, nil
+}
+
+// ParseBlob reads the reply of the blob_read call: a piece of the text, and whether it is the
+// last.
+func ParseBlob(raw []byte) (string, bool, error) {
+	object, err := readObject(raw)
+	if err != nil {
+		return "", false, err
+	}
+
+	data, err := stringField(object, "data")
+	if err != nil {
+		return "", false, err
+	}
+
+	eof, isBool := member(object, "eof").(bool)
+	if !isBool {
+		return "", false, shapeError("eof is missing or not true or false")
+	}
+
+	return data, eof, nil
+}
+
+// TailLines keeps the last lines of data and fails with ErrNotText when what it keeps is not
+// valid UTF-8. When cut is true the read began inside the text, so the first line may be cut and
+// everything up to the first newline is dropped (a text without a newline is then one possibly
+// cut line, and nothing is kept); when cut is false the first line is whole and is kept. One
+// final newline is not a line. Bytes in the lines dropped do not matter, because they are not
+// what is read. A line count under 1 is a bug in the caller.
+func TailLines(data string, cut bool, lines int) (string, error) {
+	if lines < 1 {
+		panic(fmt.Sprintf("rex.TailLines: lines is %d, want at least 1", lines))
+	}
+
+	rest := data
+
+	if cut {
+		_, after, found := strings.Cut(data, "\n")
+		if !found {
+			return "", nil
+		}
+
+		rest = after
+	}
+
+	all := strings.Split(strings.TrimSuffix(rest, "\n"), "\n")
+	all = all[max(0, len(all)-lines):]
+	kept := strings.Join(all, "\n")
+
+	if !utf8.ValidString(kept) {
+		return "", ErrNotText
+	}
+
+	return kept, nil
+}
+
+// ParseSessions reads session.list's reply, at most maxSessions, else ErrTooMany.
+func ParseSessions(raw []byte) ([]Session, error) {
+	object, err := readObject(raw)
+	if err != nil {
+		return nil, err
+	}
+
+	entries, err := listField(object, "sessions")
+	if err != nil {
+		return nil, err
+	}
+
+	if len(entries) > maxSessions {
+		return nil, fmt.Errorf("%w: %d sessions, at most %d", ErrTooMany, len(entries), maxSessions)
+	}
+
+	sessions := make([]Session, 0, len(entries))
+
+	for index, entry := range entries {
+		session, err := readSession(entry)
+		if err != nil {
+			return nil, fmt.Errorf("session %d: %w", index, err)
+		}
+
+		sessions = append(sessions, session)
+	}
+
+	return sessions, nil
+}
+
+// readSession is one entry of session.list.
+func readSession(entry any) (Session, error) {
+	object, isObject := entry.(*js.Object)
+	if !isObject {
+		return Session{}, shapeError("the session is not an object")
+	}
+
+	identifier, err := stringField(object, "session_id")
+	if err != nil {
+		return Session{}, err
+	}
+
+	err = checkID(identifier, sessionPrefix)
+	if err != nil {
+		return Session{}, err
+	}
+
+	label, err := optionalString(object, "label")
+	if err != nil {
+		return Session{}, err
+	}
+
+	return Session{ID: identifier, Label: label}, nil
+}
+
+// ParseAppClients reads client.list's reply and counts the clients that are connected and are
+// the Rex app (info.kind "app"). A client without info, or of another kind such as the command
+// line, is not counted. More than maxClients is ErrTooMany.
+func ParseAppClients(raw []byte) (int, error) {
+	object, err := readObject(raw)
+	if err != nil {
+		return 0, err
+	}
+
+	entries, err := listField(object, "clients")
+	if err != nil {
+		return 0, err
+	}
+
+	if len(entries) > maxClients {
+		return 0, fmt.Errorf("%w: %d clients, at most %d", ErrTooMany, len(entries), maxClients)
+	}
+
+	apps := 0
+
+	for index, entry := range entries {
+		isApp, err := isAppClient(entry)
+		if err != nil {
+			return 0, fmt.Errorf("client %d: %w", index, err)
+		}
+
+		if isApp {
+			apps++
+		}
+	}
+
+	return apps, nil
+}
+
+// isAppClient is whether one entry of client.list is a connected Rex app.
+func isAppClient(entry any) (bool, error) {
+	object, isObject := entry.(*js.Object)
+	if !isObject {
+		return false, shapeError("the client is not an object")
+	}
+
+	state, err := stringField(object, "connection_state")
+	if err != nil {
+		return false, err
+	}
+
+	info, present := object.Get("info")
+	if !present {
+		return false, nil
+	}
+
+	infoObject, isInfo := info.(*js.Object)
+	if !isInfo {
+		return false, shapeError("info is not an object")
+	}
+
+	kind, err := optionalString(infoObject, "kind")
+	if err != nil {
+		return false, err
+	}
+
+	return state == stateConnected && kind == kindApp, nil
+}
+
+// ParseBlockSession reads block inspect's reply: the id of the session the block is in.
+func ParseBlockSession(raw []byte) (string, error) {
+	object, err := readObject(raw)
+	if err != nil {
+		return "", err
+	}
+
+	identifier, err := stringField(object, "session_id")
+	if err != nil {
+		return "", err
+	}
+
+	err = checkID(identifier, sessionPrefix)
+	if err != nil {
+		return "", err
+	}
+
+	return identifier, nil
+}
+
+// ParseRun reads the reply of rex run --json: the id of the first block it made.
+func ParseRun(raw []byte) (string, error) {
+	object, err := readObject(raw)
+	if err != nil {
+		return "", err
+	}
+
+	blocks, err := listField(object, "block_ids")
+	if err != nil {
+		return "", err
+	}
+
+	if len(blocks) == 0 {
+		return "", shapeError("block_ids is empty")
+	}
+
+	block, isText := blocks[0].(string)
+	if !isText {
+		return "", shapeError("the first of block_ids is not text")
+	}
+
+	err = checkID(block, blockPrefix)
+	if err != nil {
+		return "", err
+	}
+
+	return block, nil
+}
+
+// Place decides where a new session opens, from the setting (ConnLabel or PlacementSession),
+// the id of the session the person picked, and the sessions Rex has. The conn setting, and any
+// setting it does not know, opens in the first session labelled ConnLabel, or says to make
+// one. The session setting opens in the picked session, and falls back to conn with a note
+// when it is gone or none was picked.
+func Place(placement, picked string, sessions []Session) Placement {
+	if placement == PlacementSession {
+		for _, session := range sessions {
+			if picked != "" && session.ID == picked {
+				return Placement{SessionID: picked, Create: false, Note: ""}
+			}
+		}
+
+		return inConn(sessions, goneNote)
+	}
+
+	return inConn(sessions, "")
+}
+
+// inConn is the placement in the conn session, with note.
+func inConn(sessions []Session, note string) Placement {
+	for _, session := range sessions {
+		if session.Label == ConnLabel {
+			return Placement{SessionID: session.ID, Create: false, Note: note}
+		}
+	}
+
+	return Placement{SessionID: "", Create: true, Note: note}
+}
