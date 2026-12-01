@@ -1,0 +1,555 @@
+package rex
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"runtime"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/claytoncasey01/conn/internal/argv"
+	"github.com/claytoncasey01/conn/internal/js"
+	"github.com/claytoncasey01/conn/internal/run"
+	"github.com/claytoncasey01/conn/internal/sessionarg"
+	"github.com/claytoncasey01/conn/internal/termapp"
+)
+
+const (
+	// rexTimeout bounds one rex call, and bringing Rex to the front. rex ends a request itself
+	// after its own --timeout, 10 s by default, so this is longer: a slow server is reported in
+	// rex's own words, and this stops a rex that hangs before it gets there.
+	rexTimeout = 15 * time.Second
+
+	// maxOutputBytes caps what one rex call may print. A read asks for readBytes at a time.
+	maxOutputBytes = 1 << 20
+
+	// readBytes is how much of the end of a block's text a read asks for, in raw bytes. About
+	// 80 lines of a wide terminal is a few KiB.
+	readBytes = 16 << 10
+
+	// maxReadCalls bounds the blob_read calls of one read. Rex counts max_bytes on the JSON
+	// text, where one byte takes at most 6 (\u001b), so readBytes come in at most 7 replies;
+	// up to utf8.UTFMax-1 more step a start that falls inside a character.
+	maxReadCalls = 12
+
+	// errorUnits is how much of rex's error an open shows, as the sessions' app errors are cut.
+	errorUnits = 200
+
+	// codeNone is the exit code of a failure Conn finds itself, when no program failed.
+	codeNone = -1
+
+	// rexBundleID is the Rex app's bundle id on macOS, from `osascript -e 'id of app "Rex"'`.
+	rexBundleID = "com.superlogical.rex"
+
+	// openProgram is macOS's open, which brings an app that is running to the front.
+	openProgram = "/usr/bin/open"
+
+	// replacement is what Rex gives for each byte of a character a read starts inside.
+	replacement = string(utf8.RuneError)
+
+	// blockCommand is the rex command that acts on blocks.
+	blockCommand = "block"
+
+	// jsonFlag asks rex for its reply as JSON.
+	jsonFlag = "--json"
+
+	// noLine is why a failed open offers no command to paste.
+	noLine = "; the folder or the command holds a character other than printable ASCII, so " +
+		"there is no command to paste"
+)
+
+// ErrShortRead is that a read of the screen did not reach the end of the text.
+var ErrShortRead = errors.New("the screen read from Rex did not reach its end")
+
+// ErrNoApp is that no Rex app is connected, so nothing can be brought to the front.
+var ErrNoApp = errors.New("the Rex app is not running")
+
+// ErrPasteNotText is that the text to paste is not valid UTF-8, which JSON would change.
+var ErrPasteNotText = errors.New("the text to paste is not valid UTF-8 text")
+
+// ErrNotBlock is that a terminal does not name a Rex block. rex falls back to Conn's own block,
+// or the focused one, when none is named, so nothing is called.
+var ErrNotBlock = errors.New("the terminal is not a Rex block")
+
+// Runner runs rex with args, and stdin as its input.
+type Runner func(ctx context.Context, args []string, stdin string) run.Result
+
+// front brings the Rex app to the front.
+type front func(ctx context.Context) run.Result
+
+// Command runs the rex program bin, each call bounded in time and in what it may print. Rex
+// gets Conn's environment: every call names its block or session, so none falls back to the
+// block Conn itself runs in.
+func Command(bin string) Runner {
+	return func(ctx context.Context, args []string, stdin string) run.Result {
+		return run.Cmd(ctx, bin, args, run.Opts{
+			Dir: "", Timeout: rexTimeout, MaxOutputBytes: maxOutputBytes, Stdin: stdin, Env: nil,
+		})
+	}
+}
+
+// Ops are what Conn does with a session's terminal in Rex, through the rex program bin.
+func Ops(bin string) termapp.Ops { return OpsWith(Command(bin)) }
+
+// OpsWith is Ops over rex, which this package's tests give a scripted fake. Its Focus still
+// brings the real Rex app to the front (open on macOS), so tests elsewhere fake termapp.Ops
+// itself rather than the runner.
+func OpsWith(rex Runner) termapp.Ops { return opsWith(rex, bringForward) }
+
+// opsWith is OpsWith with bring as the way Rex is brought to the front. Every op first checks
+// that its terminal names a block.
+func opsWith(rex Runner, bring front) termapp.Ops {
+	return termapp.Ops{
+		Paste: func(ctx context.Context, at termapp.Terminal, text string) run.Result {
+			return onBlock(at, func(block string) run.Result {
+				return paste(ctx, rex, block, text)
+			})
+		},
+		// The text goes on stdin, so a text starting with "-" is never read as a flag.
+		Type: func(ctx context.Context, at termapp.Terminal, text string) run.Result {
+			return onBlock(at, func(block string) run.Result {
+				return rex(ctx, scoped("send", block), text)
+			})
+		},
+		Enter: func(ctx context.Context, at termapp.Terminal) run.Result {
+			return onBlock(at, func(block string) run.Result {
+				return rex(ctx, append(scoped("send-key", block), "enter"), "")
+			})
+		},
+		Read: func(ctx context.Context, at termapp.Terminal, lines int) run.Result {
+			return onBlock(at, func(block string) run.Result {
+				return read(ctx, rex, block, lines)
+			})
+		},
+		Focus: func(ctx context.Context, at termapp.Terminal) run.Result {
+			return onBlock(at, func(block string) run.Result {
+				return focus(ctx, rex, bring, block)
+			})
+		},
+		// block close takes the block alone, and closing a session's last block leaves the
+		// session: a close never ends a Rex session.
+		Close: func(ctx context.Context, at termapp.Terminal) run.Result {
+			return onBlock(at, func(block string) run.Result {
+				return rex(ctx, []string{blockCommand, "close", "-s", block, block}, "")
+			})
+		},
+	}
+}
+
+// onBlock is action on the block terminal names, or ErrNotBlock when it names none.
+func onBlock(terminal termapp.Terminal, action func(block string) run.Result) run.Result {
+	err := checkID(terminal.Pane, blockPrefix)
+	if err != nil {
+		return failure(fmt.Errorf("%w: %q", ErrNotBlock, terminal.Pane))
+	}
+
+	return action(terminal.Pane)
+}
+
+// apiCall is a call of the server's method with argument, a JSON object, or none.
+func apiCall(method string, argument ...string) []string {
+	return append([]string{"api", "call", method}, argument...)
+}
+
+// blockCall is a call of block's method with argument, a JSON object.
+func blockCall(block, method, argument string) []string {
+	return []string{blockCommand, "call", "-s", block, method, "-b", block, argument}
+}
+
+// scoped is the start of a rex command aimed at block. A block id given as the session scope
+// is read as the block's session, so both name the block, and rex never falls back to another.
+func scoped(command, block string) []string {
+	return []string{command, "-s", block, "-b", block}
+}
+
+// failure is a result Conn found failed itself, with the reason as its error output, where
+// the page reads why.
+func failure(err error) run.Result {
+	return run.Result{
+		Stdout: "", Stderr: err.Error(), Code: codeNone, Err: err, Spawn: "", Killed: false,
+		Signal: "", Overflowed: "", OutputLeftOpen: false,
+	}
+}
+
+// answered is a result that succeeded with stdout.
+func answered(stdout string) run.Result {
+	return run.Result{
+		Stdout: stdout, Stderr: "", Code: 0, Err: nil, Spawn: "", Killed: false, Signal: "",
+		Overflowed: "", OutputLeftOpen: false,
+	}
+}
+
+// ask runs one rex call, what, and reads its reply with parse. A call that fails is returned as
+// it is; a reply parse refuses is a failure naming the call.
+func ask[T any](
+	ctx context.Context, rex Runner, what string, args []string, parse func([]byte) (T, error),
+) (T, run.Result) {
+	var zero T
+
+	result := rex(ctx, args, "")
+	if result.Err != nil {
+		return zero, result
+	}
+
+	value, err := parse([]byte(result.Stdout))
+	if err != nil {
+		return zero, failure(fmt.Errorf("%s: %w", what, err))
+	}
+
+	return value, result
+}
+
+// encode is value as JSON. The values are structs of text and numbers, which always encode, so
+// a failure is a bug.
+func encode(value any) string {
+	data, err := json.Marshal(value)
+	if err != nil {
+		panic(fmt.Sprintf("rex: encoding %T: %v", value, err))
+	}
+
+	return string(data)
+}
+
+// blockSession is the session block is in, read right before each call that needs it, since
+// a block can move between sessions.
+func blockSession(ctx context.Context, rex Runner, block string) (string, run.Result) {
+	args := []string{blockCommand, "inspect", "-s", block, block, jsonFlag}
+
+	return ask(ctx, rex, "rex block inspect", args, ParseBlockSession)
+}
+
+// pastePayload, pasteEvent and blockEvent are the argument of block.event for a paste, which
+// Rex hands the block as a bracketed paste. Their fields are in the order Rex is sent them.
+type pastePayload struct {
+	Text string `json:"text"`
+}
+
+type pasteEvent struct {
+	Type    string       `json:"type"`
+	Payload pastePayload `json:"payload"`
+}
+
+type blockEvent struct {
+	SessionID string     `json:"session_id"`
+	BlockID   string     `json:"block_id"`
+	Event     pasteEvent `json:"event"`
+}
+
+// paste pastes text into block. block.event takes the block's session, not the block alone.
+func paste(ctx context.Context, rex Runner, block, text string) run.Result {
+	if !utf8.ValidString(text) {
+		return failure(ErrPasteNotText)
+	}
+
+	session, result := blockSession(ctx, rex, block)
+	if result.Err != nil {
+		return result
+	}
+
+	event := blockEvent{
+		SessionID: session, BlockID: block,
+		Event: pasteEvent{Type: "paste", Payload: pastePayload{Text: text}},
+	}
+
+	return rex(ctx, apiCall("block.event", encode(event)), "")
+}
+
+// formatArgs and blobArgs are the arguments of the format and blob_read block calls.
+type formatArgs struct {
+	Format   string `json:"format"`
+	Trim     bool   `json:"trim"`
+	MaxBytes int    `json:"max_bytes"`
+}
+
+type blobArgs struct {
+	ID       int `json:"id"`
+	Offset   int `json:"offset"`
+	MaxBytes int `json:"max_bytes"`
+}
+
+// piece is one blob_read reply: some of the text, and whether it is the last.
+type piece struct {
+	data string
+	eof  bool
+}
+
+// parsePiece is ParseBlob as one value.
+func parsePiece(raw []byte) (piece, error) {
+	data, eof, err := ParseBlob(raw)
+
+	return piece{data: data, eof: eof}, err
+}
+
+// read is the last lines of block's screen. format makes the text and gives its id and length,
+// asking for 1 byte of it, so a text that fits in that comes whole in the reply; any other is
+// read from its end by blob_read.
+func read(ctx context.Context, rex Runner, block string, lines int) run.Result {
+	format := encode(formatArgs{Format: "text", Trim: true, MaxBytes: 1})
+
+	result := rex(ctx, blockCall(block, "format", format), "")
+	if result.Err != nil {
+		return result
+	}
+
+	content, whole, err := ParseFormatWhole([]byte(result.Stdout))
+	if err != nil {
+		return failure(fmt.Errorf("rex block call format: %w", err))
+	}
+
+	if whole {
+		return lastLines(content, false, lines)
+	}
+
+	identifier, total, err := ParseFormat([]byte(result.Stdout))
+	if err != nil {
+		return failure(fmt.Errorf("rex block call format: %w", err))
+	}
+
+	text, start, result := readEnd(ctx, rex, block, identifier, total)
+	if result.Err != nil {
+		return result
+	}
+
+	return lastLines(text, start > 0, lines)
+}
+
+// lastLines is the result of a read: the last lines of text, which is cut when it starts inside
+// the block's text.
+func lastLines(text string, cut bool, lines int) run.Result {
+	kept, err := TailLines(text, cut, lines)
+	if err != nil {
+		return failure(err)
+	}
+
+	return answered(kept)
+}
+
+// readEnd reads the last readBytes of the text identifier, total raw bytes long, and gives it
+// with the offset it starts at. Each call goes on from where the last stopped, until eof, at
+// most maxReadCalls times. Offsets count raw bytes, and a reply ends on a character, so its
+// length in bytes is how far it went; only the first can start inside a character, where Rex
+// gives one replacement character for each byte, and the start then steps on a byte.
+func readEnd(
+	ctx context.Context, rex Runner, block string, identifier, total int,
+) (string, int, run.Result) {
+	start := max(0, total-readBytes)
+	offset := start
+	steps := 0
+
+	var text strings.Builder
+
+	for range maxReadCalls {
+		argument := encode(blobArgs{ID: identifier, Offset: offset, MaxBytes: readBytes})
+		args := blockCall(block, "blob_read", argument)
+
+		next, result := ask(ctx, rex, "rex block call blob_read", args, parsePiece)
+		if result.Err != nil {
+			return "", 0, result
+		}
+
+		insideCharacter := start > 0 && text.Len() == 0 && strings.HasPrefix(next.data, replacement)
+		if insideCharacter && steps < utf8.UTFMax-1 {
+			start++
+			offset++
+			steps++
+
+			continue
+		}
+
+		text.WriteString(next.data)
+		offset += len(next.data)
+
+		if next.eof {
+			return endOfText(text.String(), start, offset, total)
+		}
+
+		if next.data == "" {
+			return "", 0, failure(fmt.Errorf("%w: a reply held no text", ErrShortRead))
+		}
+	}
+
+	return "", 0, failure(ErrShortRead)
+}
+
+// endOfText is the text read once Rex says it is at the end, which must be where the text's
+// length says.
+func endOfText(text string, start, offset, total int) (string, int, run.Result) {
+	if offset != total {
+		err := shapeError("the text read ends at byte %d, and Rex said it holds %d", offset, total)
+
+		return "", 0, failure(err)
+	}
+
+	return text, start, answered("")
+}
+
+// focusBlock is the argument of session.focus_block.
+type focusBlock struct {
+	SessionID string `json:"session_id"`
+	BlockID   string `json:"block_id"`
+}
+
+// focus makes block the active tab in its Rex session and brings Rex to the front, and says
+// the Rex session's name. It switches no app window to another session (session.select):
+// Rex cannot say which of several windows the person is typing in. With no Rex app connected
+// there is nothing to bring forward, and it says so.
+func focus(ctx context.Context, rex Runner, bring front, block string) run.Result {
+	args := apiCall("client.list")
+
+	apps, result := ask(ctx, rex, "rex api call client.list", args, ParseAppClients)
+	if result.Err != nil {
+		return result
+	}
+
+	if apps == 0 {
+		return failure(ErrNoApp)
+	}
+
+	session, result := blockSession(ctx, rex, block)
+	if result.Err != nil {
+		return result
+	}
+
+	argument := encode(focusBlock{SessionID: session, BlockID: block})
+
+	result = rex(ctx, apiCall("session.focus_block", argument), "")
+	if result.Err != nil {
+		return result
+	}
+
+	result = bring(ctx)
+	if result.Err != nil {
+		return result
+	}
+
+	return answered(sessionName(ctx, rex, session))
+}
+
+// sessionName is the label of the Rex session session, or its id when it has no label or
+// session.list cannot say. The name only tells the person where to look, and the block is
+// focused already, so a failed list does not fail the focus.
+func sessionName(ctx context.Context, rex Runner, session string) string {
+	sessions, err := ListSessions(ctx, rex)
+	if err != nil {
+		return session
+	}
+
+	for _, each := range sessions {
+		if each.ID == session && each.Label != "" {
+			return each.Label
+		}
+	}
+
+	return session
+}
+
+// bringForward brings the Rex app to the front. On macOS, open -b activates the app with that
+// bundle id. It is called only once a Rex app is connected, so Rex is running and open does
+// not start it. Checked on this machine: open -b com.superlogical.rex exits 0 at once, and adds
+// no app client, session or window. Rex coming forward was not seen, because the screen was
+// locked while it was checked; activating an app is what open does for one already running.
+// macOS chooses which Rex window comes forward. Elsewhere there is no such call, and only the
+// block is focused.
+func bringForward(ctx context.Context) run.Result {
+	if runtime.GOOS != "darwin" {
+		return answered("")
+	}
+
+	return run.Cmd(ctx, openProgram, []string{"-b", rexBundleID}, run.Opts{
+		Dir: "", Timeout: rexTimeout, MaxOutputBytes: maxOutputBytes, Stdin: "", Env: nil,
+	})
+}
+
+// ListSessions is the Rex sessions, from session.list.
+func ListSessions(ctx context.Context, rex Runner) ([]Session, error) {
+	args := apiCall("session.list")
+
+	sessions, result := ask(ctx, rex, "rex api call session.list", args, ParseSessions)
+	if result.Err != nil {
+		return nil, result.Err
+	}
+
+	return sessions, nil
+}
+
+// Open starts a program and its arguments in a new window of a Rex session, through the rex
+// program bin, in the session placement says (ConnLabel or PlacementSession, and the session
+// picked).
+func Open(bin string, placement func() (place, picked string)) termapp.Opener {
+	return OpenWith(Command(bin), placement)
+}
+
+// OpenWith is Open over rex. rex run is given the program and its arguments as its own
+// arguments, with no shell between, so they need no quoting. The window does not take the
+// focus, and is labelled with the session's name made safe. A failed open says why, with the
+// line to paste instead, and has no note: it opened nowhere.
+func OpenWith(rex Runner, placement func() (string, string)) termapp.Opener {
+	return func(ctx context.Context, name, dir string, args []string) termapp.Opened {
+		if len(args) == 0 {
+			panic("rex.Open: no program to run")
+		}
+
+		where, result := placeSession(ctx, rex, placement)
+		if result.Err != nil {
+			return failedOpen(result, dir, args)
+		}
+
+		runArgs := append([]string{
+			"run", "-s", where.SessionID, "--focus=false", "--cwd", dir,
+			"--label", sessionarg.SafeName(name, ""), jsonFlag, "--",
+		}, args...)
+
+		_, result = ask(ctx, rex, "rex run", runArgs, ParseRun)
+		if result.Err != nil {
+			return failedOpen(result, dir, args)
+		}
+
+		return termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: where.Note}
+	}
+}
+
+// placeSession is where a new session opens, with the conn session made first when it must be.
+func placeSession(
+	ctx context.Context, rex Runner, placement func() (string, string),
+) (Placement, run.Result) {
+	setting, picked := placement()
+
+	args := apiCall("session.list")
+
+	sessions, result := ask(ctx, rex, "rex api call session.list", args, ParseSessions)
+	if result.Err != nil {
+		return Placement{SessionID: "", Create: false, Note: ""}, result
+	}
+
+	where := Place(setting, picked, sessions)
+	if !where.Create {
+		return where, result
+	}
+
+	session, result := ask(ctx, rex, "rex new", []string{"new", ConnLabel, jsonFlag}, ParseNew)
+	where.SessionID = session
+
+	return where, result
+}
+
+// failedOpen is the outcome of an open that failed: the first line of why, and the line to
+// paste instead, unless it holds a byte other than printable ASCII (argv.PastableLine).
+func failedOpen(result run.Result, dir string, args []string) termapp.Opened {
+	why := js.Trim(result.Stderr)
+	if why == "" {
+		why = js.Trim(result.Err.Error())
+	}
+
+	why, _, _ = strings.Cut(why, "\n")
+	why = js.Cut(why, errorUnits)
+
+	line := argv.ShellLine([]string{"cd", dir}) + " && " + argv.ShellLine(args)
+	if !argv.PastableLine(line) {
+		return termapp.Opened{OK: false, Error: why + noLine, ManualCommand: "", Note: ""}
+	}
+
+	return termapp.Opened{OK: false, Error: why, ManualCommand: line, Note: ""}
+}

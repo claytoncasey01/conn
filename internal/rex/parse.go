@@ -1,7 +1,9 @@
-// Package rex is the Rex terminal app, the part that needs no process: it reads what the rex
-// command answers in JSON and decides which Rex session a new Conn session opens in. Every
-// reader takes the reply's bytes and gives plain values, or ErrShape when the reply is not the
-// shape Conn was written against, so a change in Rex stops a read instead of misreading it.
+// Package rex is the Rex terminal app. It opens a session in a new window of a Rex session, and
+// does what Conn does with a session's terminal there (paste, type, press Enter, read, focus,
+// close), as the shapes in termapp, by running the rex command. The part that needs no process
+// reads what rex answers in JSON and decides which Rex session a new Conn session opens in.
+// Every reader takes the reply's bytes and gives plain values, or ErrShape when the reply is not
+// the shape Conn was written against, so a change in Rex stops a read instead of misreading it.
 package rex
 
 import (
@@ -346,8 +348,50 @@ func isAppClient(entry any) (bool, error) {
 	return state == stateConnected && kind == kindApp, nil
 }
 
+// ParseFormatWhole reads the format call's reply when the whole text fit in it: the text, and
+// true. Such a reply has eof true and the text in content, and no id to read the text from (an
+// empty screen, or a text no longer than the max_bytes asked). A reply without eof, or with eof
+// false, is false: ParseFormat reads it.
+func ParseFormatWhole(raw []byte) (string, bool, error) {
+	object, err := readObject(raw)
+	if err != nil {
+		return "", false, err
+	}
+
+	eof, present := object.Get("eof")
+	if !present {
+		return "", false, nil
+	}
+
+	isEnd, isBool := eof.(bool)
+	if !isBool {
+		return "", false, shapeError("eof is not true or false")
+	}
+
+	if !isEnd {
+		return "", false, nil
+	}
+
+	content, err := stringField(object, "content")
+	if err != nil {
+		return "", false, err
+	}
+
+	return content, true, nil
+}
+
 // ParseBlockSession reads block inspect's reply: the id of the session the block is in.
 func ParseBlockSession(raw []byte) (string, error) {
+	return readSessionID(raw)
+}
+
+// ParseNew reads the reply of rex new --json: the id of the session it made.
+func ParseNew(raw []byte) (string, error) {
+	return readSessionID(raw)
+}
+
+// readSessionID is the session id at the top of a reply.
+func readSessionID(raw []byte) (string, error) {
 	object, err := readObject(raw)
 	if err != nil {
 		return "", err

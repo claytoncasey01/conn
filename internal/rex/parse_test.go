@@ -45,6 +45,8 @@ func TestParseFormat(t *testing.T) {
 	}{
 		{"the captured reply", "", "format.json", 1, 124907, nil},
 		{"an empty text", `{"content":"","id":0,"total":0}`, "", 0, 0, nil},
+		{"a whole text, for ParseFormatWhole", "", "format_whole.json", 0, 0, rex.ErrShape},
+		{"an empty screen, for ParseFormatWhole", "", "format_empty.json", 0, 0, rex.ErrShape},
 		{"not JSON", `{"id":`, "", 0, 0, rex.ErrShape},
 		{"not an object", `[1,2]`, "", 0, 0, rex.ErrShape},
 		{"no id", `{"content":"l","total":5}`, "", 0, 0, rex.ErrShape},
@@ -536,6 +538,85 @@ func TestPlace(t *testing.T) {
 			got := rex.Place(tt.placement, tt.picked, tt.sessions)
 			if got != tt.want {
 				t.Errorf("placement = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestParseFormatWhole: a text that fits in the format call's reply comes in it, with eof and no
+// id to read it from; a reply without eof is read by ParseFormat.
+func TestParseFormatWhole(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		raw       string
+		fixture   string
+		want      string
+		wantWhole bool
+		wantErr   error
+	}{
+		{"an empty screen", "", "format_empty.json", "", true, nil},
+		{"a text that fits", "", "format_whole.json", "x", true, nil},
+		{"a text to read by blob_read", "", "format.json", "", false, nil},
+		{"eof false", `{"content":"l","id":1,"total":5,"eof":false}`, "", "", false, nil},
+		{"not JSON", `{"eof":`, "", "", false, rex.ErrShape},
+		{"not an object", `true`, "", "", false, rex.ErrShape},
+		{"eof that is text", `{"content":"","eof":"true"}`, "", "", false, rex.ErrShape},
+		{"eof with no content", `{"eof":true}`, "", "", false, rex.ErrShape},
+		{"content that is a number", `{"content":1,"eof":true}`, "", "", false, rex.ErrShape},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, whole, err := rex.ParseFormatWhole(reply(t, tt.raw, tt.fixture))
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("error = %v, want %v", err, tt.wantErr)
+			}
+
+			if whole != tt.wantWhole {
+				t.Errorf("whole = %t, want %t", whole, tt.wantWhole)
+			}
+
+			if got != tt.want {
+				t.Errorf("text = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseNew(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		raw     string
+		fixture string
+		want    string
+		wantErr error
+	}{
+		{
+			"the captured reply", "", "new.json",
+			"session:00000000-0000-4000-8000-000000000003", nil,
+		},
+		{"not JSON", `{`, "", "", rex.ErrShape},
+		{"no session id", `{"initial_windows":[]}`, "", "", rex.ErrShape},
+		{"a block id in its place", `{"session_id":"` + blockID + `"}`, "", "", rex.ErrShape},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := rex.ParseNew(reply(t, tt.raw, tt.fixture))
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("error = %v, want %v", err, tt.wantErr)
+			}
+
+			if got != tt.want {
+				t.Errorf("session = %q, want %q", got, tt.want)
 			}
 		})
 	}
