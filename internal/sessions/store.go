@@ -66,8 +66,8 @@ type Deps struct {
 	RepoOf func(folder string) string
 	// Upstream is the branch on origin a local branch tracks, "" for none.
 	Upstream func(cwd, branch string) string
-	// Terminals are what Conn does with a session's terminal, by the app it runs in (10 s a
-	// call at most).
+	// Terminals are what Conn does with a session's terminal, by the app it runs in. Each app's
+	// ops bound their own calls in time and output (cmux and rex each name their limits).
 	Terminals termapp.Apps
 	// Stat is `ps -o stat= -p <pid>` (5 s at most).
 	Stat func(ctx context.Context, pid float64) run.Result

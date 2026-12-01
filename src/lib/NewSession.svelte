@@ -76,7 +76,7 @@
       ;(returnTo && form?.contains(returnTo) ? returnTo : starter)?.focus()
       return
     }
-    done = result.id ? `Started in ${repo}.` : `Opened in a new terminal workspace for ${repo}.`
+    done = result.id ? `Started in ${repo}.` : `Opened in your terminal app for ${repo}.`
     doneNote = result.note ?? ''
     name = ''
     if (result.id) showTerminal(result.id)

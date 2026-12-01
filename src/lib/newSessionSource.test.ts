@@ -21,6 +21,11 @@ test('the empty page points at New session while sessions open inside Conn, and 
   assert.match(page, /\{#if emptyHint\(where\) === 'new-session'\}[\s\S]*?New session<\/span> above[\s\S]*?\{:else\}[\s\S]*?claude<\/span> in a terminal/)
 })
 
+test('a start in a terminal app says so without naming one, since the app may be cmux or Rex', () => {
+  assert.match(form, /done = result\.id \? `Started in \$\{repo\}\.` : `Opened in your terminal app for \$\{repo\}\.`/)
+  assert.doesNotMatch(form, /workspace/)
+})
+
 test('where a session opened, when it is not where Settings asked, is one muted line under what the start did', () => {
   assert.match(form, /doneNote = result\.note \?\? ''/)
   assert.match(form, /\{#if done && doneNote\}\s*<span role="status" data-content style="[^"]*color: var\(--mu\)[^"]*">\{doneNote\}<\/span>/)

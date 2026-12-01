@@ -8,9 +8,10 @@
 // A module says what to run as a pty.Spec: the program and its arguments as a list, never a
 // shell string, the folder, and a name. Nothing here adds a shell. The program runs as it is on
 // Conn's terminal, so the process Conn starts is the session's own (the session list finds a
-// hosted session by its process id); a terminal app and a pasted line get the arguments as one
-// shell line from argv.ShellLine, the only code that quotes for a shell, so a value cannot end
-// its word or run anything there either.
+// hosted session by its process id). A terminal app is given the list too: Rex runs it as rex
+// run's own arguments, with no shell between, while cmux and a pasted line get it as one shell
+// line from argv.ShellLine, the only code that quotes for a shell, so a value cannot end its
+// word or run anything there either.
 package launch
 
 import (
