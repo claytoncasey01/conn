@@ -129,12 +129,13 @@ would type into. Conn never takes a terminal from its own `REX_BLOCK`.
 - an answer, after a fresh read shows the same prompt the page showed: one digit key from 1 to 9,
   or, for a prompt that asks for text, the text, sent as a reply is.
 
-Every `rex` call that acts on a session's terminal names its block (`-s` and `-b` set to the
-block, or the ids in the call's JSON), so none falls back to the block Conn runs in or the one in
-focus. The others name a Rex session (`rex run -s`) or none (`client.list`, `session.list`,
-`rex new`). A call that needs
-the block's Rex session (`block.event`, `session.focus_block`) reads it with `rex block inspect`
-right before, since a block can move between sessions. Every call passes `--autostart=false`:
+Every `rex` call that acts on a session's terminal names its block, so none falls back to the
+block Conn runs in or the one in focus: `send`, `send-key` and `block call` set both `-s` and `-b`
+to the block; `block close` and `block inspect` set `-s` to the block and give it again as their
+own block argument (`-s B B`); and `api call` names the block, and its Rex session, in the call's
+JSON. The others name a Rex session (`rex run -s`) or none (`client.list`, `session.list`,
+`rex new`). A call that needs the block's Rex session (`block.event`, `session.focus_block`)
+reads it with `rex block inspect` right before, since a block can move between sessions. Every call passes `--autostart=false`:
 Conn never starts a Rex server, and a Rex that is not running is a failure that says so. Each call
 is bounded: 15 seconds (above rex's own 10-second limit, so rex's own error comes back), and 1 MiB
 of output. A screen read asks for at most the last 16 KiB of the block's text, in a bounded number
