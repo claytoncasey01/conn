@@ -158,7 +158,7 @@ test('a Rex session without a label is offered by its id, and labels that repeat
       row.want,
     )
   }
-  // A saved conn session is offered, so a second one with that label is a repeat.
+  // A saved conn session is offered; any other conn session is still left out, so its label is no repeat.
   assert.deepEqual(
     rexSessionChoices([{ id: twin.id, label: 'conn' }, { ...LISTED[0], label: 'conn' }], twin.id).map((c) => c.label),
     ['conn'],
