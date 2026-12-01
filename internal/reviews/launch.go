@@ -465,10 +465,13 @@ type LaunchResult struct {
 	Worktree      string
 	Error         string
 	ManualCommand string
+	// Note is what the terminal app says of a session it opened somewhere other than the
+	// setting asked.
+	Note string
 }
 
 func launchFailed(why string) LaunchResult {
-	return LaunchResult{OK: false, Worktree: "", Error: why, ManualCommand: ""}
+	return LaunchResult{OK: false, Worktree: "", Error: why, ManualCommand: "", Note: ""}
 }
 
 // ExcludeConn adds `.conn/` to the worktree's exclude file; best effort, since the review does
@@ -571,10 +574,13 @@ func Open(ctx context.Context, deps LaunchDeps, opts LaunchOpts) LaunchResult {
 
 		return LaunchResult{
 			OK: false, Worktree: kept, Error: opened.Error, ManualCommand: opened.ManualCommand,
+			Note: "",
 		}
 	}
 
-	return LaunchResult{OK: true, Worktree: worktree, Error: "", ManualCommand: ""}
+	return LaunchResult{
+		OK: true, Worktree: worktree, Error: "", ManualCommand: "", Note: opened.Note,
+	}
 }
 
 // prepareConnFolder clears what an earlier session left in the worktree's .conn folder, then

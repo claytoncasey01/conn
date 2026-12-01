@@ -10,6 +10,8 @@ export interface ReviewStartResult {
   error?: string
   /** The session did not start, or sessions open as a command: a command to paste into a terminal */
   manualCommand?: string
+  /** The session opened somewhere other than where Settings asked: one muted line saying where */
+  note?: string
 }
 
 /** REVIEW on PR `n` of `repo` (`owner/repo`; the server checks both), on the advisor picked ('' for Settings'). Never throws: a network failure is `{ ok: false, error }`. */
@@ -20,8 +22,8 @@ export async function startReview(repo: string, n: number, model: 'sonnet' | 'op
       headers: { 'x-conn': '1', 'content-type': 'application/json' },
       body: JSON.stringify(withAdvisor({ repo, number: Math.trunc(n), model }, advisor)),
     })
-    const { ok, error, manualCommand } = parseEntryAction(r.status, await r.json().catch(() => null))
-    return { ok, ...(error && { error }), ...(manualCommand && { manualCommand }) }
+    const { ok, error, manualCommand, note } = parseEntryAction(r.status, await r.json().catch(() => null))
+    return { ok, ...(error && { error }), ...(manualCommand && { manualCommand }), ...(note && { note }) }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'request failed' }
   }

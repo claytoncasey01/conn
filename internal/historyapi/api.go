@@ -444,6 +444,9 @@ type resumed struct {
 	Command       *string `json:"command,omitempty"`
 	Error         *string `json:"error,omitempty"`
 	ManualCommand *string `json:"manualCommand,omitempty"`
+	// Note is what the terminal app says of a session it opened somewhere other than the
+	// setting asked.
+	Note *string `json:"note,omitempty"`
 }
 
 // ResumeSpec is what resumes an archived session: claude and its resume arguments
@@ -498,7 +501,7 @@ func (a *API) resume(ctx context.Context, sessionID string) (Reply, error) {
 		command := sessionarg.ResumeCommand(args)
 
 		return Reply{Code: http.StatusOK, Body: resumed{
-			OK: true, Dry: &dry, Command: &command, Error: nil, ManualCommand: nil,
+			OK: true, Dry: &dry, Command: &command, Error: nil, ManualCommand: nil, Note: nil,
 		}}, nil
 	}
 
@@ -519,17 +522,27 @@ func (a *API) resume(ctx context.Context, sessionID string) (Reply, error) {
 	a.mutex.Unlock()
 
 	if opened.OK {
-		return Reply{
-			Code: http.StatusOK,
-			Body: resumed{OK: true, Dry: nil, Command: nil, Error: nil, ManualCommand: nil},
-		}, nil
+		return Reply{Code: http.StatusOK, Body: resumedOK(opened)}, nil
 	}
 
 	// The request worked and the person has the command to paste.
 	return Reply{Code: http.StatusOK, Body: resumed{
 		OK: false, Dry: nil, Command: nil,
-		Error: &opened.Error, ManualCommand: &opened.ManualCommand,
+		Error: &opened.Error, ManualCommand: &opened.ManualCommand, Note: nil,
 	}}, nil
+}
+
+// resumedOK is the answer to a resume that opened: it carries the note of where, when the
+// session is not where the setting asked.
+func resumedOK(opened launch.Opened) resumed {
+	var note *string
+	if opened.Note != "" {
+		note = &opened.Note
+	}
+
+	return resumed{
+		OK: true, Dry: nil, Command: nil, Error: nil, ManualCommand: nil, Note: note,
+	}
 }
 
 // resumable is why a session cannot be resumed now, or nil.

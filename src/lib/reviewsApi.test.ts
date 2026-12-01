@@ -125,3 +125,8 @@ test('with no storage at all it still works', () => {
   assert.equal(loadModel(null), 'sonnet')
   assert.doesNotThrow(() => saveModel('opus', null))
 })
+
+test('a review that opened somewhere other than Settings asked carries the note saying so', async () => {
+  reply(200, { ok: true, name: 'pr-acme-widgets-4101', note: 'opened in the Rex session conn: the Rex session you picked is gone' })
+  assert.deepEqual(await startReview('acme/widgets', 4101, 'sonnet'), { ok: true, note: 'opened in the Rex session conn: the Rex session you picked is gone' })
+})

@@ -88,3 +88,8 @@ test('postThread reads a refused write (HTTP 200 ok:false), an error status and 
   }) as unknown as typeof fetch
   assert.deepEqual(await postThread('org/repo', 7, 'PRRT_kwDOabc123', ''), { ok: false, error: 'connection refused' })
 })
+
+test('startSelf: a round that opened somewhere other than Settings asked carries the note saying so', async () => {
+  reply(200, { ok: true, name: 'self-repo-7', note: 'opened in the Rex session conn: the Rex session you picked is gone' })
+  assert.deepEqual(await startSelf('org/repo', 7, 'sonnet'), { ok: true, note: 'opened in the Rex session conn: the Rex session you picked is gone' })
+})

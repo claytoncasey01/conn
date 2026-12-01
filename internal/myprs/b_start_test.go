@@ -124,6 +124,33 @@ func TestBRoundToPasteHoldsAPressFiveMinutes(t *testing.T) {
 		[]any{200, `{"ok":true,"name":"self-repo-7-2"}`})
 }
 
+// A session that opened somewhere other than the settings asked answers the opener's note, and
+// one that opened as asked has no note key.
+func TestBAStartAnswersTheNoteOfWhereItOpened(t *testing.T) {
+	t.Parallel()
+
+	const note = "opened in the Rex session conn"
+
+	tests := []struct{ name, note, want string }{
+		{"a note", note, `{"ok":true,"name":"self-repo-7","note":"` + note + `"}`},
+		{"no note", "", `{"ok":true,"name":"self-repo-7"}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			world, tab, _ := bPolled(t, nil, pr())
+			bAnswer(world, myprs.LaunchResult{
+				OK: true, Worktree: "/wt/self-repo-7", HeadSha: "abc", Error: "",
+				ManualCommand: "", Note: tt.note,
+			})
+
+			bEqual(t, "body", bBody(bStart(t, tab, bRepo, 7, bSonnet)), tt.want)
+		})
+	}
+}
+
 // A launch failure with no command to paste (git, the prompt write) records nothing, and
 // the next press launches at once.
 func TestBLaunchFailureWithoutACommandRecordsNothing(t *testing.T) {

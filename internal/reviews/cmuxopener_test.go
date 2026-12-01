@@ -19,7 +19,7 @@ func asCmux(open termapp.Opener) launch.Opener {
 		return launch.Opened{
 			OK: opened.OK, Where: settings.WhereTerminal, HostedID: "",
 			Place: "in a new cmux workspace", Tried: "a cmux workspace", Error: opened.Error,
-			ManualCommand: opened.ManualCommand,
+			ManualCommand: opened.ManualCommand, Note: opened.Note,
 		}
 	}
 }

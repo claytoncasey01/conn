@@ -19,6 +19,8 @@
   let dryCommand = $state('')
   /** What the last start did, once the form is closed */
   let done = $state('')
+  /** Where the last start opened, when it is not where Settings asked: one muted line under `done` */
+  let doneNote = $state('')
 
   let opener: HTMLButtonElement | undefined = $state()
   let picker: HTMLSelectElement | undefined = $state()
@@ -41,7 +43,7 @@
 
   async function open(): Promise<void> {
     step = 'loading'
-    error = manual = dryCommand = done = ''
+    error = manual = dryCommand = done = doneNote = ''
     await load()
     step = 'form'
     await tick()
@@ -75,6 +77,7 @@
       return
     }
     done = result.id ? `Started in ${repo}.` : `Opened in a new terminal workspace for ${repo}.`
+    doneNote = result.note ?? ''
     name = ''
     if (result.id) showTerminal(result.id)
     await close()
@@ -108,6 +111,9 @@
       {/if}
       <button bind:this={opener} type="button" class="tab cap" onclick={open} style="{btn} border: 1px var(--border-style) color-mix(in oklch, var(--role-lead) 45%, transparent); background: color-mix(in oklch, var(--role-lead) 10%, transparent); color: color-mix(in oklab, var(--role-lead) 65%, var(--bright))">New session</button>
     </div>
+    {#if done && doneNote}
+      <span role="status" data-content style="max-width: 100%; text-align: right; font-size: 12px; line-height: 1.5; color: var(--mu); overflow-wrap: anywhere">{doneNote}</span>
+    {/if}
   {:else if step === 'loading'}
     <span role="status" class="cap" style="font-size: 12px; color: var(--mu)">Loading repositories…</span>
   {:else}

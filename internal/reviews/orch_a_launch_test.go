@@ -160,6 +160,38 @@ func aLaunchOK(fakes *world) func(opts reviews.LaunchOpts) reviews.LaunchResult 
 	}
 }
 
+// A review that opened somewhere other than the settings asked answers the opener's note, and
+// one that opened as asked has no note key.
+func TestAReviewAnswersTheNoteOfWhereItOpened(t *testing.T) {
+	t.Parallel()
+
+	const note = "opened in the Rex session conn"
+
+	tests := []struct{ name, note, want string }{
+		{"a note", note, `{"ok":true,"name":"` + aName7 + `","note":"` + note + `"}`},
+		{"no note", "", aOKName},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tab, fakes := aReady(t, setupOpts{})
+
+			fakes.with(func(fakes *world) {
+				fakes.launchResult = func(opts reviews.LaunchOpts) reviews.LaunchResult {
+					return reviews.LaunchResult{
+						OK: true, Worktree: worktreeOf(fakes.dir, opts.Repo, opts.Number),
+						Error: "", ManualCommand: "", Note: tt.note,
+					}
+				}
+			})
+
+			aEqual(t, "body", aBody(aStart(t, tab, worldRepo, "7", aSonnet)), tt.want)
+		})
+	}
+}
+
 // aLaunchFails is a launch that failed with why (and the command to paste, when manual is set).
 func aLaunchFails(why, manual string) func(reviews.LaunchOpts) reviews.LaunchResult {
 	return func(reviews.LaunchOpts) reviews.LaunchResult {

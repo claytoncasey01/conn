@@ -21,6 +21,11 @@ test('the empty page points at New session while sessions open inside Conn, and 
   assert.match(page, /\{#if emptyHint\(where\) === 'new-session'\}[\s\S]*?New session<\/span> above[\s\S]*?\{:else\}[\s\S]*?claude<\/span> in a terminal/)
 })
 
+test('where a session opened, when it is not where Settings asked, is one muted line under what the start did', () => {
+  assert.match(form, /doneNote = result\.note \?\? ''/)
+  assert.match(form, /\{#if done && doneNote\}\s*<span role="status" data-content style="[^"]*color: var\(--mu\)[^"]*">\{doneNote\}<\/span>/)
+})
+
 test('the form is labelled, its fields are labelled, and its error is an alert', () => {
   assert.match(form, /<form\s[^>]*aria-label="New session"/)
   assert.match(form, /<label[^>]*>\s*<span[^>]*>Repository<\/span>\s*<select/)

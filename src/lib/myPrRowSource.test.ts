@@ -18,7 +18,10 @@ test('the "Started" note is shown only while the row still looks as it did at th
   const start = src.slice(src.indexOf('async function start('), src.indexOf('let cmd'))
   // what the row looked like is taken before the request, not after it
   assert.ok(start.indexOf('const at = { status: row.status, round: row.round }') < start.indexOf('await startSelf('), start)
-  assert.match(start, /if \(r\.ok\) started = at/)
+  assert.match(start, /if \(r\.ok\) \{\s*started = at/)
+  // where the session opened, when it is not where Settings asked, goes under the note as one muted line and goes with it
+  assert.match(start, /startedNote = r\.note \?\? ''/)
+  assert.match(src, /\{#if startedNote\}<div data-content style="[^"]*color: var\(--mu\)[^"]*">\{startedNote\}<\/div>\{\/if\}/)
   // the status the row shows once the press's own round is on it is taken as it comes
   assert.match(src, /\$effect\(\(\) => \{\s*if \(started\) \{\s*const next = settleStarted\(started, row\)\s*if \(next !== started\) started = next/)
 })
