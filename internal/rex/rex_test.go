@@ -1210,13 +1210,14 @@ func TestRexIsNeverStarted(t *testing.T) {
 	t.Parallel()
 
 	inspect := answered(fixture(t, "block_inspect.json"))
-	rexCalls := newScript(
+	replies := []run.Result{
 		answered(""), answered(""), answered(""), inspect, answered("{}"),
 		answered(fixture(t, "client_list.json")), inspect, answered(`{"revision":1}`),
 		answered(fixture(t, "session_list.json")), answered(fixture(t, "format_whole.json")),
 		answered(`{"sessions":[]}`), answered(fixture(t, "new.json")),
-		answered(fixture(t, "run.json")),
-	)
+		answered(fixture(t, "run.json")), answered(""),
+	}
+	rexCalls := newScript(replies...)
 	bringing := &front{mu: sync.Mutex{}, count: 0, result: answered("")}
 	ops := rex.OpsWith(rexCalls.run, bringing.bring)
 
@@ -1237,9 +1238,67 @@ func TestRexIsNeverStarted(t *testing.T) {
 		t.Errorf("not opened: %+v", opened)
 	}
 
+	// The new conn session's empty tab closed, so the open took its whole way.
+	if opened.Note != "" {
+		t.Errorf("Note = %q, want none", opened.Note)
+	}
+
+	if len(rexCalls.calls) != len(replies) {
+		t.Errorf("%d calls, want one for each of the %d replies", len(rexCalls.calls), len(replies))
+	}
+
 	for _, args := range rexCalls.argv() {
 		if args[0] != noAutostart || slices.Contains(args[1:], noAutostart) {
 			t.Errorf("argv %q does not start with %s once", args, noAutostart)
 		}
+	}
+}
+
+// TestABlockInspectThatFailsStops: an op that needs the block's Rex session reads it first, and
+// when that read fails, the call that needs it is never made and Rex is not brought forward.
+func TestABlockInspectThatFailsStops(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		do      opCall
+		replies []run.Result
+		never   string
+	}{
+		{"paste", pasting("hi"), []run.Result{failed("Error: no block")}, "block.event"},
+		{
+			"focus", focusing,
+			[]run.Result{answered(oneAppReply), failed("Error: no block")},
+			"session.focus_block",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			rexCalls := newScript(tt.replies...)
+			bringing := &front{mu: sync.Mutex{}, count: 0, result: answered("")}
+
+			got := tt.do(t.Context(), rex.OpsWith(rexCalls.run, bringing.bring))
+			if got.Stderr != "Error: no block" {
+				t.Errorf("Stderr = %q, want rex's own error", got.Stderr)
+			}
+
+			for _, args := range rexCalls.argv() {
+				if slices.Contains(args, tt.never) {
+					t.Errorf("%s was called after block inspect failed: %q", tt.never, args)
+				}
+			}
+
+			if len(rexCalls.calls) != len(tt.replies) {
+				t.Errorf("%d calls, want %d: %q", len(rexCalls.calls), len(tt.replies),
+					rexCalls.argv())
+			}
+
+			if bringing.calls() != 0 {
+				t.Errorf("brought to the front %d times, want none", bringing.calls())
+			}
+		})
 	}
 }
