@@ -62,7 +62,8 @@
   let terminalApp = $state(untrack(() => view.settings.sessions.terminalApp))
   let rexPlacement = $state(untrack(() => view.settings.sessions.rexPlacement))
   let rexSession = $state(untrack(() => view.settings.sessions.rexSession))
-  const sessionsDraft = $derived<SessionsSettings>({ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession })
+  // The draft is what a save would send, so a Rex session placement with none picked is conn here too, and a save of it settles the card.
+  const sessionsDraft = $derived<SessionsSettings>(sessionsSection({ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession }))
 
   // A draft nobody has touched follows what the server now holds (a save from another tab); an edited one stays.
   let baseGh = untrack(() => view.settings.github)

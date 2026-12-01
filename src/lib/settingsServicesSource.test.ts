@@ -131,6 +131,11 @@ test('the sessions card offers each choice with its one line of help, and no fie
   assert.doesNotMatch(page, /\{@html/)
 })
 
+test('the sessions draft is what a save sends, so a Rex session placement with none picked is compared and saved as conn', () => {
+  assert.match(script, /const sessionsDraft = \$derived<SessionsSettings>\(sessionsSection\(\{ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession \}\)\)/)
+  assert.match(script, /const body = sessionsSection\(sessionsDraft\)/)
+})
+
 test('the Rex sessions are asked for only once Rex is the terminal app and a session of my own is the placement, and again only from the reload press', () => {
   assert.equal(script.match(/getRexSessions\(/g)?.length, 1)
   assert.match(script, /const rexListed = \$derived\(where === 'terminal' && terminalApp === 'rex' && rexPlacement === 'session'\)/)

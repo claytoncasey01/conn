@@ -62,6 +62,13 @@ test('a save sends the whole section, and the server takes it as sent; a termina
   const rex = { where: 'terminal' as const, resumeOnLaunch: true, advisor: 'fable' as const, terminalApp: 'rex' as const, rexPlacement: 'session' as const, rexSession: REX_SESSION }
   assert.deepEqual(sessionsSection(rex), rex)
   assert.deepEqual(validateSection('sessions', sessionsSection(rex)).value, rex)
+  // A Rex session placement with none picked is sent as conn, as the server reads it, so a save made once the placement is hidden (another
+  // app, or inside Conn) is not refused over a control the person no longer sees.
+  const unpicked = { ...good, where: 'inside' as const, resumeOnLaunch: true, terminalApp: 'rex' as const, rexPlacement: 'session' as const }
+  const sent = { ...unpicked, rexPlacement: 'conn' as const }
+  assert.deepEqual(sessionsSection(unpicked), sent)
+  assert.deepEqual(validateSection('sessions', sessionsSection(unpicked)), { ok: true, value: sent })
+  assert.deepEqual(sessionsSection({ ...unpicked, terminalApp: 'cmux' }), { ...sent, terminalApp: 'cmux' })
   const old = validateSection('sessions', { where: 'inside', terminalCommand: ['/bin/sh', '-c', '{command}'] })
   assert.deepEqual(old.value, { where: 'inside', resumeOnLaunch: true, advisor: 'claude-code', terminalApp: 'cmux', rexPlacement: 'conn', rexSession: '' })
 })

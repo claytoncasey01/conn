@@ -63,13 +63,16 @@ export function readSessions(v: unknown): SessionsSettings {
   }
 }
 
-/** The body a save sends: the whole section. */
+/**
+ * The body a save sends: the whole section. A placement in a Rex session with none picked is sent as conn, as `readSessions` reads it: the
+ * placement is hidden once another app or place is chosen, and the server refuses a session placement with none picked.
+ */
 export const sessionsSection = (s: SessionsSettings): SessionsSettings => ({
   where: s.where,
   resumeOnLaunch: s.resumeOnLaunch,
   advisor: s.advisor,
   terminalApp: s.terminalApp,
-  rexPlacement: s.rexPlacement,
+  rexPlacement: s.rexSession === '' ? 'conn' : s.rexPlacement,
   rexSession: s.rexSession,
 })
 
