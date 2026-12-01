@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { validateSection } from './serverAnswers.ts'
-import { APP_CHOICES, WHERE_CHOICES, readSessions, sameSessions, sessionsSection, wroteSessions } from './settingsSessions.ts'
+import { APP_CHOICES, WHERE_CHOICES, readSessions, rexSessionChoices, sameSessions, sessionsSection, wroteSessions } from './settingsSessions.ts'
 
 const REX_SESSION = 'session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
 
@@ -103,4 +103,45 @@ test('a save says which terminal app sessions open in', () => {
 test('each advisor is one the server takes', () => {
   for (const advisor of ['claude-code', 'fable', 'opus', 'sonnet']) assert.equal(validateSection('sessions', { advisor }).ok, true, advisor)
   assert.equal(validateSection('sessions', { advisor: 'claude-opus-5-5' }).ok, false)
+})
+
+const OTHER_SESSION = 'session:11111111-2222-4333-8444-555555555555'
+const LISTED = [
+  { id: REX_SESSION, label: 'personal' },
+  { id: OTHER_SESSION, label: 'work' },
+]
+
+test('a Rex session list is offered by label, in the order Rex gave it, with the saved one chosen when it is there', () => {
+  assert.deepEqual(rexSessionChoices(LISTED, REX_SESSION), [
+    { id: REX_SESSION, label: 'personal', gone: false },
+    { id: OTHER_SESSION, label: 'work', gone: false },
+  ])
+})
+
+test('a saved Rex session that is not in the list is kept, last, as a session that no longer exists', () => {
+  assert.deepEqual(rexSessionChoices(LISTED, 'session:99999999-aaaa-4bbb-8ccc-dddddddddddd'), [
+    { id: REX_SESSION, label: 'personal', gone: false },
+    { id: OTHER_SESSION, label: 'work', gone: false },
+    { id: 'session:99999999-aaaa-4bbb-8ccc-dddddddddddd', label: 'a session that no longer exists', gone: true },
+  ])
+})
+
+test('with no saved Rex session the list is as it came, and an empty list is empty', () => {
+  assert.deepEqual(
+    rexSessionChoices(LISTED, '').map((c) => c.id),
+    [REX_SESSION, OTHER_SESSION],
+  )
+  assert.deepEqual(rexSessionChoices([], ''), [])
+  assert.deepEqual(rexSessionChoices([], REX_SESSION), [{ id: REX_SESSION, label: 'a session that no longer exists', gone: true }])
+})
+
+test('the Rex session conn made is not offered as a session of my own, since choosing conn is the other placement', () => {
+  const connId = 'session:22222222-3333-4444-8555-666666666666'
+  const withConn = [{ id: connId, label: 'conn' }, ...LISTED]
+  assert.deepEqual(
+    rexSessionChoices(withConn, '').map((c) => c.id),
+    [REX_SESSION, OTHER_SESSION],
+  )
+  // A saved id that is that session still exists, so it stays on the list rather than being called gone.
+  assert.deepEqual(rexSessionChoices(withConn, connId)[0], { id: connId, label: 'conn', gone: false })
 })

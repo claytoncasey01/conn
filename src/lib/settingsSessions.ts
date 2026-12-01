@@ -94,3 +94,29 @@ function wroteWhere(s: SessionsSettings): string {
   const kept = s.resumeOnLaunch ? 'those that ran inside Conn resume once sessions open inside Conn again' : 'those that ran inside Conn do not resume'
   return `Saved: ${opened}, and ${kept}`
 }
+
+/** A Rex session as the server lists it: its id, and the label the page says it by. */
+export interface RexSession {
+  id: string
+  label: string
+}
+
+/** One line of the "A session of my own" list: `gone` marks the saved id that Rex no longer lists. */
+export interface RexSessionChoice extends RexSession {
+  gone: boolean
+}
+
+/** The label of the Rex session conn makes (rex.ConnLabel): "Rex session: conn" is that one, so it is not offered as another. */
+const CONN_LABEL = 'conn'
+
+const GONE_LABEL = 'a session that no longer exists'
+
+/**
+ * The Rex sessions offered as "A session of my own", by label, in the order Rex listed them. The session labelled conn is left out (choosing conn
+ * is the other placement), unless it is the saved one. A saved id Rex does not list is kept, last, so the draft never drops it.
+ */
+export function rexSessionChoices(list: readonly RexSession[], saved: string): RexSessionChoice[] {
+  const choices = list.filter((s) => s.label !== CONN_LABEL || s.id === saved).map((s) => ({ id: s.id, label: s.label, gone: false }))
+  if (saved === '' || list.some((s) => s.id === saved)) return choices
+  return [...choices, { id: saved, label: GONE_LABEL, gone: true }]
+}

@@ -4,7 +4,7 @@
   // the server to probe a module, and only a press does. The page owns the view; this block reports back what it saved or checked.
   import { tick, untrack } from 'svelte'
   import { plainText } from '../lib/ask.ts'
-  import { checkModule, putSection, withSavedSection, withStatus, type ModuleName, type SettingsView } from '../lib/settingsApi.ts'
+  import { checkModule, getRexSessions, putSection, withSavedSection, withStatus, type ModuleName, type SettingsView } from '../lib/settingsApi.ts'
   import {
     STATE_TONES,
     REVIEW_MOVES,
@@ -35,7 +35,7 @@
     type SessionLayout,
     type SlackSettings,
   } from '../lib/settingsModel.ts'
-  import { APP_CHOICES, WHERE_CHOICES, readSessions, sameSessions, sessionsSection, wroteSessions, type SessionsSettings } from '../lib/settingsSessions.ts'
+  import { APP_CHOICES, WHERE_CHOICES, readSessions, rexSessionChoices, sameSessions, sessionsSection, wroteSessions, type RexSession, type SessionsSettings } from '../lib/settingsSessions.ts'
   import { ADVISOR_CHOICES, advisorOf } from '../lib/advisor.ts'
   import SettingsNameList from './SettingsNameList.svelte'
 
@@ -60,7 +60,6 @@
   let resume = $state(untrack(() => view.settings.sessions.resumeOnLaunch))
   let sessionsAdvisor = $state(untrack(() => view.settings.sessions.advisor))
   let terminalApp = $state(untrack(() => view.settings.sessions.terminalApp))
-  // Where a session opens in Rex is not picked on this card yet: the draft keeps what the server holds and sends it back as it was.
   let rexPlacement = $state(untrack(() => view.settings.sessions.rexPlacement))
   let rexSession = $state(untrack(() => view.settings.sessions.rexSession))
   const sessionsDraft = $derived<SessionsSettings>({ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession })
@@ -227,6 +226,27 @@
     wrote.sessions = wroteSessions(body)
     await reload()
   }
+
+  // ---- the Rex sessions: asked of the server once the choice of Rex is on screen, and again only when the person presses RELOAD ----
+  let rexList = $state<RexSession[]>([])
+  let rexError = $state<string | null>(null)
+  let rexAsking = $state(false)
+  let rexAsked = $state(false)
+  const rexShown = $derived(where === 'terminal' && terminalApp === 'rex')
+  async function askRex() {
+    if (rexAsking) return
+    rexAsking = true
+    const r = await getRexSessions()
+    rexAsking = false
+    rexAsked = true
+    rexError = r.ok ? null : r.error
+    // A failed ask leaves no list, and the saved session is kept as it is (the save sends the draft whole).
+    rexList = r.ok ? r.sessions : []
+  }
+  $effect(() => {
+    if (rexShown && !untrack(() => rexAsked)) void askRex()
+  })
+  const rexChoices = $derived(rexSessionChoices(rexList, rexSession))
 
   // ---- derived text and choices ----
   const draftOptions = $derived(draftChannelOptions(slack.channels))
@@ -476,6 +496,44 @@
           {#each APP_CHOICES as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
         </select>
       </div>
+
+      {#if terminalApp === 'rex'}
+        <fieldset class="choices">
+          <legend class="lab">Where in Rex</legend>
+          <label class="choice" class:on={rexPlacement === 'conn'}>
+            <input type="radio" name="sessions-rex-placement" value="conn" checked={rexPlacement === 'conn'} onchange={() => { rexPlacement = 'conn'; edited('sessions') }} />
+            <span>
+              <b>Rex session: conn</b>
+              <span class="hint">The Rex session conn made, labelled conn. conn makes it when it is not there.</span>
+            </span>
+          </label>
+          <label class="choice" class:on={rexPlacement === 'session'}>
+            <input type="radio" name="sessions-rex-placement" value="session" checked={rexPlacement === 'session'} onchange={() => { rexPlacement = 'session'; edited('sessions') }} />
+            <span>
+              <b>A session of my own</b>
+              <span class="hint">One of your Rex sessions, picked by its label.</span>
+            </span>
+          </label>
+        </fieldset>
+
+        {#if rexPlacement === 'session'}
+          <div class="selrow">
+            <label class="lab" for="sessions-rex-session">Rex session</label>
+            {#if rexError !== null}
+              <p class="err" role="alert" data-content>{plainText(rexError)}</p>
+              {#if rexSession !== ''}<p class="hint">The session you saved stays as it is: <code data-content>{plainText(rexSession)}</code></p>{/if}
+            {:else if !rexAsked}
+              <p class="hint" role="status">Asking Rex for its sessions…</p>
+            {:else}
+              <select id="sessions-rex-session" class="sel" value={rexSession} onchange={(e) => { rexSession = readSessions({ rexSession: e.currentTarget.value }).rexSession; edited('sessions') }}>
+                <option value="">Pick a Rex session</option>
+                {#each rexChoices as c (c.id)}<option value={c.id}>{plainText(c.label)}</option>{/each}
+              </select>
+            {/if}
+            <button type="button" class="btn small cap" onclick={() => void askRex()} aria-disabled={rexAsking} aria-busy={rexAsking}>{#if rexAsking}Asking Rex…{:else}Reload{/if}</button>
+          </div>
+        {/if}
+      {/if}
     {/if}
 
     <div class="row">

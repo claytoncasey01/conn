@@ -4,7 +4,7 @@ import { api } from './api.ts'
 import { parseOk } from './ask.ts'
 import { parseBaseBranch, repoName, REVIEW_MOVES, SESSION_LAYOUTS } from './settingsModel.ts'
 import type { AtlassianSettings, ModuleState, ModuleStatus, ReposSettings, ReviewMove, SessionLayout, SlackSettings } from './settingsModel.ts'
-import { readSessions, type SessionsSettings } from './settingsSessions.ts'
+import { readSessions, type RexSession, type SessionsSettings } from './settingsSessions.ts'
 
 /** `settings.json` as the server holds it. */
 export interface Settings {
@@ -202,6 +202,21 @@ export async function browseGithub(): Promise<Result<{ owners: Owner[]; failed: 
     }
     const failed = (Array.isArray(body.failed) ? body.failed : []).filter((o): o is string => isStr(o) && repoName(`${o}/x`))
     return { ok: true, owners, failed }
+  } catch (e) {
+    return { ok: false, error: msg(e) }
+  }
+}
+
+/** The Rex sessions the server lists, for "A session of my own". Not ok when Rex could not be asked: `error` is why, in the server's words. */
+export async function getRexSessions(): Promise<Result<{ sessions: RexSession[] }>> {
+  try {
+    const r = await api('/api/settings/rex-sessions')
+    const body = await r.json().catch(() => null)
+    if (!r.ok) return { ok: false, error: isObj(body) && isStr(body.error) && body.error ? body.error : `HTTP ${r.status}` }
+    if (!isObj(body) || !Array.isArray(body.sessions)) return { ok: false, error: 'The Rex session list could not be read.' }
+    if (isStr(body.error) && body.error) return { ok: false, error: body.error }
+    const sessions = body.sessions.filter((s): s is RexSession => isObj(s) && isStr(s.id) && isStr(s.label)).map((s) => ({ id: s.id, label: s.label }))
+    return { ok: true, sessions }
   } catch (e) {
     return { ok: false, error: msg(e) }
   }

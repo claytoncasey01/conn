@@ -130,3 +130,10 @@ test('the sessions card offers each choice with its one line of help, and no fie
   assert.doesNotMatch(page, /terminalCommand|terminalText|sessions-terminal/)
   assert.doesNotMatch(page, /\{@html/)
 })
+
+test('the Rex sessions are asked for only once Rex is the chosen terminal app on screen, and again only from the reload press', () => {
+  assert.equal(script.match(/getRexSessions\(/g)?.length, 1)
+  assert.match(script, /const rexShown = \$derived\(where === 'terminal' && terminalApp === 'rex'\)/)
+  assert.match(script, /\$effect\(\(\) => \{\s*if \(rexShown && !untrack\(\(\) => rexAsked\)\) void askRex\(\)\s*\}\)/)
+  assert.equal(page.match(/onclick=\{\(\) => void askRex\(\)\}/g)?.length, 1)
+})
