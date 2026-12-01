@@ -492,7 +492,19 @@ func bringForward(ctx context.Context) run.Result {
 	})
 }
 
-// ListSessions is the Rex sessions, from session.list.
+// reasonError is a rex call that failed, said as its reason (reasonOf) rather than in the words
+// that name the command, with the call's own error inside it.
+type reasonError struct {
+	reason string
+	err    error
+}
+
+func (e *reasonError) Error() string { return e.reason }
+
+func (e *reasonError) Unwrap() error { return e.err }
+
+// ListSessions is the Rex sessions, from session.list. A failure says why as an open's error
+// does: the first line of what rex said, cut.
 func ListSessions(ctx context.Context, rex Runner) ([]Session, error) {
 	return listSessions(ctx, withoutAutostart(rex))
 }
@@ -503,7 +515,7 @@ func listSessions(ctx context.Context, rex Runner) ([]Session, error) {
 
 	sessions, result := ask(ctx, rex, "rex api call session.list", args, ParseSessions)
 	if result.Err != nil {
-		return nil, result.Err
+		return nil, &reasonError{reason: reasonOf(result), err: result.Err}
 	}
 
 	return sessions, nil

@@ -1196,12 +1196,62 @@ func TestListSessions(t *testing.T) {
 	if !slices.EqualFunc(rexCalls.argv(), wantArgv, slices.Equal) {
 		t.Errorf("argv %q, want %q", rexCalls.argv(), wantArgv)
 	}
+}
 
-	failing := newScript(failed("Error: no Rex server is running"))
+// errCommandFailed is the error run gives a program that exited with an error, naming the
+// command.
+var errCommandFailed = &run.Error{
+	Message: "Command failed: rex --autostart=false api call session.list", Code: 1, Spawn: "",
+	Killed: false,
+}
 
-	_, err = rex.ListSessions(t.Context(), failing.run)
-	if err == nil {
-		t.Error("a failed session.list gave sessions")
+// TestListSessionsFails: a failed list says why in rex's own first line, as an open's error
+// does, not in the words that name the command; a reply not in Rex's shape says so.
+func TestListSessionsFails(t *testing.T) {
+	t.Parallel()
+
+	commandFailed := failed("  Error: no Rex server is running\nstart Rex first\n")
+	commandFailed.Err = errCommandFailed
+
+	silent := failed("")
+	silent.Err = errCommandFailed
+
+	tests := []struct {
+		name    string
+		reply   run.Result
+		want    string
+		wantErr error
+	}{
+		{"rex fails", commandFailed, "Error: no Rex server is running", errCommandFailed},
+		{
+			"rex fails and says nothing", silent,
+			"Command failed: rex --autostart=false api call session.list", errCommandFailed,
+		},
+		{
+			"a reply not in Rex's shape", answered(`{"sessions":3}`),
+			"rex api call session.list: " + rex.ErrShape.Error() +
+				": sessions is missing or not a list",
+			rex.ErrShape,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := rex.ListSessions(t.Context(), newScript(tt.reply).run)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+
+			if err.Error() != tt.want {
+				t.Errorf("err says %q, want %q", err.Error(), tt.want)
+			}
+
+			if got != nil {
+				t.Errorf("a failed list gave sessions: %+v", got)
+			}
+		})
 	}
 }
 
