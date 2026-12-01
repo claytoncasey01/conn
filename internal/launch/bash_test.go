@@ -63,7 +63,7 @@ func commandDeps() launch.Deps {
 		Sessions: func() settings.Sessions {
 			return settings.Sessions{Where: settings.WhereCommand, ResumeOnLaunch: true}
 		},
-		Start: nil, Cmux: nil, LookPath: nil, Environ: nil,
+		Start: nil, Openers: nil, LookPath: nil, Environ: nil,
 	}
 }
 

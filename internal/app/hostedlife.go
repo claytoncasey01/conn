@@ -404,7 +404,7 @@ func insideOpener(host *pty.Host) launch.Opener {
 				Where: settings.WhereInside, ResumeOnLaunch: true, Advisor: advisor.Default,
 			}
 		},
-		Start: host.Start, Cmux: nil, LookPath: exec.LookPath, Environ: os.Environ,
+		Start: host.Start, Openers: nil, LookPath: exec.LookPath, Environ: os.Environ,
 	})
 }
 
