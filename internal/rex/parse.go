@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/claytoncasey01/conn/internal/js"
+	"github.com/claytoncasey01/conn/internal/settings"
 )
 
 const (
@@ -22,7 +23,7 @@ const (
 	ConnLabel = "conn"
 
 	// PlacementSession is the setting that opens sessions in a Rex session the person picked.
-	PlacementSession = "session"
+	PlacementSession = settings.PlaceSession
 
 	// maxSessions bounds how many sessions one session.list reply may hold.
 	maxSessions = 256

@@ -3,17 +3,40 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { validateSection } from './serverAnswers.ts'
-import { WHERE_CHOICES, readSessions, sameSessions, sessionsSection, wroteSessions } from './settingsSessions.ts'
+import { APP_CHOICES, WHERE_CHOICES, readSessions, sameSessions, sessionsSection, wroteSessions } from './settingsSessions.ts'
 
-test('a section the page cannot read is the defaults: inside Conn, resume on launch, Claude Code’s advisor; a terminal command is not read', () => {
-  const defaults = { where: 'inside', resumeOnLaunch: true, advisor: 'claude-code' }
+const REX_SESSION = 'session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
+
+test('a section the page cannot read is the defaults: inside Conn, resume on launch, Claude Code’s advisor, cmux, the conn Rex session; a terminal command is not read', () => {
+  const defaults = { where: 'inside', resumeOnLaunch: true, advisor: 'claude-code', terminalApp: 'cmux', rexPlacement: 'conn', rexSession: '' }
   for (const raw of [undefined, null, 5, 'inside', [], {}]) assert.deepEqual(readSessions(raw), defaults)
-  assert.deepEqual(readSessions({ where: 'tmux', resumeOnLaunch: 'no', advisor: 'claude-opus-5-5' }), defaults)
+  assert.deepEqual(readSessions({ where: 'tmux', resumeOnLaunch: 'no', advisor: 'claude-opus-5-5', terminalApp: 'iterm', rexPlacement: 'current', rexSession: 'personal' }), defaults)
   assert.deepEqual(readSessions({ where: 'command', terminalCommand: ['/bin/sh', '-c', '{command}'], resumeOnLaunch: false, advisor: 'fable' }), {
+    ...defaults,
     where: 'command',
     resumeOnLaunch: false,
     advisor: 'fable',
   })
+  assert.deepEqual(readSessions({ terminalApp: 'rex', rexPlacement: 'session', rexSession: REX_SESSION }), {
+    ...defaults,
+    terminalApp: 'rex',
+    rexPlacement: 'session',
+    rexSession: REX_SESSION,
+  })
+  // The server reads a placement in a session with none picked as conn, and so does the page.
+  assert.deepEqual(readSessions({ terminalApp: 'rex', rexPlacement: 'session', rexSession: '' }), { ...defaults, terminalApp: 'rex' })
+})
+
+test('each terminal app is one the server takes, with a label', () => {
+  assert.deepEqual(
+    APP_CHOICES.map((c) => c.value),
+    ['cmux', 'rex'],
+  )
+  for (const c of APP_CHOICES) {
+    assert.ok(c.label.length > 0)
+    assert.equal(validateSection('sessions', { terminalApp: c.value }).ok, true, c.value)
+  }
+  assert.equal(validateSection('sessions', { terminalApp: 'iterm' }).ok, false)
 })
 
 test('each choice is one the server takes, with a line of help', () => {
@@ -27,39 +50,54 @@ test('each choice is one the server takes, with a line of help', () => {
     assert.equal(validateSection('sessions', { where: c.value }).ok, true, c.value)
   }
   assert.match(WHERE_CHOICES[0].help, /inside Conn/)
+  assert.equal(WHERE_CHOICES[1].help, 'Each session opens in your terminal app: a new cmux workspace, or a Rex window.')
 })
 
 test('a save sends the whole section, and the server takes it as sent; a terminal command sent by an older page is not kept', () => {
-  const good = { where: 'terminal' as const, resumeOnLaunch: false, advisor: 'claude-code' as const }
+  const good = { where: 'terminal' as const, resumeOnLaunch: false, advisor: 'claude-code' as const, terminalApp: 'cmux' as const, rexPlacement: 'conn' as const, rexSession: '' }
   assert.deepEqual(sessionsSection(good), good)
   const answer = validateSection('sessions', sessionsSection(good))
   assert.equal(answer.ok, true)
   assert.deepEqual(answer.value, good)
+  const rex = { where: 'terminal' as const, resumeOnLaunch: true, advisor: 'fable' as const, terminalApp: 'rex' as const, rexPlacement: 'session' as const, rexSession: REX_SESSION }
+  assert.deepEqual(sessionsSection(rex), rex)
+  assert.deepEqual(validateSection('sessions', sessionsSection(rex)).value, rex)
   const old = validateSection('sessions', { where: 'inside', terminalCommand: ['/bin/sh', '-c', '{command}'] })
-  assert.deepEqual(old.value, { where: 'inside', resumeOnLaunch: true, advisor: 'claude-code' })
+  assert.deepEqual(old.value, { where: 'inside', resumeOnLaunch: true, advisor: 'claude-code', terminalApp: 'cmux', rexPlacement: 'conn', rexSession: '' })
 })
 
 test('two drafts are the same when every field is', () => {
-  const a = { where: 'inside' as const, resumeOnLaunch: true, advisor: 'claude-code' as const }
+  const a = { where: 'inside' as const, resumeOnLaunch: true, advisor: 'claude-code' as const, terminalApp: 'cmux' as const, rexPlacement: 'conn' as const, rexSession: '' }
   assert.equal(sameSessions(a, { ...a }), true)
   assert.equal(sameSessions(a, { ...a, where: 'command' }), false)
   assert.equal(sameSessions(a, { ...a, resumeOnLaunch: false }), false)
   assert.equal(sameSessions(a, { ...a, advisor: 'fable' }), false)
+  assert.equal(sameSessions(a, { ...a, terminalApp: 'rex' }), false)
+  assert.equal(sameSessions(a, { ...a, rexPlacement: 'session' }), false)
+  assert.equal(sameSessions(a, { ...a, rexSession: REX_SESSION }), false)
 })
 
 test('a save says where sessions now open, and their advisor', () => {
   const own = 'claude-code' as const
-  assert.equal(wroteSessions({ where: 'inside', resumeOnLaunch: true, advisor: own }), 'Saved: sessions open inside Conn, and resume when conn starts. Advisor: Claude Code’s setting')
-  assert.equal(wroteSessions({ where: 'inside', resumeOnLaunch: false, advisor: 'fable' }), 'Saved: sessions open inside Conn, and do not resume when conn starts. Advisor: Fable')
-  assert.equal(wroteSessions({ where: 'terminal', resumeOnLaunch: false, advisor: own }), 'Saved: sessions open in cmux, and those that ran inside Conn do not resume. Advisor: Claude Code’s setting')
+  const apps = { terminalApp: 'cmux' as const, rexPlacement: 'conn' as const, rexSession: '' }
+  assert.equal(wroteSessions({ where: 'inside', resumeOnLaunch: true, advisor: own, ...apps }), 'Saved: sessions open inside Conn, and resume when conn starts. Advisor: Claude Code’s setting')
+  assert.equal(wroteSessions({ where: 'inside', resumeOnLaunch: false, advisor: 'fable', ...apps }), 'Saved: sessions open inside Conn, and do not resume when conn starts. Advisor: Fable')
+  assert.equal(wroteSessions({ where: 'terminal', resumeOnLaunch: false, advisor: own, ...apps }), 'Saved: sessions open in cmux, and those that ran inside Conn do not resume. Advisor: Claude Code’s setting')
   assert.equal(
-    wroteSessions({ where: 'terminal', resumeOnLaunch: true, advisor: 'opus' }),
+    wroteSessions({ where: 'terminal', resumeOnLaunch: true, advisor: 'opus', ...apps }),
     'Saved: sessions open in cmux, and those that ran inside Conn resume once sessions open inside Conn again. Advisor: Opus',
   )
   assert.equal(
-    wroteSessions({ where: 'command', resumeOnLaunch: true, advisor: 'sonnet' }),
+    wroteSessions({ where: 'command', resumeOnLaunch: true, advisor: 'sonnet', ...apps }),
     'Saved: conn shows the command to paste, and those that ran inside Conn resume once sessions open inside Conn again. Advisor: Sonnet',
   )
+})
+
+test('a save says which terminal app sessions open in', () => {
+  const rex = { where: 'terminal' as const, resumeOnLaunch: false, advisor: 'claude-code' as const, terminalApp: 'rex' as const, rexPlacement: 'conn' as const, rexSession: '' }
+  assert.equal(wroteSessions(rex), 'Saved: sessions open in Rex, and those that ran inside Conn do not resume. Advisor: Claude Code’s setting')
+  // The terminal app only matters when sessions open in a terminal.
+  assert.equal(wroteSessions({ ...rex, where: 'command' }), 'Saved: conn shows the command to paste, and those that ran inside Conn do not resume. Advisor: Claude Code’s setting')
 })
 
 test('each advisor is one the server takes', () => {

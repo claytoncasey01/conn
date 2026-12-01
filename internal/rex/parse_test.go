@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/rex"
+	"github.com/claytoncasey01/conn/internal/settings"
 )
 
 const (
@@ -569,6 +571,41 @@ func TestParseNew(t *testing.T) {
 
 			if got != tt.want {
 				t.Errorf("session = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestAnIdTheSettingsTakeIsAnIdRexReads: the settings and this package each hold what a Rex
+// session's id looks like, so a session the person picked in Settings is one Place can find.
+func TestAnIdTheSettingsTakeIsAnIdRexReads(t *testing.T) {
+	t.Parallel()
+
+	ids := []string{
+		sessionID,
+		"session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+		"session:0B1F2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D",
+		"session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4",
+		"session:0b1f2c3d4e5f4a6b8c7d9e0f1a2b3c4d",
+		"block:00000000-0000-4000-8000-000000000011",
+		"00000000-0000-4000-8000-000000000001",
+		"personal",
+	}
+
+	for _, identifier := range ids {
+		t.Run(identifier, func(t *testing.T) {
+			t.Parallel()
+
+			body, err := js.Parse([]byte(`{"rexSession":"` + identifier + `"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			kept := settings.ValidateSection(settings.SectionSessions, body).OK
+
+			_, err = rex.ParseNew([]byte(`{"session_id":"` + identifier + `"}`))
+			if read := err == nil; read != kept {
+				t.Errorf("settings keep it: %v, rex reads it: %v", kept, read)
 			}
 		})
 	}

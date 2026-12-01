@@ -35,7 +35,7 @@
     type SessionLayout,
     type SlackSettings,
   } from '../lib/settingsModel.ts'
-  import { WHERE_CHOICES, sameSessions, sessionsSection, wroteSessions, type SessionsSettings } from '../lib/settingsSessions.ts'
+  import { APP_CHOICES, WHERE_CHOICES, readSessions, sameSessions, sessionsSection, wroteSessions, type SessionsSettings } from '../lib/settingsSessions.ts'
   import { ADVISOR_CHOICES, advisorOf } from '../lib/advisor.ts'
   import SettingsNameList from './SettingsNameList.svelte'
 
@@ -59,7 +59,11 @@
   let where = $state(untrack(() => view.settings.sessions.where))
   let resume = $state(untrack(() => view.settings.sessions.resumeOnLaunch))
   let sessionsAdvisor = $state(untrack(() => view.settings.sessions.advisor))
-  const sessionsDraft = $derived<SessionsSettings>({ where, resumeOnLaunch: resume, advisor: sessionsAdvisor })
+  let terminalApp = $state(untrack(() => view.settings.sessions.terminalApp))
+  // Where a session opens in Rex is not picked on this card yet: the draft keeps what the server holds and sends it back as it was.
+  let rexPlacement = $state(untrack(() => view.settings.sessions.rexPlacement))
+  let rexSession = $state(untrack(() => view.settings.sessions.rexSession))
+  const sessionsDraft = $derived<SessionsSettings>({ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession })
 
   // A draft nobody has touched follows what the server now holds (a save from another tab); an edited one stays.
   let baseGh = untrack(() => view.settings.github)
@@ -102,6 +106,9 @@
       where = held.where
       resume = held.resumeOnLaunch
       sessionsAdvisor = held.advisor
+      terminalApp = held.terminalApp
+      rexPlacement = held.rexPlacement
+      rexSession = held.rexSession
     }
     baseSessions = held
   })
@@ -462,6 +469,14 @@
       {/each}
     </fieldset>
 
+    {#if where === 'terminal'}
+      <div class="selrow">
+        <label class="lab" for="sessions-app">Terminal app</label>
+        <select id="sessions-app" class="sel" value={terminalApp} onchange={(e) => { terminalApp = readSessions({ terminalApp: e.currentTarget.value }).terminalApp; edited('sessions') }}>
+          {#each APP_CHOICES as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
+        </select>
+      </div>
+    {/if}
 
     <div class="row">
       {@render sw(resume, 'Resume sessions when conn starts', () => { resume = !resume; edited('sessions') }, 'sessions-resume')}
