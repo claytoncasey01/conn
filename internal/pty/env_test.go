@@ -36,6 +36,11 @@ func TestChildEnv(t *testing.T) {
 			[]string{"B=2", "TERM=xterm-256color", "COLORTERM=truecolor"},
 		},
 		{
+			"Rex's variables go",
+			[]string{"REX_BLOCK=block:1", "REX_SERVER=unix:///s", "REX_=", "H=8"},
+			[]string{"H=8", "TERM=xterm-256color", "COLORTERM=truecolor"},
+		},
+		{
 			"in any case",
 			[]string{"conn_data=/d", "Conn_Port=1", "cmux_socket=/s", "CMux_X=1", "C=3"},
 			[]string{"C=3", "TERM=xterm-256color", "COLORTERM=truecolor"},
