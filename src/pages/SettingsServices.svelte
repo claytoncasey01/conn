@@ -227,12 +227,12 @@
     await reload()
   }
 
-  // ---- the Rex sessions: asked of the server once the choice of Rex is on screen, and again only when the person presses RELOAD ----
+  // ---- the Rex sessions: asked of the server once "A session of my own" in Rex is the choice on screen (never while the person keeps conn), and again only when the person presses RELOAD ----
   let rexList = $state<RexSession[]>([])
   let rexError = $state<string | null>(null)
   let rexAsking = $state(false)
   let rexAsked = $state(false)
-  const rexShown = $derived(where === 'terminal' && terminalApp === 'rex')
+  const rexListed = $derived(where === 'terminal' && terminalApp === 'rex' && rexPlacement === 'session')
   async function askRex() {
     if (rexAsking) return
     rexAsking = true
@@ -244,7 +244,7 @@
     rexList = r.ok ? r.sessions : []
   }
   $effect(() => {
-    if (rexShown && !untrack(() => rexAsked)) void askRex()
+    if (rexListed && !untrack(() => rexAsked)) void askRex()
   })
   const rexChoices = $derived(rexSessionChoices(rexList, rexSession))
 
