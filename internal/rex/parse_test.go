@@ -8,9 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/rex"
-	"github.com/claytoncasey01/conn/internal/settings"
 )
 
 const (
@@ -239,6 +237,12 @@ func TestParseSessions(t *testing.T) {
 			"a label that is a number",
 			`{"sessions":[{"session_id":"` + sessionID + `","label":1}]}`, "", nil, rex.ErrShape,
 		},
+		{
+			"an id listed twice",
+			`{"sessions":[{"session_id":"` + sessionID + `","label":"a"},` +
+				`{"session_id":"` + sessionID + `","label":"b"}]}`, "",
+			nil, rex.ErrShape,
+		},
 	}
 
 	for _, tt := range tests {
@@ -258,11 +262,16 @@ func TestParseSessions(t *testing.T) {
 }
 
 // listOf is a session.list reply holding count sessions.
+// listOf is a session.list reply holding count sessions, each with an id of its own.
 func listOf(count int) []byte {
-	entry := `{"session_id":"` + sessionID + `","label":"a"}`
-	entries := strings.TrimSuffix(strings.Repeat(entry+",", count), ",")
+	entries := make([]string, 0, count)
 
-	return []byte(`{"sessions":[` + entries + `]}`)
+	for index := range count {
+		identifier := fmt.Sprintf("session:00000000-0000-4000-8000-%012d", index)
+		entries = append(entries, `{"session_id":"`+identifier+`","label":"a"}`)
+	}
+
+	return []byte(`{"sessions":[` + strings.Join(entries, ",") + `]}`)
 }
 
 func TestParseSessionsLimit(t *testing.T) {
@@ -438,7 +447,7 @@ func TestParseAppClientsLimit(t *testing.T) {
 	}
 }
 
-func TestParseBlockSession(t *testing.T) {
+func TestParseSessionIDOfInspect(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -471,7 +480,7 @@ func TestParseBlockSession(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := rex.ParseBlockSession(reply(t, tt.raw, tt.fixture))
+			got, err := rex.ParseSessionID(reply(t, tt.raw, tt.fixture))
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("error = %v, want %v", err, tt.wantErr)
 			}
@@ -487,9 +496,10 @@ func TestPlace(t *testing.T) {
 	t.Parallel()
 
 	const (
-		goneNote  = "opened in the Rex session conn: the Rex session you picked is gone"
-		connID    = "session:00000000-0000-4000-8000-000000000002"
-		anotherID = "session:00000000-0000-4000-8000-000000000003"
+		goneNote     = "opened in the Rex session conn: the Rex session you picked is gone"
+		unpickedNote = "opened in the Rex session conn: no Rex session is picked in Settings"
+		connID       = "session:00000000-0000-4000-8000-000000000002"
+		anotherID    = "session:00000000-0000-4000-8000-000000000003"
 	)
 
 	work := rex.Session{ID: sessionID, Label: "work"}
@@ -532,12 +542,12 @@ func TestPlace(t *testing.T) {
 		{
 			"session with nothing picked", "session", "",
 			[]rex.Session{work, conn},
-			rex.Placement{SessionID: connID, Create: false, Note: goneNote},
+			rex.Placement{SessionID: connID, Create: false, Note: unpickedNote},
 		},
 		{
 			"session with nothing picked and no conn", "session", "",
 			[]rex.Session{work},
-			rex.Placement{SessionID: "", Create: true, Note: goneNote},
+			rex.Placement{SessionID: "", Create: true, Note: unpickedNote},
 		},
 		{"an unknown setting is conn", "elsewhere", sessionID, []rex.Session{work, conn}, inConn},
 	}
@@ -614,7 +624,7 @@ func TestParseFormatWhole(t *testing.T) {
 	}
 }
 
-func TestParseNew(t *testing.T) {
+func TestParseSessionIDOfNew(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -637,7 +647,7 @@ func TestParseNew(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := rex.ParseNew(reply(t, tt.raw, tt.fixture))
+			got, err := rex.ParseSessionID(reply(t, tt.raw, tt.fixture))
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("error = %v, want %v", err, tt.wantErr)
 			}
@@ -693,41 +703,6 @@ func TestParseNewTab(t *testing.T) {
 
 			if got != tt.want {
 				t.Errorf("tab = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-// TestAnIdTheSettingsTakeIsAnIdRexReads: the settings and this package each hold what a Rex
-// session's id looks like, so a session the person picked in Settings is one Place can find.
-func TestAnIdTheSettingsTakeIsAnIdRexReads(t *testing.T) {
-	t.Parallel()
-
-	ids := []string{
-		sessionID,
-		"session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
-		"session:0B1F2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D",
-		"session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4",
-		"session:0b1f2c3d4e5f4a6b8c7d9e0f1a2b3c4d",
-		"block:00000000-0000-4000-8000-000000000011",
-		"00000000-0000-4000-8000-000000000001",
-		"personal",
-	}
-
-	for _, identifier := range ids {
-		t.Run(identifier, func(t *testing.T) {
-			t.Parallel()
-
-			body, err := js.Parse([]byte(`{"rexSession":"` + identifier + `"}`))
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			kept := settings.ValidateSection(settings.SectionSessions, body).OK
-
-			_, err = rex.ParseNew([]byte(`{"session_id":"` + identifier + `"}`))
-			if read := err == nil; read != kept {
-				t.Errorf("settings keep it: %v, rex reads it: %v", kept, read)
 			}
 		})
 	}

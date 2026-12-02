@@ -135,21 +135,28 @@ to the block; `block close` and `block inspect` set `-s` to the block and give i
 own block argument (`-s B B`); and `api call` names the block, and its Rex session, in the call's
 JSON. The others name a Rex session (`rex run -s`) or none (`client.list`, `session.list`,
 `rex new`). A call that needs the block's Rex session (`block.event`, `session.focus_block`)
-reads it with `rex block inspect` right before, since a block can move between sessions. Every call passes `--autostart=false`:
-Conn never starts a Rex server, and a Rex that is not running is a failure that says so. Each call
-is bounded: 15 seconds (above rex's own 10-second limit, so rex's own error comes back), and 1 MiB
-of output. A screen read asks for at most the last 16 KiB of the block's text, in a bounded number
-of calls.
+reads it with `rex block inspect` right before, since a block can move between sessions. Every
+call passes `--autostart=false`: Conn never starts a Rex server, and a Rex that is not running is
+a failure that says so. Each call is bounded: 15 seconds (above rex's own 10-second limit, so
+rex's own error comes back), and 1 MiB of output. A screen read asks for at most the last 16 KiB
+of the block's text, in a bounded number of calls. Settings' list of Rex sessions
+(`GET /api/settings/rex-sessions`) runs `session.list`, one run at a time that every request
+arriving meanwhile shares. It reads and changes nothing, so like every read it needs the gate's
+secret but no `x-conn: 1`.
 
 **Open and close.** OPEN TERMINAL in Rex focuses the session's block in its Rex session and brings
 the Rex app to the front (`open -b com.superlogical.rex`); it switches no Rex window to another
 session. It does so only while `client.list` shows a Rex app on this machine (connected through
-Rex's own socket, on macOS), so it never starts the app. Its reply names the Rex session by its label, which the page shows as plain text, with
-invisible and bidi characters made visible. A close in Rex closes only the session's block (`rex
-block close`), never a Rex session. When Conn makes the `conn` Rex session, it closes the one empty
-tab `rex new` named in its reply, and no other block. A new session in Rex is started with `rex
-run`, the program and its arguments given as `rex run`'s own arguments, with no shell line built by
-Conn, and its window labelled with the session's name made safe.
+Rex's own socket, on macOS), so it never starts the app. Its reply names the Rex session by its
+label, which the page shows as plain text, with invisible and bidi characters made visible. A
+close in Rex closes only the session's block (`rex block close`), never a Rex session. When Conn
+makes the `conn` Rex session, it closes the one empty tab `rex new` named in its reply once
+`rex run` is done, whether or not the run worked, and no other block. A new session in Rex is
+started with `rex run`, the program and its arguments given as `rex run`'s own arguments, with no
+shell line built by Conn, and its window labelled with the session's name made safe. Opens in Rex
+run one at a time, so two never make two `conn` sessions; one waits at most a minute (the four
+calls of the open ahead of it) and no longer than its request, then starts nothing and gives the
+line to paste.
 
 The binaries are `CONN_CMUX` and `CONN_REX`; no setting names a program. Conn talks to the
 default Rex server. Rex sessions are run by your user; anyone who can run code as you can drive

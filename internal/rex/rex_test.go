@@ -16,6 +16,7 @@ import (
 
 	"github.com/claytoncasey01/conn/internal/rex"
 	"github.com/claytoncasey01/conn/internal/run"
+	"github.com/claytoncasey01/conn/internal/settings"
 	"github.com/claytoncasey01/conn/internal/termapp"
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
@@ -398,8 +399,8 @@ func TestReadReachesTheEnd(t *testing.T) {
 	}
 
 	whole := len(middle) + len(end)
-	big := rex.ReadBytes + 10
-	keep := strings.Repeat("z", rex.ReadBytes-7) + "\nkeep"
+	big := rex.MaxReadBytes + 10
+	keep := strings.Repeat("z", rex.MaxReadBytes-7) + "\nkeep"
 
 	tests := []struct {
 		name    string
@@ -426,7 +427,7 @@ func TestReadReachesTheEnd(t *testing.T) {
 		{
 			"a start inside the text drops the cut line",
 			`{"content":"a","id":1,"total":` + strconv.Itoa(big) + `}`,
-			[]run.Result{blob(t, strings.Repeat("z", rex.ReadBytes-5)+"\nkeep", big, true)},
+			[]run.Result{blob(t, strings.Repeat("z", rex.MaxReadBytes-5)+"\nkeep", big, true)},
 			5, "keep",
 			[]string{"10"},
 		},
@@ -653,7 +654,7 @@ func TestOpenPlaces(t *testing.T) {
 	made := answered(fixture(t, "new.json"))
 	newConn := []string{noAutostart, "new", "conn", "--json"}
 	closeTab := []string{noAutostart, "block", "close", "-s", newTab, newTab}
-	gone := placed(rex.PlacementSession, "session:00000000-0000-4000-8000-000000000009")
+	gone := placed(settings.PlaceSession, "session:00000000-0000-4000-8000-000000000009")
 
 	tests := []struct {
 		name      string
@@ -663,25 +664,25 @@ func TestOpenPlaces(t *testing.T) {
 		wantNote  string
 	}{
 		{
-			"in the conn session", placed(rex.ConnLabel, ""),
+			"in the conn session", placed(settings.PlaceConn, ""),
 			[]run.Result{listed, ran},
 			[][]string{sessionList, runArgs(connSessionID)},
 			"",
 		},
 		{
-			"in a new conn session, its empty tab closed", placed(rex.ConnLabel, ""),
+			"in a new conn session, its empty tab closed", placed(settings.PlaceConn, ""),
 			[]run.Result{answered(noConn), made, ran, answered("")},
 			[][]string{sessionList, newConn, runArgs(newSessionID), closeTab},
 			"",
 		},
 		{
-			"in a new conn session whose empty tab will not close", placed(rex.ConnLabel, ""),
+			"in a new conn session whose empty tab will not close", placed(settings.PlaceConn, ""),
 			[]run.Result{answered(noConn), made, ran, failed("Error: busy\nmore")},
 			[][]string{sessionList, newConn, runArgs(newSessionID), closeTab},
 			tabNote + "Error: busy",
 		},
 		{
-			"in a new conn session whose reply names no tab", placed(rex.ConnLabel, ""),
+			"in a new conn session whose reply names no tab", placed(settings.PlaceConn, ""),
 			[]run.Result{answered(noConn), answered(`{"session_id":"` + newSessionID + `"}`), ran},
 			[][]string{sessionList, newConn, runArgs(newSessionID)},
 			tabNote + "rex new: " + rex.ErrShape.Error() +
@@ -694,7 +695,7 @@ func TestOpenPlaces(t *testing.T) {
 			goneText + "; " + tabNote + "Error: busy",
 		},
 		{
-			"in the session picked", placed(rex.PlacementSession, sessionID),
+			"in the session picked", placed(settings.PlaceSession, sessionID),
 			[]run.Result{listed, ran},
 			[][]string{sessionList, runArgs(sessionID)},
 			"",
@@ -706,7 +707,7 @@ func TestOpenPlaces(t *testing.T) {
 			goneText,
 		},
 		{
-			"a run that exits 0 with a reply not in Rex's shape", placed(rex.ConnLabel, ""),
+			"a run that exits 0 with a reply not in Rex's shape", placed(settings.PlaceConn, ""),
 			[]run.Result{listed, answered(`{"block_ids":3}`)},
 			[][]string{sessionList, runArgs(connSessionID)},
 			"",
@@ -840,7 +841,7 @@ func TestOpensAtOnceMakeOneConnSession(t *testing.T) {
 
 	for index := range opened {
 		waiting.Go(func() {
-			opened[index] = open(t.Context(), placed(rex.ConnLabel, ""), "n", "/work",
+			opened[index] = open(t.Context(), placed(settings.PlaceConn, ""), "n", "/work",
 				[]string{"claude", "--name", "n"})
 		})
 	}
@@ -876,7 +877,7 @@ func TestOpenFailureOffersALine(t *testing.T) {
 	t.Parallel()
 
 	long := strings.Repeat("e", 300)
-	gone := placed(rex.PlacementSession, "session:00000000-0000-4000-8000-000000000009")
+	gone := placed(settings.PlaceSession, "session:00000000-0000-4000-8000-000000000009")
 	pasteLine := `cd '/tmp/it'\''s here' && claude --continue`
 
 	tests := []struct {
@@ -893,7 +894,7 @@ func TestOpenFailureOffersALine(t *testing.T) {
 			"Error: no server", pasteLine,
 		},
 		{
-			"new fails", placed(rex.ConnLabel, ""), "/tmp/it's here",
+			"new fails", placed(settings.PlaceConn, ""), "/tmp/it's here",
 			[]run.Result{answered(`{"sessions":[]}`), failed("Error: cannot create")},
 			"Error: cannot create", pasteLine,
 		},
@@ -903,17 +904,17 @@ func TestOpenFailureOffersALine(t *testing.T) {
 			"Error: no cwd", pasteLine,
 		},
 		{
-			"a reply not in Rex's shape", placed(rex.ConnLabel, ""), "/tmp/it's here",
+			"a reply not in Rex's shape", placed(settings.PlaceConn, ""), "/tmp/it's here",
 			[]run.Result{answered(`{"sessions":[]}`), answered(`{"session_id":3}`)},
 			"rex new: " + rex.ErrShape.Error() + ": session_id is missing or not text", pasteLine,
 		},
 		{
-			"a long error is cut", placed(rex.ConnLabel, ""), "/tmp/it's here",
+			"a long error is cut", placed(settings.PlaceConn, ""), "/tmp/it's here",
 			[]run.Result{failed(long)},
 			strings.Repeat("e", 200), pasteLine,
 		},
 		{
-			"a folder beyond ASCII has no line", placed(rex.ConnLabel, ""), "/tmp/José",
+			"a folder beyond ASCII has no line", placed(settings.PlaceConn, ""), "/tmp/José",
 			[]run.Result{failed("Error: down")},
 			"Error: down; the folder or the command holds a character other than printable " +
 				"ASCII, so there is no command to paste", "",
@@ -943,6 +944,74 @@ func TestOpenFailureOffersALine(t *testing.T) {
 				t.Errorf("a failed open has a note: %q", got.Note)
 			}
 		})
+	}
+}
+
+// TestAFailedRunClosesTheNewConnSessionsTab: a run that fails after rex new made the conn
+// session still closes its empty tab, since a later open finds the session and makes no other.
+func TestAFailedRunClosesTheNewConnSessionsTab(t *testing.T) {
+	t.Parallel()
+
+	rexCalls := newScript(
+		answered(`{"sessions":[]}`), answered(newReply), failed("Error: no cwd"), answered("{}"),
+	)
+
+	got := rex.OpenWith(rexCalls.run)(t.Context(), placed(settings.PlaceConn, ""), "n", "/work",
+		[]string{"claude"})
+	if got.OK {
+		t.Fatal("opened")
+	}
+
+	if got.Error != "Error: no cwd" {
+		t.Errorf("Error = %q, want the run's", got.Error)
+	}
+
+	calls := rexCalls.argv()
+	last := calls[len(calls)-1]
+
+	want := []string{noAutostart, "block", "close", "-s", newTab, newTab}
+	if !slices.Equal(last, want) {
+		t.Errorf("last call %q, want %q", last, want)
+	}
+}
+
+// TestAnOpenWaitsNoLongerThanItsRequest: an open that waits behind another and whose request
+// ends first starts nothing, and says so with the line to paste.
+func TestAnOpenWaitsNoLongerThanItsRequest(t *testing.T) {
+	t.Parallel()
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+
+	held := func(context.Context, []string, string) run.Result {
+		close(started)
+		<-release
+
+		return failed("Error: down")
+	}
+
+	open := rex.OpenWith(held)
+	first := make(chan termapp.Opened, 1)
+
+	go func() {
+		first <- open(t.Context(), placed(settings.PlaceConn, ""), "n", "/work", []string{"a"})
+	}()
+
+	<-started
+
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	got := open(ended, placed(settings.PlaceConn, ""), "n", "/work", []string{"claude"})
+
+	close(release)
+	<-first
+
+	want := termapp.Opened{
+		OK: false, Error: rex.ErrOpenBusy.Error(), ManualCommand: "cd /work && claude", Note: "",
+	}
+	if got != want {
+		t.Errorf("open = %+v, want %+v", got, want)
 	}
 }
 
@@ -1139,14 +1208,15 @@ func TestCommandRunsTheProgram(t *testing.T) {
 		t.Errorf("Stdout = %q, want the stdin given", got.Stdout)
 	}
 
+	// wantCode is the exit code: run.Result's -1 for a program that never started.
 	tests := []struct {
-		name    string
-		bin     string
-		wantErr bool
+		name     string
+		bin      string
+		wantCode int
 	}{
-		{"a program that succeeds", "/usr/bin/true", false},
-		{"a program that fails", "/usr/bin/false", true},
-		{"a missing program", "/nonexistent/rex", true},
+		{"a program that succeeds", "/usr/bin/true", 0},
+		{"a program that fails", "/usr/bin/false", 1},
+		{"a missing program", "/nonexistent/rex", -1},
 	}
 
 	for _, tt := range tests {
@@ -1154,8 +1224,8 @@ func TestCommandRunsTheProgram(t *testing.T) {
 			t.Parallel()
 
 			got := rex.OpsWith(rex.Command(tt.bin), unexpectedFront(t)).Enter(t.Context(), at())
-			if (got.Err != nil) != tt.wantErr {
-				t.Errorf("Err = %v", got.Err)
+			if got.Code != tt.wantCode {
+				t.Errorf("Code = %d, want %d (Err = %v)", got.Code, tt.wantCode, got.Err)
 			}
 		})
 	}
@@ -1166,7 +1236,7 @@ func TestOpenRunsTheProgram(t *testing.T) {
 
 	open := rex.Open("/nonexistent/rex")
 
-	got := open(t.Context(), placed(rex.ConnLabel, ""), "n", "/tmp",
+	got := open(t.Context(), placed(settings.PlaceConn, ""), "n", "/tmp",
 		[]string{"claude", "--continue"})
 	if got.OK {
 		t.Fatal("a missing program opened")
@@ -1283,7 +1353,7 @@ func TestRexIsNeverStarted(t *testing.T) {
 	}
 
 	opened := rex.OpenWith(rexCalls.run)(
-		t.Context(), placed(rex.ConnLabel, ""), "n", "/work", []string{"claude"})
+		t.Context(), placed(settings.PlaceConn, ""), "n", "/work", []string{"claude"})
 	if !opened.OK {
 		t.Errorf("not opened: %+v", opened)
 	}

@@ -10,20 +10,17 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/settings"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 const (
 	// ConnLabel is the label of the Rex session Conn opens its sessions in.
 	ConnLabel = "conn"
-
-	// PlacementSession is the setting that opens sessions in a Rex session the person picked.
-	PlacementSession = settings.PlaceSession
 
 	// MaxSessions bounds how many sessions one session.list reply may hold, and so how many Rex
 	// sessions Settings offers to pick from.
@@ -39,8 +36,9 @@ const (
 	// goneNote is why a new session is not in the Rex session the person picked.
 	goneNote = "opened in the Rex session conn: the Rex session you picked is gone"
 
-	sessionPrefix = "session:"
-	blockPrefix   = "block:"
+	// unpickedNote is why a new session set to open in a Rex session of the person's own is not
+	// there: none is picked. The settings never hold that, so it is a guard.
+	unpickedNote = "opened in the Rex session conn: no Rex session is picked in Settings"
 
 	// kindApp is the info.kind of a client that is the Rex app.
 	kindApp = "app"
@@ -61,10 +59,6 @@ var ErrNotText = errors.New("the screen read from Rex is not valid UTF-8 text")
 
 // ErrTooMany is that a reply from Rex lists more than Conn reads.
 var ErrTooMany = errors.New("the reply from Rex lists more than Conn reads")
-
-// uuidPattern is what follows an id's prefix: a lowercase UUID.
-var uuidPattern = regexp.MustCompile(
-	`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // Session is one Rex session from session.list. Label is empty for a session without one.
 type Session struct{ ID, Label string }
@@ -153,8 +147,7 @@ func listField(object *js.Object, key string) ([]any, error) {
 
 // checkID is whether text is prefix followed by a lowercase UUID.
 func checkID(text, prefix string) error {
-	rest, found := strings.CutPrefix(text, prefix)
-	if !found || !uuidPattern.MatchString(rest) {
+	if !termapp.IsRexID(text, prefix) {
 		return shapeError("%q is not an id starting with %s", text, prefix)
 	}
 
@@ -236,7 +229,8 @@ func TailLines(data string, cut bool, lines int) (string, error) {
 	return kept, nil
 }
 
-// ParseSessions reads session.list's reply, at most MaxSessions, else ErrTooMany.
+// ParseSessions reads session.list's reply, at most MaxSessions, else ErrTooMany. Each id is
+// listed once, else it is ErrShape: the ids are what Settings offers to pick from, one each.
 func ParseSessions(raw []byte) ([]Session, error) {
 	object, err := readObject(raw)
 	if err != nil {
@@ -253,6 +247,7 @@ func ParseSessions(raw []byte) ([]Session, error) {
 	}
 
 	sessions := make([]Session, 0, len(entries))
+	seen := make(map[string]bool, len(entries))
 
 	for index, entry := range entries {
 		session, err := readSession(entry)
@@ -260,6 +255,11 @@ func ParseSessions(raw []byte) ([]Session, error) {
 			return nil, fmt.Errorf("session %d: %w", index, err)
 		}
 
+		if seen[session.ID] {
+			return nil, shapeError("session %d repeats the id %s", index, session.ID)
+		}
+
+		seen[session.ID] = true
 		sessions = append(sessions, session)
 	}
 
@@ -278,7 +278,7 @@ func readSession(entry any) (Session, error) {
 		return Session{}, err
 	}
 
-	err = checkID(identifier, sessionPrefix)
+	err = checkID(identifier, termapp.RexSessionPrefix)
 	if err != nil {
 		return Session{}, err
 	}
@@ -453,16 +453,6 @@ func checkWholeTotal(object *js.Object, content string) error {
 	return nil
 }
 
-// ParseBlockSession reads block inspect's reply: the id of the session the block is in.
-func ParseBlockSession(raw []byte) (string, error) {
-	return readSessionID(raw)
-}
-
-// ParseNew reads the reply of rex new --json: the id of the session it made.
-func ParseNew(raw []byte) (string, error) {
-	return readSessionID(raw)
-}
-
 // ParseNewTab reads the reply of rex new --json: the block of the tab the session was made
 // with, the first block of its first window.
 func ParseNewTab(raw []byte) (string, error) {
@@ -499,7 +489,7 @@ func ParseNewTab(raw []byte) (string, error) {
 		return "", shapeError("the first block id is not text")
 	}
 
-	err = checkID(block, blockPrefix)
+	err = checkID(block, termapp.RexBlockPrefix)
 	if err != nil {
 		return "", err
 	}
@@ -507,8 +497,9 @@ func ParseNewTab(raw []byte) (string, error) {
 	return block, nil
 }
 
-// readSessionID is the session id at the top of a reply.
-func readSessionID(raw []byte) (string, error) {
+// ParseSessionID reads a reply that names one Rex session at its top, in session_id: block
+// inspect's (the session the block is in) and rex new --json's (the session it made).
+func ParseSessionID(raw []byte) (string, error) {
 	object, err := readObject(raw)
 	if err != nil {
 		return "", err
@@ -519,7 +510,7 @@ func readSessionID(raw []byte) (string, error) {
 		return "", err
 	}
 
-	err = checkID(identifier, sessionPrefix)
+	err = checkID(identifier, termapp.RexSessionPrefix)
 	if err != nil {
 		return "", err
 	}
@@ -527,23 +518,27 @@ func readSessionID(raw []byte) (string, error) {
 	return identifier, nil
 }
 
-// Place decides where a new session opens, from the setting (ConnLabel or PlacementSession),
-// the id of the session the person picked, and the sessions Rex has. The conn setting, and any
-// setting it does not know, opens in the first session labelled ConnLabel, or says to make
-// one. The session setting opens in the picked session, and falls back to conn with a note
-// when it is gone or none was picked.
+// Place decides where a new session opens, from the setting (settings.PlaceConn or
+// settings.PlaceSession), the id of the session the person picked, and the sessions Rex has.
+// The conn setting, and any setting it does not know, opens in the first session labelled
+// ConnLabel, or says to make one. The session setting opens in the picked session, and falls
+// back to conn with a note saying why: none was picked, or it is gone.
 func Place(placement, picked string, sessions []Session) Placement {
-	if placement == PlacementSession {
-		for _, session := range sessions {
-			if picked != "" && session.ID == picked {
-				return Placement{SessionID: picked, Create: false, Note: ""}
-			}
-		}
-
-		return inConn(sessions, goneNote)
+	if placement != settings.PlaceSession {
+		return inConn(sessions, "")
 	}
 
-	return inConn(sessions, "")
+	if picked == "" {
+		return inConn(sessions, unpickedNote)
+	}
+
+	for _, session := range sessions {
+		if session.ID == picked {
+			return Placement{SessionID: picked, Create: false, Note: ""}
+		}
+	}
+
+	return inConn(sessions, goneNote)
 }
 
 // inConn is the placement in the conn session, with note.

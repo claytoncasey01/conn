@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -25,34 +24,42 @@ const (
 	// a rex that hangs past its own limit.
 	rexTimeout = 15 * time.Second
 
-	// maxOutputBytes caps what one rex call may print. A read asks for readBytes at a time.
+	// maxOutputBytes caps what one rex call may print. A read asks for maxReadBytes at a time.
 	maxOutputBytes = 1 << 20
 
-	// readBytes is how much of the end of a block's text a read asks for, in raw bytes. About
+	// maxReadBytes is how much of the end of a block's text a read asks for, in raw bytes. About
 	// 80 lines of a wide terminal is a few KiB.
-	readBytes = 16 << 10
+	maxReadBytes = 16 << 10
 
 	// maxEscapedBytes is the most bytes JSON writes for one raw byte of text: a control
 	// character, as \u001b. Rex counts a reply's max_bytes on the JSON text.
 	maxEscapedBytes = 6
 
 	// minReplyBytes is the fewest raw bytes a blob_read reply that is not the last carries:
-	// readBytes of JSON at maxEscapedBytes each, less a character it stops short of, since a
+	// maxReadBytes of JSON at maxEscapedBytes each, less a character it stops short of, since a
 	// reply ends on a character.
-	minReplyBytes = readBytes/maxEscapedBytes - (utf8.UTFMax - 1)
+	minReplyBytes = maxReadBytes/maxEscapedBytes - (utf8.UTFMax - 1)
 
-	// tailReplies is the most replies a tail of readBytes takes.
-	tailReplies = (readBytes + minReplyBytes - 1) / minReplyBytes
+	// tailReplies is the most replies a tail of maxReadBytes takes.
+	tailReplies = (maxReadBytes + minReplyBytes - 1) / minReplyBytes
 
 	// maxReadCalls bounds the blob_read calls of one read: the replies of the tail, and
 	// utf8.UTFMax-1 more that step a start falling inside a character onto the next one.
 	maxReadCalls = tailReplies + utf8.UTFMax - 1
 
-	// errorUnits is how much of rex's error an open shows, as the sessions' app errors are cut.
-	errorUnits = 200
+	// maxErrorUnits is how much of rex's error an open shows, as the sessions' app errors are cut.
+	maxErrorUnits = 200
 
 	// codeNone is the exit code of a failure Conn finds itself, when no program failed.
 	codeNone = -1
+
+	// maxOpenCalls is the most rex calls one open makes: session.list, new, run and the close
+	// of the new conn session's empty tab.
+	maxOpenCalls = 4
+
+	// openWaitTimeout bounds how long an open waits for the one ahead of it: as long as that one
+	// may take, each of its calls bounded by rexTimeout.
+	openWaitTimeout = maxOpenCalls * rexTimeout
 
 	// rexBundleID is the Rex app's bundle id on macOS, from `osascript -e 'id of app "Rex"'`.
 	rexBundleID = "com.superlogical.rex"
@@ -89,6 +96,10 @@ var ErrNoApp = errors.New("the Rex app is not running")
 
 // ErrPasteNotText is that the text to paste is not valid UTF-8, which JSON would change.
 var ErrPasteNotText = errors.New("the text to paste is not valid UTF-8 text")
+
+// ErrOpenBusy is that an open waited openWaitTimeout, or until its request ended, while
+// another open in Rex ran, and so started nothing.
+var ErrOpenBusy = errors.New("another session was still opening in Rex")
 
 // ErrNotBlock is that a terminal does not name a Rex block. rex falls back to Conn's own block,
 // or the focused one, when none is named, so nothing is called.
@@ -169,7 +180,7 @@ func closeBlock(ctx context.Context, rex Runner, block string) run.Result {
 
 // onBlock is action on the block terminal names, or ErrNotBlock when it names none.
 func onBlock(terminal termapp.Terminal, action func(block string) run.Result) run.Result {
-	err := checkID(terminal.Pane, blockPrefix)
+	err := checkID(terminal.Pane, termapp.RexBlockPrefix)
 	if err != nil {
 		return failure(fmt.Errorf("%w: %q", ErrNotBlock, terminal.Pane))
 	}
@@ -246,7 +257,7 @@ func encode(value any) string {
 func blockSession(ctx context.Context, rex Runner, block string) (string, run.Result) {
 	args := []string{blockCommand, "inspect", "-s", block, block, jsonFlag}
 
-	return ask(ctx, rex, "rex block inspect", args, ParseBlockSession)
+	return ask(ctx, rex, "rex block inspect", args, ParseSessionID)
 }
 
 // pastePayload, pasteEvent and blockEvent are the argument of block.event for a paste, which
@@ -355,7 +366,7 @@ func lastLines(text string, cut bool, lines int) run.Result {
 	return answered(kept)
 }
 
-// readEnd reads the last readBytes of the text identifier, total raw bytes long, and gives it
+// readEnd reads the last maxReadBytes of the text identifier, total raw bytes long, and gives it
 // with the offset it starts at. Each call goes on from where the last stopped, until eof, at
 // most maxReadCalls times. Offsets count raw bytes, and a reply ends on a character, so its
 // length in bytes is how far it went; only the first can start inside a character, where Rex
@@ -363,14 +374,14 @@ func lastLines(text string, cut bool, lines int) run.Result {
 func readEnd(
 	ctx context.Context, rex Runner, block string, identifier, total int,
 ) (string, int, run.Result) {
-	start := max(0, total-readBytes)
+	start := max(0, total-maxReadBytes)
 	offset := start
 	steps := 0
 
 	var text strings.Builder
 
 	for range maxReadCalls {
-		argument := encode(blobArgs{ID: identifier, Offset: offset, MaxBytes: readBytes})
+		argument := encode(blobArgs{ID: identifier, Offset: offset, MaxBytes: maxReadBytes})
 		args := blockCall(block, "blob_read", argument)
 
 		next, result := ask(ctx, rex, "rex block call blob_read", args, parsePiece)
@@ -481,7 +492,8 @@ func sessionName(ctx context.Context, rex Runner, session string) string {
 // so Rex is running here and open does not start it. Checked on this machine: open -b
 // com.superlogical.rex exits 0 at once and adds no app client, session or window, and the
 // end-to-end run saw the running Rex come to the front. macOS chooses which Rex window comes
-// forward. Elsewhere there is no such call, and only the block is focused.
+// forward. ParseAppClients counts only an app on macOS, so focus fails before this anywhere
+// else; the check keeps open from ever being run off macOS all the same.
 func bringForward(ctx context.Context) run.Result {
 	if runtime.GOOS != "darwin" {
 		return answered("")
@@ -521,8 +533,9 @@ func listSessions(ctx context.Context, rex Runner) ([]Session, error) {
 	return sessions, nil
 }
 
-// Setting is where the settings one start read ask a new session to open: Placement is ConnLabel
-// or PlacementSession, and Picked is the Rex session picked for PlacementSession.
+// Setting is where the settings one start read ask a new session to open: Placement is
+// settings.PlaceConn or settings.PlaceSession, and Picked is the Rex session picked for
+// settings.PlaceSession.
 type Setting struct {
 	Placement string
 	Picked    string
@@ -547,11 +560,12 @@ func Open(bin string) Opener {
 // One open runs at a time through an Opener, from listing the Rex sessions to closing the new
 // conn session's empty tab. Two opens at once would otherwise both find no conn session and each
 // make one. Whether an open makes it is known only once the list is read, so every open waits
-// its turn; each is bounded by its calls' own limits.
+// its turn: at most openWaitTimeout, and no longer than its request lasts. One that gives up
+// started nothing, and says so with the line to paste (ErrOpenBusy).
 func OpenWith(rex Runner) Opener {
 	rex = withoutAutostart(rex)
 
-	var opening sync.Mutex
+	turn := make(chan struct{}, 1)
 
 	return func(
 		ctx context.Context, setting Setting, name, dir string, args []string,
@@ -560,8 +574,16 @@ func OpenWith(rex Runner) Opener {
 			panic("rex.Open: no program to run")
 		}
 
-		opening.Lock()
-		defer opening.Unlock()
+		waiting, cancel := context.WithTimeout(ctx, openWaitTimeout)
+		defer cancel()
+
+		select {
+		case turn <- struct{}{}:
+		case <-waiting.Done():
+			return failedOpen(failure(ErrOpenBusy), dir, args)
+		}
+
+		defer func() { <-turn }()
 
 		return openIn(ctx, rex, setting, name, dir, args)
 	}
@@ -583,16 +605,20 @@ func openIn(
 
 	// rex run exiting 0 has opened the window and started the program, whatever it printed: its
 	// reply is not read, so a reply Conn does not understand never offers a line that would
-	// start the same program a second time.
+	// start the same program a second time. The new conn session's empty tab is closed either
+	// way: a later open finds the session and makes no other, so the tab would otherwise stay.
 	result = rex(ctx, runArgs, "")
+
+	tabLeft := ""
+	if where.Create {
+		tabLeft = closeTab(ctx, rex, tab)
+	}
+
 	if result.Err != nil {
 		return failedOpen(result, dir, args)
 	}
 
-	note := where.Note
-	if where.Create {
-		note = joinNotes(note, closeTab(ctx, rex, tab))
-	}
+	note := joinNotes(where.Note, tabLeft)
 
 	return termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: note}
 }
@@ -611,7 +637,7 @@ type created struct {
 
 // parseCreated reads rex new's reply. A reply without a tab still made the session.
 func parseCreated(raw []byte) (created, error) {
-	session, err := ParseNew(raw)
+	session, err := ParseSessionID(raw)
 	if err != nil {
 		return created{session: "", tab: newTab{block: "", err: nil}}, err
 	}
@@ -684,11 +710,11 @@ func reasonOf(result run.Result) string {
 	return firstLine(why)
 }
 
-// firstLine is the first line of text, cut to errorUnits.
+// firstLine is the first line of text, cut to maxErrorUnits.
 func firstLine(text string) string {
 	line, _, _ := strings.Cut(js.Trim(text), "\n")
 
-	return js.Cut(line, errorUnits)
+	return js.Cut(line, maxErrorUnits)
 }
 
 // failedOpen is the outcome of an open that failed: the first line of why, and the line to
