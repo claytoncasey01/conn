@@ -24,7 +24,7 @@ func ProcArgsEnvironment(raw []byte) ([]string, bool) { return procArgsEnvironme
 
 // CmuxIDOf is idOf with the shape of a cmux id.
 func CmuxIDOf(environment []string, name string) (string, bool) {
-	return idOf(environment, name, cmuxID)
+	return idOf(environment, name, cmuxID.MatchString)
 }
 
 // CloseFailure is closeFailure.

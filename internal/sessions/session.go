@@ -33,17 +33,17 @@ const (
 // cmuxID is the shape of a cmux id, the whole of an entry's value.
 var cmuxID = regexp.MustCompile(`^[0-9A-Fa-f-]{36}$`)
 
-// rexID is the shape of a Rex block id, the whole of REX_BLOCK's value: it is kept unchanged as
-// both Group and Pane, which is the form Rex's own operations accept.
-var rexID = regexp.MustCompile(`^block:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+// isRexBlock is whether value is a Rex block id, the whole of REX_BLOCK's value: it is kept
+// unchanged as both Group and Pane, which is the form Rex's own operations accept.
+func isRexBlock(value string) bool { return termapp.IsRexID(value, termapp.RexBlockPrefix) }
 
 // terminalRule is how one app's terminal is recognised.
 type terminalRule struct {
 	app       termapp.App
-	ancestor  string         // the app's executable path ends with this
-	groupName string         // the environment entry holding Group
-	paneName  string         // the environment entry holding Pane
-	id        *regexp.Regexp // both values must match it whole
+	ancestor  string                  // the app's executable path ends with this
+	groupName string                  // the environment entry holding Group
+	paneName  string                  // the environment entry holding Pane
+	isID      func(value string) bool // both values must be ids it accepts
 }
 
 // terminalRules are the apps a session's terminal can be found in, one row each.
@@ -51,11 +51,11 @@ func terminalRules() []terminalRule {
 	return []terminalRule{
 		{
 			app: termapp.Cmux, ancestor: cmuxApp, groupName: workspaceName,
-			paneName: surfaceName, id: cmuxID,
+			paneName: surfaceName, isID: cmuxID.MatchString,
 		},
 		{
 			app: termapp.Rex, ancestor: rexApp, groupName: rexBlockName, paneName: rexBlockName,
-			id: rexID,
+			isID: isRexBlock,
 		},
 	}
 }
@@ -364,12 +364,12 @@ func (s *Session) terminalOf(
 		return nil
 	}
 
-	group, found := idOf(environment, rule.groupName, rule.id)
+	group, found := idOf(environment, rule.groupName, rule.isID)
 	if !found {
 		return nil
 	}
 
-	pane, found := idOf(environment, rule.paneName, rule.id)
+	pane, found := idOf(environment, rule.paneName, rule.isID)
 	if !found {
 		return nil
 	}
@@ -390,13 +390,13 @@ const rexBlockName = "REX_BLOCK"
 
 // idOf is the id an environment's entry name holds, its whole value matching shape, and false
 // for none.
-func idOf(environment []string, name string, shape *regexp.Regexp) (string, bool) {
+func idOf(environment []string, name string, isID func(value string) bool) (string, bool) {
 	value, found := environmentValue(environment, name)
 	if !found {
 		return "", false
 	}
 
-	if !shape.MatchString(value) {
+	if !isID(value) {
 		return "", false
 	}
 

@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
@@ -62,10 +61,6 @@ const (
 	retiredTerminalCommand = "terminalCommand"
 )
 
-// rexSessionPattern is a Rex session's id as rex prints it: session: and a lowercase UUID.
-var rexSessionPattern = regexp.MustCompile(
-	`^session:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-
 // Sessions is where the sessions Conn starts open, whether the sessions open at a quit are
 // resumed at the next launch, and the advisor the sessions Conn starts run unless a start picks
 // another (one of advisor.Choices). TerminalApp is the app a session set to open in a terminal
@@ -106,7 +101,8 @@ func readSessions(raw any, present bool, found *problems) Sessions {
 	object := section(raw, present, SectionSessions, found)
 	value := sessionsDefaults()
 
-	value.Where = readSessionChoice(object, "where", wheres(), WhereInside, found)
+	value.Where = sessionChoice(object, "where", wheres(), WhereInside, found,
+		"using "+WhereInside)
 
 	_, retired := object.Get(retiredTerminalCommand)
 	if retired {
@@ -128,9 +124,11 @@ func readSessions(raw any, present bool, found *problems) Sessions {
 		value.Advisor = choice
 	}
 
-	value.TerminalApp = readSessionChoice(object, keyTerminalApp, apps(), AppCmux, found)
-	value.RexPlacement = readSessionChoice(object, keyRexPlacement, placements(), PlaceConn, found)
-	value.RexSession = readRexSession(object, found)
+	value.TerminalApp = sessionChoice(object, keyTerminalApp, apps(), AppCmux, found,
+		"using "+AppCmux)
+	value.RexPlacement = sessionChoice(object, keyRexPlacement, placements(), PlaceConn, found,
+		"using "+PlaceConn)
+	value.RexSession = sessionRexSession(object, found, "using none")
 
 	if rexSessionUnpicked(value) {
 		found.addf("%s: using %s", rexSessionEmpty, PlaceConn)
@@ -141,10 +139,11 @@ func readSessions(raw any, present bool, found *problems) Sessions {
 	return value
 }
 
-// readSessionChoice is the choice key holds in object, or fallback when it is left out or is not
-// one of options (the latter with a note in found).
-func readSessionChoice(
-	object *js.Object, key string, options []string, fallback string, found *problems,
+// sessionChoice is the choice key holds in object, or fallback when it is left out or is not one
+// of options (the latter with the problem, and then fix, in found). fix is what a lenient read
+// uses instead ("using …"), or what a PUT should set ("set it to …").
+func sessionChoice(
+	object *js.Object, key string, options []string, fallback string, found *problems, fix string,
 ) string {
 	raw, present := object.Get(key)
 	if !present {
@@ -153,15 +152,15 @@ func readSessionChoice(
 
 	chosen, isChoice := choiceOf(raw, options, fallback)
 	if !isChoice {
-		found.addf("sessions.%s %s is not a choice: using %s", key, show(raw), fallback)
+		found.addf("sessions.%s %s is not a choice: %s", key, show(raw), fix)
 	}
 
 	return chosen
 }
 
-// readRexSession is the Rex session id the section holds, or none when it is left out or is not
-// an id (the latter with a note in found).
-func readRexSession(object *js.Object, found *problems) string {
+// sessionRexSession is the Rex session id the section holds, none when it is left out, or none
+// with the problem, and then fix, in found when it is neither empty nor an id.
+func sessionRexSession(object *js.Object, found *problems, fix string) string {
 	raw, present := object.Get(keyRexSession)
 	if !present {
 		return ""
@@ -169,7 +168,7 @@ func readRexSession(object *js.Object, found *problems) string {
 
 	identifier, isID := rexSessionOf(raw)
 	if !isID {
-		found.addf("sessions.%s %s is not a Rex session id: using none", keyRexSession, show(raw))
+		found.addf("sessions.%s %s is not a Rex session id: %s", keyRexSession, show(raw), fix)
 	}
 
 	return identifier
@@ -181,7 +180,8 @@ func readRexSession(object *js.Object, found *problems) string {
 func validateSessions(object *js.Object, found *problems) Sessions {
 	value := sessionsDefaults()
 
-	value.Where = validateSessionChoice(object, "where", wheres(), WhereInside, found)
+	value.Where = sessionChoice(object, "where", wheres(), WhereInside, found,
+		"set it to "+orList(wheres()))
 
 	resume, resumePresent := object.Get("resumeOnLaunch")
 	if resumePresent {
@@ -205,11 +205,11 @@ func validateSessions(object *js.Object, found *problems) Sessions {
 		value.Advisor = choice
 	}
 
-	value.TerminalApp = validateSessionChoice(object, keyTerminalApp, apps(), AppCmux, found)
-	value.RexPlacement = validateSessionChoice(
-		object, keyRexPlacement, placements(), PlaceConn, found,
-	)
-	value.RexSession = validateRexSession(object, found)
+	value.TerminalApp = sessionChoice(object, keyTerminalApp, apps(), AppCmux, found,
+		"set it to "+orList(apps()))
+	value.RexPlacement = sessionChoice(object, keyRexPlacement, placements(), PlaceConn, found,
+		"set it to "+orList(placements()))
+	value.RexSession = sessionRexSession(object, found, "pick a session in Settings")
 
 	// A key left out takes the saved value, so the pair is checked here only when both are sent;
 	// the store checks it again once the saved ones are in. A session that is no id is already
@@ -222,42 +222,6 @@ func validateSessions(object *js.Object, found *problems) Sessions {
 	}
 
 	return value
-}
-
-// validateSessionChoice is the choice key holds in object, or fallback when it is left out or is
-// not one of options (the latter with the problem, and what to set it to, in found).
-func validateSessionChoice(
-	object *js.Object, key string, options []string, fallback string, found *problems,
-) string {
-	raw, present := object.Get(key)
-	if !present {
-		return fallback
-	}
-
-	chosen, isChoice := choiceOf(raw, options, fallback)
-	if !isChoice {
-		found.addf("sessions.%s %s is not a choice: set it to %s", key, show(raw),
-			orList(options))
-	}
-
-	return chosen
-}
-
-// validateRexSession is the Rex session id the PUT holds, none when it is left out, or none with
-// the problem in found when it is neither empty nor an id.
-func validateRexSession(object *js.Object, found *problems) string {
-	raw, present := object.Get(keyRexSession)
-	if !present {
-		return ""
-	}
-
-	identifier, isID := rexSessionOf(raw)
-	if !isID {
-		found.addf("sessions.%s %s is not a Rex session id: pick a session in Settings",
-			keyRexSession, show(raw))
-	}
-
-	return identifier
 }
 
 // rexSessionUnpicked is whether value places sessions in a Rex session and picks none.
@@ -286,7 +250,7 @@ func rexSessionOf(raw any) (string, bool) {
 		return "", false
 	}
 
-	if text != "" && !rexSessionPattern.MatchString(text) {
+	if text != "" && !termapp.IsRexID(text, termapp.RexSessionPrefix) {
 		return "", false
 	}
 
