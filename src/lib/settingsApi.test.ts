@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
+import settingsAnswers from '../../testdata/answers/settings.json'
 import { browseGithub, checkModule, getRexSessions, getSettings, putSection, withSavedRepos, withSavedSection, withStatus, type SettingsView } from './settingsApi.ts'
 
 const realFetch = globalThis.fetch
@@ -177,6 +178,15 @@ test('getRexSessions GETs /api/settings/rex-sessions, only when called, and read
   assert.equal(seen[0].url, '/api/settings/rex-sessions')
   assert.equal(seen[0].init?.method, undefined)
   assert.deepEqual(r, { ok: true, sessions: [{ id: 'session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', label: 'personal' }] })
+})
+
+test('getRexSessions reads each body the server answers (testdata/answers/settings.json, rexSessions): the sessions, or why there are none', async () => {
+  for (const recorded of settingsAnswers.rexSessions) {
+    const body = recorded.out as { sessions: { id: string; label: string }[]; error?: string }
+    reply(200, body)
+    const want = body.error ? { ok: false, error: body.error } : { ok: true, sessions: body.sessions }
+    assert.deepEqual(await getRexSessions(), want, JSON.stringify(recorded.args))
+  }
 })
 
 test('getRexSessions says why when Rex could not be asked: the server’s error, a refusal or no answer', async () => {

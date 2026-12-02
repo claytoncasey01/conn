@@ -132,15 +132,21 @@ type Deps struct {
 	RexSessions func(ctx context.Context) ([]rex.Session, error)
 }
 
-// API answers the Settings routes.
+// API answers the Settings routes. Browse and the Rex sessions each run once at a time, every
+// request that arrives meanwhile sharing that run's answer.
 type API struct {
 	deps     Deps
 	browsing flight.Group[struct{}, Reply]
+	listing  flight.Group[struct{}, Reply]
 }
 
 // New is the API over deps.
 func New(deps Deps) *API {
-	return &API{deps: deps, browsing: flight.Group[struct{}, Reply]{}}
+	return &API{
+		deps:     deps,
+		browsing: flight.Group[struct{}, Reply]{},
+		listing:  flight.Group[struct{}, Reply]{},
+	}
 }
 
 // Reply is a status code and the JSON body to send with it.
@@ -176,7 +182,12 @@ func (a *API) Handle(ctx context.Context, route Route, body any) Reply {
 	case KindCheck:
 		return a.check(ctx, route.Module)
 	case KindRexSessions:
-		return a.rexSessions(ctx)
+		reply, answered := a.listing.Do(ctx, struct{}{}, a.rexSessions)
+		if !answered {
+			return refuse(http.StatusServiceUnavailable, "the request ended before Rex answered")
+		}
+
+		return reply
 	case KindBrowse:
 		reply, answered := a.browsing.Do(ctx, struct{}{}, a.browse)
 		if !answered {
