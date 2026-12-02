@@ -25,12 +25,22 @@ export interface SessionsSettings {
   rexSession: string
 }
 
-/** The three choices, each with the one line of help the card shows under it. */
+/** The three choices, each with the one line of help the card shows under it ("My terminal"'s names the chosen app: `whereHelp`). */
 export const WHERE_CHOICES: readonly { value: Where; label: string; help: string }[] = [
   { value: 'inside', label: 'Inside Conn', help: 'Each session runs in a terminal inside Conn, on the Sessions and Open work pages. No terminal app is needed.' },
-  { value: 'terminal', label: 'My terminal', help: 'Each session opens in your terminal app: a new cmux workspace, or a Rex window.' },
+  { value: 'terminal', label: 'My terminal', help: 'Each session opens in your terminal app, chosen below: cmux or Rex.' },
   { value: 'command', label: 'Show me the command', help: 'Nothing starts by itself: conn shows the command to paste into sh, bash, zsh or fish (not csh or tcsh).' },
 ]
+
+/** What "My terminal" does in each app, said once that app is the one chosen. */
+const TERMINAL_HELP: Readonly<Record<TerminalApp, string>> = {
+  cmux: 'Each session opens in a new cmux workspace. Rex is the other terminal app, chosen below.',
+  rex: 'Each session opens in a new Rex window, in the Rex session chosen below. cmux is the other terminal app.',
+}
+
+/** The line of help under a choice: "My terminal"'s names the app chosen. */
+export const whereHelp = (where: Where, app: TerminalApp): string =>
+  where === 'terminal' ? TERMINAL_HELP[app] : (WHERE_CHOICES.find((c) => c.value === where)?.help ?? '')
 
 /** The terminal apps, each with the name the page says it by. */
 export const APP_CHOICES: readonly { value: TerminalApp; label: string }[] = [
@@ -42,7 +52,8 @@ const WHERES: readonly unknown[] = WHERE_CHOICES.map((c) => c.value)
 const APPS: readonly unknown[] = APP_CHOICES.map((c) => c.value)
 const PLACEMENTS: readonly unknown[] = ['conn', 'session']
 
-// A Rex session id as rex prints it: session: and a lowercase UUID (the server's own rule).
+// A Rex session id as rex prints it: session: and a lowercase UUID. The server's rule is termapp.IsRexID, and the recorded validateSection
+// cases in testdata/answers/settings.json hold this copy to it.
 const REX_SESSION = /^session:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -84,18 +95,41 @@ export const sameSessions = (a: SessionsSettings, b: SessionsSettings): boolean 
   a.rexPlacement === b.rexPlacement &&
   a.rexSession === b.rexSession
 
-/** The line a save leaves: where sessions now open (in which terminal app), whether they resume, and their advisor. */
-export function wroteSessions(s: SessionsSettings): string {
-  return `${wroteWhere(s)}. Advisor: ${advisorLabel(s.advisor)}`
+/** Whether the draft asks for a Rex session of the person's own and picks none yet: a save of it sends the conn session. */
+export const rexUnpicked = (s: SessionsSettings): boolean => s.rexPlacement === 'session' && s.rexSession === ''
+
+/** Whether a save would change what the server holds: the draft as a save sends it (`sessionsSection`) against the saved section. */
+export const sessionsDiffer = (draft: SessionsSettings, saved: SessionsSettings): boolean => !sameSessions(sessionsSection(draft), saved)
+
+/**
+ * Whether nobody has edited the draft since `base` was saved, so it follows a newer save from elsewhere. It compares the draft as it is on
+ * screen, not as a save would send it: "A session of my own" chosen with no session picked yet is an edit, which a reload must not undo.
+ */
+export const sessionsUntouched = (draft: SessionsSettings, base: SessionsSettings): boolean => sameSessions(draft, base)
+
+/**
+ * The line a save leaves: where sessions now open (in which terminal app, and where in Rex), whether they resume, and their advisor. `sent`
+ * is what was saved; `unpicked` is that the draft chose a Rex session of the person's own with none picked, so the conn session was saved.
+ */
+export function wroteSessions(sent: SessionsSettings, unpicked = false): string {
+  return `${wroteWhere(sent, unpicked)}. Advisor: ${advisorLabel(sent.advisor)}`
 }
 
-function wroteWhere(s: SessionsSettings): string {
+function wroteWhere(s: SessionsSettings, unpicked: boolean): string {
   if (s.where === 'inside') return `Saved: sessions open inside Conn, and ${s.resumeOnLaunch ? 'resume' : 'do not resume'} when conn starts`
-  const app = s.terminalApp === 'rex' ? 'Rex' : 'cmux'
-  const opened = s.where === 'command' ? 'conn shows the command to paste' : `sessions open in ${app}`
+  const opened = s.where === 'command' ? 'conn shows the command to paste' : `sessions open in ${appLabel(s.terminalApp)}${whereInRex(s, unpicked)}`
   // Sessions that ran inside Conn are kept, not resumed, while new ones open elsewhere (the server's resumeKept).
   const kept = s.resumeOnLaunch ? 'those that ran inside Conn resume once sessions open inside Conn again' : 'those that ran inside Conn do not resume'
   return `Saved: ${opened}, and ${kept}`
+}
+
+const appLabel = (app: TerminalApp): string => APP_CHOICES.find((c) => c.value === app)?.label ?? app
+
+/** Where in Rex the saved section opens sessions, as a clause of the save line; nothing for cmux. */
+function whereInRex(s: SessionsSettings, unpicked: boolean): string {
+  if (s.terminalApp !== 'rex') return ''
+  if (s.rexPlacement === 'session') return ', in the Rex session you picked'
+  return unpicked ? ', in the Rex session conn, since no Rex session of your own is picked' : ', in the Rex session conn'
 }
 
 /** A Rex session as the server lists it: its id, and the label the page says it by. */

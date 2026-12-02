@@ -35,7 +35,7 @@
     type SessionLayout,
     type SlackSettings,
   } from '../lib/settingsModel.ts'
-  import { APP_CHOICES, WHERE_CHOICES, readSessions, rexSessionChoices, sameSessions, sessionsSection, wroteSessions, type RexSession, type SessionsSettings } from '../lib/settingsSessions.ts'
+  import { APP_CHOICES, WHERE_CHOICES, readSessions, rexSessionChoices, rexUnpicked, sessionsDiffer, sessionsSection, sessionsUntouched, whereHelp, wroteSessions, type RexSession, type SessionsSettings } from '../lib/settingsSessions.ts'
   import { ADVISOR_CHOICES, advisorOf } from '../lib/advisor.ts'
   import SettingsNameList from './SettingsNameList.svelte'
 
@@ -62,8 +62,9 @@
   let terminalApp = $state(untrack(() => view.settings.sessions.terminalApp))
   let rexPlacement = $state(untrack(() => view.settings.sessions.rexPlacement))
   let rexSession = $state(untrack(() => view.settings.sessions.rexSession))
-  // The draft is what a save would send, so a Rex session placement with none picked is conn here too, and a save of it settles the card.
-  const sessionsDraft = $derived<SessionsSettings>(sessionsSection({ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession }))
+  // The draft is the card as it is on screen. "A session of my own" with none picked stays chosen through a reload; the dirty check and a save
+  // read it as a save sends it (sessionsSection), which is the conn session.
+  const sessionsDraft = $derived<SessionsSettings>({ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession })
 
   // A draft nobody has touched follows what the server now holds (a save from another tab); an edited one stays.
   let baseGh = untrack(() => view.settings.github)
@@ -102,22 +103,24 @@
   $effect(() => {
     const held = view.settings.sessions
     if (held === baseSessions) return
-    if (untrack(() => sameSessions(sessionsDraft, baseSessions))) {
-      where = held.where
-      resume = held.resumeOnLaunch
-      sessionsAdvisor = held.advisor
-      terminalApp = held.terminalApp
-      rexPlacement = held.rexPlacement
-      rexSession = held.rexSession
-    }
+    if (untrack(() => sessionsUntouched(sessionsDraft, baseSessions))) showSessions(held)
     baseSessions = held
   })
+
+  function showSessions(s: SessionsSettings) {
+    where = s.where
+    resume = s.resumeOnLaunch
+    sessionsAdvisor = s.advisor
+    terminalApp = s.terminalApp
+    rexPlacement = s.rexPlacement
+    rexSession = s.rexSession
+  }
 
   const ghDirty = $derived(ghOn !== view.settings.github.enabled)
   const slackDirty = $derived(!sameSlack(slack, view.settings.slack))
   const atlDirty = $derived(!sameAtlassian(atl, view.settings.atlassian))
   const revDirty = $derived(requested !== view.settings.reviews.requested || allOpen !== view.settings.reviews.allOpen)
-  const sessionsDirty = $derived(!sameSessions(sessionsDraft, view.settings.sessions))
+  const sessionsDirty = $derived(sessionsDiffer(sessionsDraft, view.settings.sessions))
 
   // ---- the status line: what the server holds for a saved-on module, else the off line ----
   const savedOn = $derived<Record<ModuleName, boolean>>({ github: view.settings.github.enabled, slack: view.settings.slack.enabled, atlassian: view.settings.atlassian.enabled })
@@ -219,12 +222,15 @@
     if (saving.sessions) return
     saving.sessions = true
     saveError.sessions = null
+    const unpicked = rexUnpicked(sessionsDraft)
     const body = sessionsSection(sessionsDraft)
     const r = await putSection('sessions', body)
     saving.sessions = false
     if (!r.ok) return void (saveError.sessions = r.error)
     apply(withSavedSection(view, 'sessions', body))
-    wrote.sessions = wroteSessions(body)
+    // The card shows what was saved: a Rex session of my own with none picked was saved as the conn session, and the line says so.
+    showSessions(body)
+    wrote.sessions = wroteSessions(body, unpicked)
     await reload()
   }
 
@@ -484,7 +490,7 @@
           <input type="radio" name="sessions-where" value={choice.value} checked={where === choice.value} onchange={() => { where = choice.value; edited('sessions') }} />
           <span>
             <b>{choice.label}</b>
-            <span class="hint">{choice.help}</span>
+            <span class="hint">{whereHelp(choice.value, terminalApp)}</span>
           </span>
         </label>
       {/each}
@@ -533,6 +539,7 @@
             {/if}
             <button type="button" class="btn small cap" onclick={() => void askRex()} aria-disabled={rexAsking} aria-busy={rexAsking}>{#if rexAsking}Asking Rex…{:else}Reload{/if}</button>
           </div>
+          {#if rexSession === ''}<p class="hint" role="status">Pick a Rex session to save this choice. Until one is picked, sessions open in the Rex session conn.</p>{/if}
         {/if}
       {/if}
     {/if}

@@ -3,7 +3,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { validateSection } from './serverAnswers.ts'
-import { APP_CHOICES, WHERE_CHOICES, readSessions, rexSessionChoices, sameSessions, sessionsSection, wroteSessions } from './settingsSessions.ts'
+import {
+  APP_CHOICES,
+  WHERE_CHOICES,
+  readSessions,
+  rexSessionChoices,
+  rexUnpicked,
+  sameSessions,
+  sessionsDiffer,
+  sessionsSection,
+  sessionsUntouched,
+  whereHelp,
+  wroteSessions,
+  type SessionsSettings,
+} from './settingsSessions.ts'
 
 const REX_SESSION = 'session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
 
@@ -50,7 +63,28 @@ test('each choice is one the server takes, with a line of help', () => {
     assert.equal(validateSection('sessions', { where: c.value }).ok, true, c.value)
   }
   assert.match(WHERE_CHOICES[0].help, /inside Conn/)
-  assert.equal(WHERE_CHOICES[1].help, 'Each session opens in your terminal app: a new cmux workspace, or a Rex window.')
+  assert.equal(WHERE_CHOICES[1].help, 'Each session opens in your terminal app, chosen below: cmux or Rex.')
+})
+
+test('the help under My terminal names the app chosen; the other choices keep their own', () => {
+  assert.equal(whereHelp('terminal', 'cmux'), 'Each session opens in a new cmux workspace. Rex is the other terminal app, chosen below.')
+  assert.equal(whereHelp('terminal', 'rex'), 'Each session opens in a new Rex window, in the Rex session chosen below. cmux is the other terminal app.')
+  for (const c of WHERE_CHOICES.filter((c) => c.value !== 'terminal')) {
+    for (const app of APP_CHOICES) assert.equal(whereHelp(c.value, app.value), c.help, `${c.value} in ${app.value}`)
+  }
+})
+
+test('a Rex session id the page keeps is one the server keeps (the recorded validateSection cases)', () => {
+  const ids = [
+    REX_SESSION,
+    'session:0B1F2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D',
+    'session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4',
+    'session:0b1f2c3d4e5f4a6b8c7d9e0f1a2b3c4d',
+    'block:00000000-0000-4000-8000-000000000011',
+    '0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+    'personal',
+  ]
+  for (const id of ids) assert.equal(readSessions({ rexSession: id }).rexSession === id, validateSection('sessions', { rexSession: id }).ok, id)
 })
 
 test('a save sends the whole section, and the server takes it as sent; a terminal command sent by an older page is not kept', () => {
@@ -100,11 +134,36 @@ test('a save says where sessions now open, and their advisor', () => {
   )
 })
 
-test('a save says which terminal app sessions open in', () => {
+test('a save says which terminal app sessions open in, and where in Rex', () => {
   const rex = { where: 'terminal' as const, resumeOnLaunch: false, advisor: 'claude-code' as const, terminalApp: 'rex' as const, rexPlacement: 'conn' as const, rexSession: '' }
-  assert.equal(wroteSessions(rex), 'Saved: sessions open in Rex, and those that ran inside Conn do not resume. Advisor: Claude Code’s setting')
+  const tail = ', and those that ran inside Conn do not resume. Advisor: Claude Code’s setting'
+  assert.equal(wroteSessions(rex), `Saved: sessions open in Rex, in the Rex session conn${tail}`)
+  assert.equal(wroteSessions({ ...rex, rexPlacement: 'session', rexSession: REX_SESSION }), `Saved: sessions open in Rex, in the Rex session you picked${tail}`)
+  // A Rex session of my own with none picked was saved as the conn session, and the line says why.
+  assert.equal(wroteSessions(rex, true), `Saved: sessions open in Rex, in the Rex session conn, since no Rex session of your own is picked${tail}`)
   // The terminal app only matters when sessions open in a terminal.
-  assert.equal(wroteSessions({ ...rex, where: 'command' }), 'Saved: conn shows the command to paste, and those that ran inside Conn do not resume. Advisor: Claude Code’s setting')
+  assert.equal(wroteSessions({ ...rex, where: 'command' }), `Saved: conn shows the command to paste${tail}`)
+})
+
+// The card's three decisions about its draft, over the case a reload used to undo: Rex, "A session of my own", none picked yet.
+const SAVED: SessionsSettings = { where: 'terminal', resumeOnLaunch: true, advisor: 'claude-code', terminalApp: 'rex', rexPlacement: 'conn', rexSession: '' }
+const CHOSEN: SessionsSettings = { ...SAVED, rexPlacement: 'session' }
+
+test('a Rex session of my own with none picked is an edit a reload keeps, though a save would change nothing', () => {
+  assert.equal(rexUnpicked(CHOSEN), true)
+  assert.equal(sessionsUntouched(CHOSEN, SAVED), false, 'the draft is touched, so a newer save from elsewhere does not replace it')
+  assert.equal(sessionsDiffer(CHOSEN, SAVED), false, 'a save of it sends conn, which is saved already')
+  assert.equal(sessionsUntouched(SAVED, SAVED), true)
+})
+
+test('picking a Rex session makes the draft one to save; clearing a saved one saves the conn session', () => {
+  const picked = { ...CHOSEN, rexSession: REX_SESSION }
+  assert.equal(rexUnpicked(picked), false)
+  assert.equal(sessionsDiffer(picked, SAVED), true)
+  assert.equal(sessionsDiffer(picked, picked), false)
+  const cleared = { ...picked, rexSession: '' }
+  assert.equal(sessionsDiffer(cleared, picked), true)
+  assert.deepEqual(sessionsSection(cleared), SAVED)
 })
 
 test('each advisor is one the server takes', () => {

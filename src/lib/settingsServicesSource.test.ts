@@ -126,14 +126,23 @@ test('the Atlassian card: the build repository is an optional default with None 
 test('the sessions card offers each choice with its one line of help, and no field that names a program', () => {
   assert.match(page, /\{#each WHERE_CHOICES as choice \(choice\.value\)\}/)
   assert.match(page, /<b>\{choice\.label\}<\/b>/)
-  assert.match(page, /<span class="hint">\{choice\.help\}<\/span>/)
+  assert.match(page, /<span class="hint">\{whereHelp\(choice\.value, terminalApp\)\}<\/span>/)
   assert.doesNotMatch(page, /terminalCommand|terminalText|sessions-terminal/)
   assert.doesNotMatch(page, /\{@html/)
 })
 
-test('the sessions draft is what a save sends, so a Rex session placement with none picked is compared and saved as conn', () => {
-  assert.match(script, /const sessionsDraft = \$derived<SessionsSettings>\(sessionsSection\(\{ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession \}\)\)/)
+// What each decision does is tested with values in settingsSessions.test.ts; this holds the card to using them.
+test('the sessions draft is the card as shown: a reload keeps it while edited, the dirty check and a save read it as a save sends it', () => {
+  assert.match(script, /const sessionsDraft = \$derived<SessionsSettings>\(\{ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession \}\)/)
+  assert.match(script, /if \(untrack\(\(\) => sessionsUntouched\(sessionsDraft, baseSessions\)\)\) showSessions\(held\)/)
+  assert.match(script, /const sessionsDirty = \$derived\(sessionsDiffer\(sessionsDraft, view\.settings\.sessions\)\)/)
   assert.match(script, /const body = sessionsSection\(sessionsDraft\)/)
+})
+
+test('a sessions save shows what was saved, and says when a Rex session of my own with none picked was saved as conn', () => {
+  assert.match(script, /const unpicked = rexUnpicked\(sessionsDraft\)\s*const body = sessionsSection\(sessionsDraft\)/)
+  assert.match(script, /showSessions\(body\)\s*wrote\.sessions = wroteSessions\(body, unpicked\)/)
+  assert.match(page, /\{#if rexSession === ''\}<p class="hint" role="status">Pick a Rex session to save this choice\./)
 })
 
 test('the Rex sessions are asked for only once Rex is the terminal app and a session of my own is the placement, and again only from the reload press', () => {
