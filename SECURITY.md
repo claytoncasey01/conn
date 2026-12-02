@@ -217,8 +217,9 @@ program does not take is dropped, and the terminal stays open.
 descriptors: each spawn first marks every other descriptor of Conn's process close-on-exec, those
 the app's WebKit opens included. It is the program `CONN_CLAUDE` names, with your environment less
 Conn's own variables (`CONN_*`, the secret among them), cmux's (`CMUX_*`, so a hosted session
-never looks like a cmux pane), your terminal's and multiplexer's, and those of a Claude Code
-session Conn may have been started from. A stop signals the whole group.
+never looks like a cmux pane), Rex's (`REX_*`, for the same reason), your terminal's and
+multiplexer's, and those of a Claude Code session Conn may have been started from. A stop signals
+the whole group.
 
 **Output is untrusted.** The page's terminal is xterm.js, bundled with Conn, with no CDN.
 - It answers no query. The server answers device attributes and the background colour from a
