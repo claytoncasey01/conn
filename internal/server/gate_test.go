@@ -41,6 +41,7 @@ func apiRoutes() []apiRoute {
 		{http.MethodPut, "/api/settings/github"},
 		{http.MethodPut, "/api/settings/sessions"},
 		{http.MethodPost, "/api/settings/browse"},
+		{http.MethodGet, "/api/settings/rex-sessions"},
 		{http.MethodGet, "/api/gallery"},
 		{http.MethodPost, "/api/gallery/install"},
 		{http.MethodGet, "/api/provided"},

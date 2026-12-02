@@ -99,7 +99,8 @@ type Choices struct {
 }
 
 // Started is a start's answer, as History's resume answers: ok, or why not with the line to
-// paste; a dry run's command; and the host's id of a session started inside Conn.
+// paste; a dry run's command; the host's id of a session started inside Conn; and the note the
+// terminal app gives when it opened the session somewhere other than the setting asked.
 type Started struct {
 	OK            bool    `json:"ok"`
 	ID            *string `json:"id,omitempty"`
@@ -107,6 +108,7 @@ type Started struct {
 	Command       *string `json:"command,omitempty"`
 	Error         *string `json:"error,omitempty"`
 	ManualCommand *string `json:"manualCommand,omitempty"`
+	Note          *string `json:"note,omitempty"`
 }
 
 type errorBody struct {
@@ -188,6 +190,7 @@ func (a *API) Start(ctx context.Context, body *js.Object) (Reply, error) {
 
 		return Reply{Code: http.StatusOK, Body: Started{
 			OK: true, ID: nil, Dry: &dry, Command: &command, Error: nil, ManualCommand: nil,
+			Note: nil,
 		}}, nil
 	}
 
@@ -223,7 +226,7 @@ func startedOf(opened launch.Opened) Started {
 
 		return Started{
 			OK: false, ID: nil, Dry: nil, Command: nil, Error: &opened.Error,
-			ManualCommand: manual,
+			ManualCommand: manual, Note: nil,
 		}
 	}
 
@@ -234,8 +237,15 @@ func startedOf(opened launch.Opened) Started {
 		hostedID = &id
 	}
 
+	// A session that opened where the setting asked has no note: the key is left out.
+	var note *string
+	if opened.Note != "" {
+		note = &opened.Note
+	}
+
 	return Started{
 		OK: true, ID: hostedID, Dry: nil, Command: nil, Error: nil, ManualCommand: nil,
+		Note: note,
 	}
 }
 

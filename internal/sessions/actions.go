@@ -30,6 +30,9 @@ const (
 	textControl     = "control characters are not sent"
 	textEndedMidway = "the session has ended while this was being sent; check its terminal " +
 		"for what reached it"
+	// textNoTerminal starts the refusal of a session Conn found no terminal for, so it cannot
+	// tell which app the session runs in.
+	textNoTerminal = "this session is not running in a cmux or Rex terminal, so "
 )
 
 var (
@@ -114,7 +117,7 @@ func replyText(text any) (string, *Reply) {
 }
 
 // untypable is why a message cannot be typed into what a screen shows, or nil when the input box
-// is visibly empty. cmux does not reliably refuse to type over a half-written prompt.
+// is visibly empty. A terminal app does not reliably refuse to type over a half-written prompt.
 func untypable(screen string) *Reply {
 	var refused Reply
 
@@ -216,8 +219,7 @@ func (s *store) replyStart(pid string, text any) (sendPlan, *Reply) {
 
 	terminal := s.terminalOf(session)
 	if terminal == nil {
-		refused := failure(http.StatusConflict, "this session is not running in a cmux "+
-			"workspace, so there is no terminal to type into")
+		refused := failure(http.StatusConflict, textNoTerminal+"there is no terminal to type into")
 
 		return sendPlan{}, &refused
 	}

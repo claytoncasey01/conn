@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ARM_MS, waitingAgents, CHANGED, STUCK_MS, UNSURE, answerBody, armedId, askFromJson, askOwner, begin, isLocked, isStuck, linesBelow, mustScrollFirst, newPanel, onResult, panelView, parseAnswer, parseOk, pendingBody, plainText, pressable, readGate, shownAsk, statusLine, sync, viaName, waitedFor } from './ask.ts'
+import { ARM_MS, waitingAgents, CHANGED, STUCK_MS, UNSURE, answerBody, armedId, askFromJson, askOwner, begin, isLocked, isStuck, linesBelow, mustScrollFirst, newPanel, onResult, panelView, parseAnswer, parseOk, parseOpened, pendingBody, plainText, pressable, readGate, shownAsk, statusLine, sync, viaName, waitedFor } from './ask.ts'
 import type { Agent, Ask, SessionDetail } from './types.ts'
+import terminalAnswers from '../../testdata/answers/sessions/terminal.json'
+
+// What the routes that act on a session's terminal answer, held to the server's answers by the Go tests
+const terminal = terminalAnswers as Record<string, { status: number; body: unknown }>
 
 const agent = (over: Partial<Agent>): Agent => ({ id: 'a1', type: 'Explore', description: '', status: 'running', ...over }) as Agent
 const sess = (over: Partial<SessionDetail>): SessionDetail =>
@@ -123,10 +127,10 @@ test('waiting with no ask yet shows the state and no buttons', () => {
   assert.equal(panelView({ ...sess({ status: 'waiting' }), ask: undefined } as unknown as SessionDetail, false).view, 'pending')
 })
 
-test('a subagent page and a session without cmux get their own views, ahead of the ask', () => {
+test('a subagent page and a session in no terminal Conn can type into get their own views, ahead of the ask', () => {
   assert.equal(panelView(sess({ status: 'waiting', ask: PERM }), true).view, 'lead')
-  assert.equal(panelView(sess({ status: 'waiting', canReply: false, ask: PERM }), false).view, 'nocmux')
-  assert.equal(panelView(sess({ status: 'waiting', canReply: false }), false).view, 'nocmux')
+  assert.equal(panelView(sess({ status: 'waiting', canReply: false, ask: PERM }), false).view, 'noterminal')
+  assert.equal(panelView(sess({ status: 'waiting', canReply: false }), false).view, 'noterminal')
 })
 
 test('a permission with exactly one allow and one deny has the two buttons', () => {
@@ -198,7 +202,33 @@ test('a 2xx counts as sent only when its body is {ok: true}: anything else (the 
   }
 })
 
-test('OPEN TERMINAL is ok only on a 2xx with {ok: true}, and its error is always a string', () => {
+test('OPEN TERMINAL says what the server selected: the cmux workspace, or the tab in its Rex session', () => {
+  const opened = (name: string) => parseOpened(terminal[name].status, terminal[name].body)
+  assert.deepEqual(opened('openedCmux'), { ok: true, text: 'cmux workspace selected' })
+  assert.deepEqual(opened('openedRex'), { ok: true, text: 'Rex: the tab is selected in the Rex session conn' })
+})
+
+test('OPEN TERMINAL with Rex not running, or in no terminal, gives the server\'s reason', () => {
+  const opened = (name: string) => parseOpened(terminal[name].status, terminal[name].body)
+  assert.deepEqual(opened('rexNotRunning'), { ok: false, error: 'Rex would not open it: the Rex app is not running' })
+  assert.deepEqual(opened('noTerminalOpen'), { ok: false, error: 'this session is not running in a cmux or Rex terminal, so there is no terminal to open' })
+})
+
+test('OPEN TERMINAL is ok only on a 2xx with {ok: true}; without a text it still says the terminal opened, and its text shows hidden characters', () => {
+  assert.deepEqual(parseOpened(200, { ok: true }), { ok: true, text: 'terminal opened' })
+  assert.deepEqual(parseOpened(200, { ok: true, text: 7 }), { ok: true, text: 'terminal opened' })
+  assert.deepEqual(parseOpened(200, { ok: true, text: 'Rex: the tab is selected in the Rex session a\u202Eb' }), { ok: true, text: 'Rex: the tab is selected in the Rex session a<U+202E>b' })
+  assert.deepEqual(parseOpened(200, '<html>'), { ok: false, error: 'HTTP 200' })
+  assert.deepEqual(parseOpened(409, { error: { nested: true } }), { ok: false, error: 'HTTP 409' })
+})
+
+test('a reply, an answer or a close to a session in no terminal shows the server\'s reason', () => {
+  assert.equal(parseAnswer(terminal.noTerminalReply.status, terminal.noTerminalReply.body).ok, false)
+  assert.equal((parseAnswer(terminal.noTerminalAnswer.status, terminal.noTerminalAnswer.body) as { error: string }).error, 'this session is not running in a cmux or Rex terminal, so there is no terminal to answer in')
+  assert.deepEqual(parseOk(terminal.noTerminalClose.status, terminal.noTerminalClose.body), { ok: false, error: 'this session is not running in a cmux or Rex terminal, so there is nothing to close' })
+})
+
+test('a POST that answers {ok: true} is ok only on a 2xx with {ok: true}, and its error is always a string', () => {
   assert.deepEqual(parseOk(200, { ok: true }), { ok: true })
   assert.deepEqual(parseOk(200, '<html>'), { ok: false, error: 'HTTP 200' })
   assert.deepEqual(parseOk(502, { error: 'cmux would not open it' }), { ok: false, error: 'cmux would not open it' })
@@ -348,7 +378,7 @@ test('a 409\'s prompt lasts only until the next snapshot: with the live prompt u
   assert.equal(armedId(st2, T0 + 1700), 'B')
 })
 
-test('a 409 with no ask (no cmux, a send in flight, not in the foreground) shows the server\'s error and follows the live snapshot', () => {
+test('a 409 with no ask (no terminal, a send in flight, not in the foreground) shows the server\'s error and follows the live snapshot', () => {
   const st0 = shown(newPanel(T0), A, T0)
   const st = answered(st0, 'A', A, { ok: false, conflict: true, ask: null, error: 'another message is still being sent' }, T0 + 1000)
   assert.equal(st.error, 'another message is still being sent')
@@ -407,13 +437,13 @@ test('after a 502 or a lost request the prompt is locked, says the answer may ha
   assert.equal(pressable(st, B, false, T0 + 3700), 'B')
 })
 
-test('the status line: sending, sent, not sure, and the workspace opened', () => {
+test('the status line: sending, sent, not sure, and what opening the terminal selected', () => {
   const st = shown(newPanel(T0), A, T0)
   assert.equal(statusLine(st, false, false), '')
   assert.equal(statusLine(st, true, false), 'SENDING…')
-  assert.equal(statusLine({ ...st, opened: true }, false, false), 'cmux workspace selected')
+  assert.equal(statusLine({ ...st, opened: 'Rex: the tab is selected in the Rex session conn' }, false, false), 'Rex: the tab is selected in the Rex session conn')
   const sent = answered(st, 'A', A, { ok: true }, T0 + 1000)
-  assert.equal(statusLine({ ...sent, opened: true }, false, true), 'SENT ✓ · waiting for the screen to move on · cmux workspace selected')
+  assert.equal(statusLine({ ...sent, opened: 'cmux workspace selected' }, false, true), 'SENT ✓ · waiting for the screen to move on · cmux workspace selected')
 })
 
 test('a new prompt clears the old messages, but the live prompt catching up with an override keeps them', () => {
@@ -426,15 +456,15 @@ test('a new prompt clears the old messages, but the live prompt catching up with
   assert.equal(shownAsk(st, B, true)?.id, 'B')
   st = shown(st, ask({ id: 'C' }), T0 + 3000)
   assert.equal(st.notice, '')
-  st = { ...st, error: 'e', opened: true }
+  st = { ...st, error: 'e', opened: 'cmux workspace selected' }
   assert.equal(shown(st, ask({ id: 'D' }), T0 + 4000).error, '')
-  assert.equal(shown(st, ask({ id: 'D' }), T0 + 4000).opened, false)
+  assert.equal(shown(st, ask({ id: 'D' }), T0 + 4000).opened, '')
 })
 
 test('the messages go when the panel has nothing to show', () => {
-  let st = { ...shown(newPanel(T0), A, T0), notice: CHANGED, error: 'e', opened: true }
+  let st = { ...shown(newPanel(T0), A, T0), notice: CHANGED, error: 'e', opened: 'cmux workspace selected' }
   st = shown(st, null, T0 + 1000, false)
-  assert.deepEqual([st.notice, st.error, st.opened, st.override], ['', '', false, null])
+  assert.deepEqual([st.notice, st.error, st.opened, st.override], ['', '', '', null])
 })
 
 test('sync gives back the same object when nothing changed', () => {

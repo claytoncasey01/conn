@@ -46,7 +46,7 @@ Each PR is a branch off `main`, opened when its tasks are done, after `make chec
 - **Every limit a Rex call needs is named in `internal/rex`:**
   - `rexTimeout = 10 * time.Second`
   - `maxOutputBytes = 1 << 20`
-  - `readBytes = 16 << 10`
+  - `maxReadBytes = 16 << 10`
   - `maxReadCalls = 8`
   - `maxSessions = 256`
   - `maxLabelUnits = 64` (the same as `nameCap` today)
@@ -423,8 +423,8 @@ func ListSessions(ctx context.Context, rex Runner) ([]Session, error) // for Tas
   Build the JSON with `encoding/json`, never by concatenation.
 - **Read:**
   1. `block call -s B format -b B {"format":"text","trim":true,"max_bytes":1}`;
-  2. then `block call -s B blob_read -b B {"id":…,"offset":…,"max_bytes":readBytes}`, starting at
-     `max(0, total-readBytes)` and advancing by the raw bytes received, until `eof`, at most
+  2. then `block call -s B blob_read -b B {"id":…,"offset":…,"max_bytes":maxReadBytes}`, starting at
+     `max(0, total-maxReadBytes)` and advancing by the raw bytes received, until `eof`, at most
      `maxReadCalls` times;
   3. then `TailLines`.
 

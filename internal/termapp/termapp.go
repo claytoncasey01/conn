@@ -1,7 +1,7 @@
 // Package termapp holds the shapes Conn shares between the terminal apps a session can run in:
 // which app, the exact terminal in it, what Conn does there, and how opening a session went. It
-// is data and function values only. The apps fill them in, each in its own package (cmux), and
-// the code that acts on a session picks the app's functions by Terminal.App.
+// is data and function values only. The apps fill them in, each in its own package (cmux, rex),
+// and the code that acts on a session picks the app's functions by Terminal.App.
 package termapp
 
 import (

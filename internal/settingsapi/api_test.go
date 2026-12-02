@@ -13,6 +13,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/modules"
 	"github.com/claytoncasey01/conn/internal/origin"
+	"github.com/claytoncasey01/conn/internal/rex"
 	"github.com/claytoncasey01/conn/internal/settings"
 	"github.com/claytoncasey01/conn/internal/settingsapi"
 )
@@ -21,6 +22,7 @@ var (
 	errUnexpectedGh = errors.New("gh was not expected")
 	errNotInTable   = errors.New("unexpected gh")
 	errDiskFull     = errors.New("settings could not be saved: disk full")
+	errRexNotUp     = errors.New("rex: Rex is not running")
 )
 
 // holder is a settings holder the test controls.
@@ -113,6 +115,7 @@ type world struct {
 	clones   map[string]origin.Clone
 	gh       *ghRecorder
 	modules  *modules.Statuses
+	rex      func(ctx context.Context) ([]rex.Session, error)
 }
 
 func newWorld(state settings.Settings) *world {
@@ -142,8 +145,9 @@ func (w *world) api() *settingsapi.API {
 
 			return clone, found
 		},
-		Gh:      w.gh.exec,
-		Modules: w.modules,
+		Gh:          w.gh.exec,
+		Modules:     w.modules,
+		RexSessions: w.rex,
 	})
 }
 
@@ -191,7 +195,7 @@ func TestRouteOf(t *testing.T) {
 		path  string
 		route settingsapi.Route
 		ours  bool
-	}, 0, 23)
+	}, 0, 25)
 	tests = append(tests, []struct {
 		path  string
 		route settingsapi.Route
@@ -213,6 +217,10 @@ func TestRouteOf(t *testing.T) {
 			route: settingsapi.Route{Kind: settingsapi.KindBrowse},
 		},
 		{
+			path: "/api/settings/rex-sessions", ours: true,
+			route: settingsapi.Route{Kind: settingsapi.KindRexSessions},
+		},
+		{
 			path: "/api/settings/check/atlassian", ours: true,
 			route: settingsapi.Route{Kind: settingsapi.KindCheck, Module: "atlassian"},
 		},
@@ -221,7 +229,8 @@ func TestRouteOf(t *testing.T) {
 	for _, path := range []string{
 		"/api/settings/", "/api/settings/repos/", "/api/settings/Repos", "/api/settings/other",
 		"/api/settings//repos", "/api/settings/%72epos", "/api/settings/__proto__",
-		"/api/settings/browse/x", "/api/settings/repos/x", "/api/settings/check",
+		"/api/settings/browse/x", "/api/settings/repos/x", "/api/settings/rex-sessions/x",
+		"/api/settings/Rex-sessions", "/api/settings/check",
 		"/api/settings/check/", "/api/settings/check/other", "/api/settings/check/Slack",
 		"/api/settings/check/github/x", "/api/settings/check/__proto__",
 		"/api/settings/check//slack",

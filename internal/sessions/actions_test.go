@@ -633,7 +633,8 @@ func TestOpenTerminalSelectsTheWorkspace(t *testing.T) {
 	loop := start(t, fake)
 	read(t, loop)
 
-	if body(loop.OpenTerminal(t.Context(), "80")) != `{"ok":true}` {
+	opened := loop.OpenTerminal(t.Context(), "80")
+	if body(opened) != `{"ok":true,"text":"cmux workspace selected"}` {
 		t.Error("open terminal")
 	}
 

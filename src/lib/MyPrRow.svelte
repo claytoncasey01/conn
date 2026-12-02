@@ -63,6 +63,8 @@
   let busy = $state(false)
   // What the row looked like when a press started a round: the note goes once the row no longer looks so
   let started = $state<StartedAt | null>(null)
+  // Where the session opened, when it is not where Settings asked: shown under the "Started" note
+  let startedNote = $state('')
   $effect(() => {
     if (started) {
       const next = settleStarted(started, row)
@@ -77,12 +79,16 @@
     busy = true
     failure = null
     started = null
+    startedNote = ''
     copied = false
     copyFailed = false
     const at = { status: row.status, round: row.round }
     const r = await startSelf(row.repo, row.number, model, advisor)
     busy = false
-    if (r.ok) started = at
+    if (r.ok) {
+      started = at
+      startedNote = r.note ?? ''
+    }
     else failure = { error: r.error ?? 'the round did not start', manualCommand: r.manualCommand }
   }
 
@@ -199,7 +205,10 @@
     </div>
   {/if}
   {#if startedShows(started, row)}
-    <div role="status" style="font-size: 12px; color: color-mix(in oklab, var(--ok) 50%, var(--bright))">Started. The session shows here in a moment.</div>
+    <div role="status" style="display: flex; flex-direction: column; gap: 4px">
+      <div style="font-size: 12px; color: color-mix(in oklab, var(--ok) 50%, var(--bright))">Started. The session shows here in a moment.</div>
+      {#if startedNote}<div data-content style="font-size: 12px; line-height: 1.5; color: var(--mu); overflow-wrap: anywhere">{startedNote}</div>{/if}
+    </div>
   {/if}
   {#if failure}
     <div role="alert" style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px var(--border-style) color-mix(in oklch, var(--bad) 40%, transparent); border-radius: var(--radius); background: color-mix(in oklch, var(--bad) 7%, transparent)">

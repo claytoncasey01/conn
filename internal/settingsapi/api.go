@@ -17,12 +17,16 @@ import (
 	"github.com/claytoncasey01/conn/internal/modules"
 	"github.com/claytoncasey01/conn/internal/origin"
 	"github.com/claytoncasey01/conn/internal/repos"
+	"github.com/claytoncasey01/conn/internal/rex"
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
 const (
 	// maxSeen is the most repositories the page is offered.
 	maxSeen = 200
+
+	// maxRexErrorUnits is the most UTF-16 units of a Rex error the page is told.
+	maxRexErrorUnits = 300
 
 	prefix = "/api/settings"
 )
@@ -37,6 +41,7 @@ const (
 	KindPut
 	KindBrowse
 	KindCheck
+	KindRexSessions
 )
 
 // Route is one path under /api/settings.
@@ -51,7 +56,7 @@ type Route struct {
 // Method is the one HTTP method the route answers.
 func (r Route) Method() string {
 	switch r.Kind {
-	case KindGet:
+	case KindGet, KindRexSessions:
 		return http.MethodGet
 	case KindPut:
 		return http.MethodPut
@@ -75,6 +80,10 @@ func RouteOf(path string) (Route, bool) {
 
 	if rest == "browse" {
 		return Route{Kind: KindBrowse, Section: "", Module: ""}, true
+	}
+
+	if rest == "rex-sessions" {
+		return Route{Kind: KindRexSessions, Section: "", Module: ""}, true
 	}
 
 	if module, isCheck := strings.CutPrefix(rest, "check/"); isCheck {
@@ -118,17 +127,26 @@ type Deps struct {
 	Gh gh.Exec
 	// Modules are the module statuses; nil leaves them out of GET and makes check a 404.
 	Modules *modules.Statuses
+	// RexSessions are the Rex sessions, asked only by the rex-sessions route; nil makes that route
+	// a 404.
+	RexSessions func(ctx context.Context) ([]rex.Session, error)
 }
 
-// API answers the Settings routes.
+// API answers the Settings routes. Browse and the Rex sessions each run once at a time, every
+// request that arrives meanwhile sharing that run's answer.
 type API struct {
 	deps     Deps
 	browsing flight.Group[struct{}, Reply]
+	listing  flight.Group[struct{}, Reply]
 }
 
 // New is the API over deps.
 func New(deps Deps) *API {
-	return &API{deps: deps, browsing: flight.Group[struct{}, Reply]{}}
+	return &API{
+		deps:     deps,
+		browsing: flight.Group[struct{}, Reply]{},
+		listing:  flight.Group[struct{}, Reply]{},
+	}
 }
 
 // Reply is a status code and the JSON body to send with it.
@@ -163,6 +181,13 @@ func (a *API) Handle(ctx context.Context, route Route, body any) Reply {
 		return a.put(route.Section, body)
 	case KindCheck:
 		return a.check(ctx, route.Module)
+	case KindRexSessions:
+		reply, answered := a.listing.Do(ctx, struct{}{}, a.rexSessions)
+		if !answered {
+			return refuse(http.StatusServiceUnavailable, "the request ended before Rex answered")
+		}
+
+		return reply
 	case KindBrowse:
 		reply, answered := a.browsing.Do(ctx, struct{}{}, a.browse)
 		if !answered {
@@ -174,6 +199,48 @@ func (a *API) Handle(ctx context.Context, route Route, body any) Reply {
 	}
 
 	return refuse(http.StatusNotFound, "not found")
+}
+
+// rexSession is a Rex session as the page is told it.
+type rexSession struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// rexSessionsBody is the rex-sessions body: the sessions, and why there are none when Rex could
+// not be asked.
+type rexSessionsBody struct {
+	Sessions []rexSession `json:"sessions"`
+	Error    string       `json:"error,omitempty"`
+}
+
+// rexSessions answers the Rex sessions, at most rex.MaxSessions (what a session.list reply may
+// hold, so a source other than rex is held to it too). A Rex that cannot be run is a 200 with no
+// sessions and its error cut to maxRexErrorUnits, so the page can say why.
+func (a *API) rexSessions(ctx context.Context) Reply {
+	if a.deps.RexSessions == nil {
+		return refuse(http.StatusNotFound, "not found")
+	}
+
+	listed, err := a.deps.RexSessions(ctx)
+	if err != nil {
+		return Reply{Code: http.StatusOK, Body: rexSessionsBody{
+			Sessions: []rexSession{},
+			Error:    js.Clip(err.Error(), maxRexErrorUnits),
+		}}
+	}
+
+	rows := make([]rexSession, 0, min(len(listed), rex.MaxSessions))
+
+	for _, session := range listed {
+		if len(rows) >= rex.MaxSessions {
+			break
+		}
+
+		rows = append(rows, rexSession{ID: session.ID, Label: session.Label})
+	}
+
+	return Reply{Code: http.StatusOK, Body: rexSessionsBody{Sessions: rows, Error: ""}}
 }
 
 func (a *API) put(section string, body any) Reply {

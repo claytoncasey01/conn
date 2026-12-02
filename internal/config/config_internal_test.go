@@ -87,6 +87,8 @@ func TestDefaults(t *testing.T) {
 		got, want any
 	}{
 		{"data", got.DataDir, "/home/jane/.config/conn"},
+		{"cmux program", got.CmuxBin, "cmux"},
+		{"rex program", got.RexBin, "rex"},
 		{"themes", got.ThemesUser, "/home/jane/.config/conn/themes"},
 		{"transcripts", got.TranscriptsRoot, "/home/jane/.claude/projects"},
 		{"summary model", got.SummaryModel, Haiku},
@@ -120,7 +122,8 @@ func TestEnvironment(t *testing.T) {
 	got := FromEnv(lookupFrom(map[string]string{
 		"HOME": "/home/jane", "CONN_DATA": "/d", "CONN_TRANSCRIPTS": "/t",
 		"CONN_SUMMARY_MODEL": "m", "CONN_THEME_INDEX": "off", "CONN_REVIEW_CLOSE_MIN": "5",
-		"CONN_FINDING_BOTS": "x", "CONN_PROTECTED_HEADS": "y", "CONN_GREPTILE_BOT": "g",
+		"CONN_REX": "/opt/rex", "CONN_FINDING_BOTS": "x", "CONN_PROTECTED_HEADS": "y",
+		"CONN_GREPTILE_BOT": "g",
 	}))
 
 	tests := []struct {
@@ -128,6 +131,7 @@ func TestEnvironment(t *testing.T) {
 		got, want any
 	}{
 		{"data", got.DataDir, "/d"},
+		{"rex program", got.RexBin, "/opt/rex"},
 		{"themes", got.ThemesUser, "/d/themes"},
 		{"transcripts", got.TranscriptsRoot, "/t"},
 		{"summary model", got.SummaryModel, "m"},

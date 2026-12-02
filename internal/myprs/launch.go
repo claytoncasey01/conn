@@ -227,10 +227,15 @@ type LaunchResult struct {
 	HeadSha       string
 	Error         string
 	ManualCommand string
+	// Note is what the terminal app says of a session it opened somewhere other than the
+	// setting asked.
+	Note string
 }
 
 func launchFailed(why string) LaunchResult {
-	return LaunchResult{OK: false, Worktree: "", HeadSha: "", Error: why, ManualCommand: ""}
+	return LaunchResult{
+		OK: false, Worktree: "", HeadSha: "", Error: why, ManualCommand: "", Note: "",
+	}
 }
 
 // launchPlan is what the checks give a launch: the prompt, claude's arguments and the worktree.
@@ -569,11 +574,12 @@ func (l launchSteps) open(ctx context.Context, plan launchPlan, headSha string) 
 	if !opened.OK {
 		return LaunchResult{
 			OK: false, Worktree: l.worktree, HeadSha: headSha, Error: opened.Error,
-			ManualCommand: opened.ManualCommand,
+			ManualCommand: opened.ManualCommand, Note: "",
 		}
 	}
 
 	return LaunchResult{
 		OK: true, Worktree: l.worktree, HeadSha: headSha, Error: "", ManualCommand: "",
+		Note: opened.Note,
 	}
 }

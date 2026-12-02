@@ -17,6 +17,8 @@ import (
 const (
 	// cmuxApp ends the path of the cmux app's own executable.
 	cmuxApp = "/cmux.app/Contents/MacOS/cmux"
+	// rexApp ends the path of the Rex app's own executable.
+	rexApp = "/Rex Server.app/Contents/MacOS/rex"
 
 	jsonlExt  = ".jsonl"
 	metaExt   = ".meta.json"
@@ -31,21 +33,31 @@ const (
 // cmuxID is the shape of a cmux id, the whole of an entry's value.
 var cmuxID = regexp.MustCompile(`^[0-9A-Fa-f-]{36}$`)
 
+// isRexBlock is whether value is a Rex block id, the whole of REX_BLOCK's value: it is kept
+// unchanged as both Group and Pane, which is the form Rex's own operations accept.
+func isRexBlock(value string) bool { return termapp.IsRexID(value, termapp.RexBlockPrefix) }
+
 // terminalRule is how one app's terminal is recognised.
 type terminalRule struct {
 	app       termapp.App
-	ancestor  string         // the app's executable path ends with this
-	groupName string         // the environment entry holding Group
-	paneName  string         // the environment entry holding Pane
-	id        *regexp.Regexp // both values must match it whole
+	ancestor  string                  // the app's executable path ends with this
+	groupName string                  // the environment entry holding Group
+	paneName  string                  // the environment entry holding Pane
+	isID      func(value string) bool // both values must be ids it accepts
 }
 
 // terminalRules are the apps a session's terminal can be found in, one row each.
 func terminalRules() []terminalRule {
-	return []terminalRule{{
-		app: termapp.Cmux, ancestor: cmuxApp, groupName: workspaceName, paneName: surfaceName,
-		id: cmuxID,
-	}}
+	return []terminalRule{
+		{
+			app: termapp.Cmux, ancestor: cmuxApp, groupName: workspaceName,
+			paneName: surfaceName, isID: cmuxID.MatchString,
+		},
+		{
+			app: termapp.Rex, ancestor: rexApp, groupName: rexBlockName, paneName: rexBlockName,
+			isID: isRexBlock,
+		},
+	}
 }
 
 // agentEntry is one subagent transcript being read.
@@ -79,7 +91,7 @@ type Session struct {
 	claim     *teamClaim
 	// hosted is the id the host issued when this is a session Conn hosts, else "". It is set
 	// from the host's own record of the process, never from what the process prints or holds,
-	// and such a session is never looked up as a cmux one.
+	// and such a session is never looked up in a terminal app.
 	hosted pty.ID
 }
 
@@ -352,12 +364,12 @@ func (s *Session) terminalOf(
 		return nil
 	}
 
-	group, found := idOf(environment, rule.groupName, rule.id)
+	group, found := idOf(environment, rule.groupName, rule.isID)
 	if !found {
 		return nil
 	}
 
-	pane, found := idOf(environment, rule.paneName, rule.id)
+	pane, found := idOf(environment, rule.paneName, rule.isID)
 	if !found {
 		return nil
 	}
@@ -373,15 +385,18 @@ const (
 	surfaceName   = "CMUX_SURFACE_ID"
 )
 
+// rexBlockName is the environment entry that names a Rex block, the only id Rex gives a pane.
+const rexBlockName = "REX_BLOCK"
+
 // idOf is the id an environment's entry name holds, its whole value matching shape, and false
 // for none.
-func idOf(environment []string, name string, shape *regexp.Regexp) (string, bool) {
+func idOf(environment []string, name string, isID func(value string) bool) (string, bool) {
 	value, found := environmentValue(environment, name)
 	if !found {
 		return "", false
 	}
 
-	if !shape.MatchString(value) {
+	if !isID(value) {
 		return "", false
 	}
 

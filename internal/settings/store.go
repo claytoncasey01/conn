@@ -179,7 +179,8 @@ func buildRepoRefusal(atlassian Atlassian, allow []string) string {
 }
 
 // keptSessions is a sessions section as a PUT sent it, with each field it left out as saved: a
-// page that changes where sessions open keeps the resume switch and the advisor it did not send.
+// page that changes where sessions open keeps the resume switch, the advisor, the terminal app
+// and the Rex placement and session it did not send.
 func keptSessions(sent, saved Sessions, body any) Sessions {
 	object, isObject := body.(*js.Object)
 	if !isObject {
@@ -198,6 +199,18 @@ func keptSessions(sent, saved Sessions, body any) Sessions {
 
 	if _, present := object.Get(keyAdvisor); !present {
 		kept.Advisor = saved.Advisor
+	}
+
+	if _, present := object.Get(keyTerminalApp); !present {
+		kept.TerminalApp = saved.TerminalApp
+	}
+
+	if _, present := object.Get(keyRexPlacement); !present {
+		kept.RexPlacement = saved.RexPlacement
+	}
+
+	if _, present := object.Get(keyRexSession); !present {
+		kept.RexSession = saved.RexSession
 	}
 
 	return kept
@@ -348,6 +361,9 @@ func (s *Store) replace(next *Settings, value, body any) string {
 		next.Reviews = typed
 	case Sessions:
 		next.Sessions = keptSessions(typed, s.current.Sessions, body)
+		if rexSessionUnpicked(next.Sessions) {
+			return rexSessionRefusal
+		}
 	}
 
 	return ""

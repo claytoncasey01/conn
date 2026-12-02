@@ -184,7 +184,10 @@
             {#if resumed.command}<pre style="margin: 0; padding: 10px 12px; border-radius: calc(var(--radius) * 0.75); background: color-mix(in oklch, var(--sunk) 40%, transparent); border: 1px var(--border-style) color-mix(in oklch, var(--edge) 20%, transparent); font: inherit; font-size: 12px; line-height: 1.5; color: var(--tx); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all">{resumed.command}</pre>{/if}
           </div>
         {:else}
-          <div role="status" style="font-size: 12px; color: color-mix(in oklab, var(--ok) 50%, var(--bright))">Opened. It shows up under SESSIONS in a few seconds.</div>
+          <div role="status" style="display: flex; flex-direction: column; gap: 4px">
+            <div style="font-size: 12px; color: color-mix(in oklab, var(--ok) 50%, var(--bright))">Opened. It shows up under SESSIONS in a few seconds.</div>
+            {#if resumed.note}<div data-content style="font-size: 12px; line-height: 1.5; color: var(--mu); overflow-wrap: anywhere">{resumed.note}</div>{/if}
+          </div>
         {/if}
       {/if}
     </div>
