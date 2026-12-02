@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
+import startNotes from '../../testdata/answers/sessions/startnote.json'
 import { loadModel, placeLegacyReview, refreshReviews, saveModel, startReview } from './reviewsApi.ts'
 
 const realFetch = globalThis.fetch
@@ -126,7 +127,10 @@ test('with no storage at all it still works', () => {
   assert.doesNotThrow(() => saveModel('opus', null))
 })
 
-test('a review that opened somewhere other than Settings asked carries the note saying so', async () => {
-  reply(200, { ok: true, name: 'pr-acme-widgets-4101', note: 'opened in the Rex session conn: the Rex session you picked is gone' })
-  assert.deepEqual(await startReview('acme/widgets', 4101, 'sonnet'), { ok: true, note: 'opened in the Rex session conn: the Rex session you picked is gone' })
+test('a review that opened somewhere other than Settings asked carries the note saying so (testdata/answers/sessions/startnote.json)', async () => {
+  for (const recorded of startNotes.reviews) {
+    const [note] = recorded.args
+    reply(200, recorded.out)
+    assert.deepEqual(await startReview('acme/widgets', 7, 'sonnet'), note ? { ok: true, note } : { ok: true }, note)
+  }
 })

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	recorded "github.com/claytoncasey01/conn/internal/answers"
 	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/myprs"
 )
@@ -125,28 +126,24 @@ func TestBRoundToPasteHoldsAPressFiveMinutes(t *testing.T) {
 }
 
 // A session that opened somewhere other than the settings asked answers the opener's note, and
-// one that opened as asked has no note key.
+// one that opened as asked has no note key (testdata/answers/sessions/startnote.json, myprs,
+// which the page's tests read as the server's own bodies).
 func TestBAStartAnswersTheNoteOfWhereItOpened(t *testing.T) {
 	t.Parallel()
 
-	const note = "opened in the Rex session conn"
+	for _, each := range recorded.Load(t, "sessions/startnote.json", "myprs") {
+		note := recorded.String(t, each, 0)
 
-	tests := []struct{ name, note, want string }{
-		{"a note", note, `{"ok":true,"name":"self-repo-7","note":"` + note + `"}`},
-		{"no note", "", `{"ok":true,"name":"self-repo-7"}`},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		t.Run(note, func(t *testing.T) {
 			t.Parallel()
 
 			world, tab, _ := bPolled(t, nil, pr())
 			bAnswer(world, myprs.LaunchResult{
 				OK: true, Worktree: "/wt/self-repo-7", HeadSha: "abc", Error: "",
-				ManualCommand: "", Note: tt.note,
+				ManualCommand: "", Note: note,
 			})
 
-			bEqual(t, "body", bBody(bStart(t, tab, bRepo, 7, bSonnet)), tt.want)
+			recorded.Check(t, each, bStart(t, tab, bRepo, 7, bSonnet).Body)
 		})
 	}
 }

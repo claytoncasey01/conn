@@ -1,0 +1,10 @@
+{
+  "myprs": [
+    {"args":["opened in the Rex session conn: the Rex session you picked is gone"],"out":{"ok":true,"name":"self-repo-7","note":"opened in the Rex session conn: the Rex session you picked is gone"}},
+    {"args":[""],"out":{"ok":true,"name":"self-repo-7"}}
+  ],
+  "reviews": [
+    {"args":["opened in the Rex session conn: the Rex session you picked is gone"],"out":{"ok":true,"name":"pr-7-acme--widgets","note":"opened in the Rex session conn: the Rex session you picked is gone"}},
+    {"args":[""],"out":{"ok":true,"name":"pr-7-acme--widgets"}}
+  ]
+}

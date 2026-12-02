@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	recorded "github.com/claytoncasey01/conn/internal/answers"
 	"github.com/claytoncasey01/conn/internal/reviews"
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
@@ -161,19 +162,15 @@ func aLaunchOK(fakes *world) func(opts reviews.LaunchOpts) reviews.LaunchResult 
 }
 
 // A review that opened somewhere other than the settings asked answers the opener's note, and
-// one that opened as asked has no note key.
+// one that opened as asked has no note key (testdata/answers/sessions/startnote.json, reviews,
+// which the page's tests read as the server's own bodies).
 func TestAReviewAnswersTheNoteOfWhereItOpened(t *testing.T) {
 	t.Parallel()
 
-	const note = "opened in the Rex session conn"
+	for _, each := range recorded.Load(t, "sessions/startnote.json", "reviews") {
+		note := recorded.String(t, each, 0)
 
-	tests := []struct{ name, note, want string }{
-		{"a note", note, `{"ok":true,"name":"` + aName7 + `","note":"` + note + `"}`},
-		{"no note", "", aOKName},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		t.Run(note, func(t *testing.T) {
 			t.Parallel()
 
 			tab, fakes := aReady(t, setupOpts{})
@@ -182,12 +179,12 @@ func TestAReviewAnswersTheNoteOfWhereItOpened(t *testing.T) {
 				fakes.launchResult = func(opts reviews.LaunchOpts) reviews.LaunchResult {
 					return reviews.LaunchResult{
 						OK: true, Worktree: worktreeOf(fakes.dir, opts.Repo, opts.Number),
-						Error: "", ManualCommand: "", Note: tt.note,
+						Error: "", ManualCommand: "", Note: note,
 					}
 				}
 			})
 
-			aEqual(t, "body", aBody(aStart(t, tab, worldRepo, "7", aSonnet)), tt.want)
+			recorded.Check(t, each, aStart(t, tab, worldRepo, "7", aSonnet).Body)
 		})
 	}
 }
