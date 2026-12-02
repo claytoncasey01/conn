@@ -8,10 +8,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/launch"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/settings"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 const (
@@ -26,12 +26,19 @@ var (
 	errNotOnPath = errors.New("executable file not found in $PATH")
 )
 
+// opening is what the terminal app's opener was given.
+type opening struct {
+	name string
+	dir  string
+	args []string
+}
+
 // rig is an Opener's world: what each of its calls was given, and what they answer.
 type rig struct {
 	mu        sync.Mutex
 	sessions  settings.Sessions
 	started   []pty.Spec
-	cmuxCalls [][]string
+	cmuxCalls []opening
 	startErr  error
 	cmuxOK    bool
 	found     string
@@ -60,20 +67,25 @@ func (r *rig) opener() launch.Opener {
 
 			return hostedID, nil
 		},
-		Cmux: func(_ context.Context, name, cwd, command string) cmux.Opened {
-			r.mu.Lock()
-			defer r.mu.Unlock()
-
-			r.cmuxCalls = append(r.cmuxCalls, []string{name, cwd, command})
-			if !r.cmuxOK {
-				return cmux.Opened{OK: false, Error: errCmuxDown.Error(), ManualCommand: "pasted"}
-			}
-
-			return cmux.Opened{OK: true, Error: "", ManualCommand: ""}
-		},
+		Openers:  map[termapp.App]termapp.Opener{termapp.Cmux: r.openCmux},
 		LookPath: func(string) (string, error) { return r.found, r.foundErr },
 		Environ:  func() []string { return []string{"HOME=/home/me", "CONN_PORT=7777"} },
 	})
+}
+
+// openCmux is the cmux opener: it records its call and answers as cmuxOK says.
+func (r *rig) openCmux(_ context.Context, name, dir string, args []string) termapp.Opened {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.cmuxCalls = append(r.cmuxCalls, opening{name: name, dir: dir, args: args})
+	if !r.cmuxOK {
+		return termapp.Opened{
+			OK: false, Error: errCmuxDown.Error(), ManualCommand: "pasted", Note: "",
+		}
+	}
+
+	return termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: ""}
 }
 
 func reviewSpec() pty.Spec {
@@ -200,9 +212,10 @@ func TestInsideSaysWhyTheHostRefused(t *testing.T) {
 	}
 }
 
-// TestInATerminalCmuxGetsTheOneShellLine: set to open sessions in a terminal, cmux opens a
-// workspace named for the session, in its folder, running ShellLine(argv), as it did.
-func TestInATerminalCmuxGetsTheOneShellLine(t *testing.T) {
+// TestInATerminalCmuxGetsTheArgvUnchanged: set to open sessions in a terminal, cmux's opener is
+// given the session's name, its folder and the program and arguments exactly as the spec holds
+// them; the opener quotes them itself.
+func TestInATerminalCmuxGetsTheArgvUnchanged(t *testing.T) {
 	t.Parallel()
 
 	world := newRig(settings.WhereTerminal)
@@ -212,22 +225,38 @@ func TestInATerminalCmuxGetsTheOneShellLine(t *testing.T) {
 		t.Fatalf("not opened: %+v", opened)
 	}
 
-	want := []string{
-		"pr-7-acme-app", folder, "claude --name pr-7-acme-app --model opus 'Review it.'",
-	}
-
 	if len(world.cmuxCalls) != 1 {
-		t.Fatalf("cmux calls %q", world.cmuxCalls)
+		t.Fatalf("cmux calls %v", world.cmuxCalls)
 	}
 
-	if !slices.Equal(world.cmuxCalls[0], want) {
-		t.Errorf("cmux got %q", world.cmuxCalls[0])
+	call := world.cmuxCalls[0]
+	if call.name != "pr-7-acme-app" {
+		t.Errorf("cmux got name %q", call.name)
+	}
+
+	if call.dir != folder {
+		t.Errorf("cmux got folder %q", call.dir)
+	}
+
+	if !slices.Equal(call.args, reviewSpec().Argv) {
+		t.Errorf("cmux got arguments %q", call.args)
+	}
+
+	if opened.Place != "in a new cmux workspace" {
+		t.Errorf("place %q", opened.Place)
 	}
 
 	if len(world.started) != 0 {
 		t.Error("the host was asked")
 	}
+}
 
+// TestAFailedCmuxLeavesTheLineToPaste: when cmux's opener fails, its line to paste and error
+// reach the person, and the start says what it tried.
+func TestAFailedCmuxLeavesTheLineToPaste(t *testing.T) {
+	t.Parallel()
+
+	world := newRig(settings.WhereTerminal)
 	world.cmuxOK = false
 
 	failed := world.opener()(t.Context(), reviewSpec())
@@ -492,6 +521,63 @@ func TestCheckNameIsChecksRuleForTheName(t *testing.T) {
 			spec := pty.Spec{Argv: []string{"claude"}, Dir: "/w", Env: nil, Name: tt.sessionName}
 			if errors.Is(launch.Check(spec), launch.ErrInvalidSession) != tt.refused {
 				t.Errorf("Check disagrees: refused %v", !tt.refused)
+			}
+		})
+	}
+}
+
+// TestInATerminalWithNoOpenerForTheAppIsAProgramBug: an opener missing for the chosen app is a
+// defect in how Conn was built, not bad input, so it panics and names the app.
+func TestInATerminalWithNoOpenerForTheAppIsAProgramBug(t *testing.T) {
+	t.Parallel()
+
+	deps := launch.Deps{
+		Sessions: func() settings.Sessions {
+			return settings.Sessions{Where: settings.WhereTerminal, ResumeOnLaunch: true}
+		},
+		Start:    nil,
+		Openers:  map[termapp.App]termapp.Opener{},
+		LookPath: func(string) (string, error) { return claudePath, nil },
+		Environ:  nil,
+	}
+
+	defer func() {
+		got := recover()
+
+		message, isText := got.(string)
+		if !isText || !strings.Contains(message, "cmux") {
+			t.Errorf("panic %v does not name the app", got)
+		}
+	}()
+
+	launch.New(deps)(t.Context(), reviewSpec())
+}
+
+// TestPlacesNameTheAppAsTheLogsSayIt: each app has the words its log lines use for where a
+// session opened and what a failed start tried to open.
+func TestPlacesNameTheAppAsTheLogsSayIt(t *testing.T) {
+	t.Parallel()
+
+	rows := []struct {
+		app       termapp.App
+		wantPlace string
+		wantTried string
+	}{
+		{termapp.Cmux, "in a new cmux workspace", "a cmux workspace"},
+		{termapp.Rex, "in a new Rex window", "a Rex window"},
+	}
+
+	for _, row := range rows {
+		t.Run(string(row.app), func(t *testing.T) {
+			t.Parallel()
+
+			place, tried := launch.Places(row.app)
+			if place != row.wantPlace {
+				t.Errorf("place %q", place)
+			}
+
+			if tried != row.wantTried {
+				t.Errorf("tried %q", tried)
 			}
 		})
 	}

@@ -5,6 +5,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/config"
 	"github.com/claytoncasey01/conn/internal/jira"
 	"github.com/claytoncasey01/conn/internal/origin"
@@ -12,6 +13,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/repos"
 	"github.com/claytoncasey01/conn/internal/sessions"
 	"github.com/claytoncasey01/conn/internal/settings"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 // sessionParts are what the session list is made from.
@@ -41,18 +43,18 @@ func newSessions(ctx context.Context, parts sessionParts, views tabViews) *sessi
 		Kinds: sessions.KindRules{
 			ReviewName: cfg.ReviewNamePattern, SelfName: cfg.SelfNamePattern, ReviewsRoot: "",
 		},
-		Procs:    sessions.Procs,
-		Env:      sessions.Env,
-		PRView:   sessions.PRView,
-		Cmux:     sessions.Cmux(cfg.CmuxBin),
-		Stat:     sessions.Stat,
-		Kill:     sessions.Kill,
-		RepoOf:   reader.Of,
-		Upstream: origin.UpstreamOf,
-		Archive:  archive,
-		Hooks:    sessionHooks(parts.store, archived.status(ctx, parts.stderr), views),
-		Now:      time.Now,
-		Host:     parts.host,
+		Procs:     sessions.Procs,
+		Env:       sessions.Env,
+		PRView:    sessions.PRView,
+		Terminals: termapp.Apps{Cmux: cmux.Ops(cfg.CmuxBin), Rex: termapp.Ops{}},
+		Stat:      sessions.Stat,
+		Kill:      sessions.Kill,
+		RepoOf:    reader.Of,
+		Upstream:  origin.UpstreamOf,
+		Archive:   archive,
+		Hooks:     sessionHooks(parts.store, archived.status(ctx, parts.stderr), views),
+		Now:       time.Now,
+		Host:      parts.host,
 	})
 }
 

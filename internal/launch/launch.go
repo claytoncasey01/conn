@@ -20,9 +20,9 @@ import (
 	"strings"
 
 	"github.com/claytoncasey01/conn/internal/argv"
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/settings"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 const (
@@ -32,11 +32,9 @@ const (
 
 	// The places a session opens, as the logs say them.
 	placeInside = "inside Conn"
-	placeCmux   = "in a new cmux workspace"
 
 	// What a start that failed tried to open, as the logs say it.
 	triedInside = "a session inside Conn"
-	triedCmux   = "a cmux workspace"
 
 	// textNotPastable is why a line to paste is not offered.
 	textNotPastable = "; the folder, the name or an argument holds a character other than " +
@@ -79,8 +77,9 @@ type Deps struct {
 	Sessions func() settings.Sessions
 	// Start starts a session on a terminal Conn hosts (pty.Host.Start).
 	Start func(ctx context.Context, spec pty.Spec) (pty.ID, error)
-	// Cmux opens a command in a new cmux workspace.
-	Cmux cmux.Opener
+	// Openers open a command in a terminal app, by app: each app Conn can open a session in has
+	// one.
+	Openers map[termapp.App]termapp.Opener
 	// LookPath finds a program named without a folder, as exec.LookPath does.
 	LookPath func(file string) (string, error)
 	// Environ is the environment a hosted session starts from (the login environment);
@@ -281,14 +280,36 @@ func findProgram(lookPath func(string) (string, error), program string) (string,
 	return found, nil
 }
 
-// startInTerminal opens spec in a new cmux workspace, with the program as one shell line; when
-// cmux fails, cmux leaves the line to paste.
+// terminalApp is the app sessions open in until a setting names one.
+const terminalApp = termapp.Cmux
+
+// places is what the logs say of a session opened in app, then of a start in app that failed.
+func places(app termapp.App) (string, string) {
+	switch app {
+	case termapp.Rex:
+		return "in a new Rex window", "a Rex window"
+	case termapp.Cmux:
+		return "in a new cmux workspace", "a cmux workspace"
+	}
+
+	panic(fmt.Sprintf("launch: no words for the terminal app %q", app.Name()))
+}
+
+// startInTerminal opens spec in a new window of the terminal app, with the program and its
+// arguments; when the app fails, it leaves the line to paste. An app with no opener is a bug in
+// how Conn was built.
 func startInTerminal(ctx context.Context, deps Deps, spec pty.Spec) Opened {
-	opened := deps.Cmux(ctx, spec.Name, spec.Dir, argv.ShellLine(spec.Argv))
+	open, found := deps.Openers[terminalApp]
+	if !found || open == nil {
+		panic(fmt.Sprintf("launch: no opener for the terminal app %q", terminalApp.Name()))
+	}
+
+	opened := open(ctx, spec.Name, spec.Dir, spec.Argv)
+	place, tried := places(terminalApp)
 
 	return Opened{
-		OK: opened.OK, Where: settings.WhereTerminal, HostedID: "", Place: placeCmux,
-		Tried: triedCmux, Error: opened.Error, ManualCommand: opened.ManualCommand,
+		OK: opened.OK, Where: settings.WhereTerminal, HostedID: "", Place: place,
+		Tried: tried, Error: opened.Error, ManualCommand: opened.ManualCommand,
 	}
 }
 
@@ -298,7 +319,9 @@ func triedFor(where settings.Sessions) string {
 	case settings.WhereInside:
 		return triedInside
 	case settings.WhereTerminal:
-		return triedCmux
+		_, tried := places(terminalApp)
+
+		return tried
 	}
 
 	return ""

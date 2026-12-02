@@ -14,6 +14,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/run"
 	"github.com/claytoncasey01/conn/internal/snapshot"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 const (
@@ -131,10 +132,6 @@ func untypable(screen string) *Reply {
 	return &refused
 }
 
-func where(target Target) []string {
-	return []string{"--workspace", target.Workspace, "--surface", target.Surface}
-}
-
 // stop sends SIGTERM to a session the registry knows about. One that is working or waiting on a
 // prompt, as the page shows it, needs force: the page asks for it from the status it shows.
 func (s *store) stop(pid string, force bool, now float64) Reply {
@@ -187,17 +184,17 @@ func killMessage(err error) string {
 	return "kill() failed: " + name + ": " + strings.ToUpper(text[:1]) + text[1:]
 }
 
-// sendPlan is a send the loop allowed: to which process and surface, or for a hosted session,
+// sendPlan is a send the loop allowed: to which process and terminal, or for a hosted session,
 // to which of the host's sessions.
 type sendPlan struct {
-	pid     float64
-	key     string
-	target  Target
-	message string
-	session *Session
-	stamp   float64
-	shared  bool
-	hosted  pty.ID
+	pid      float64
+	key      string
+	terminal termapp.Terminal
+	message  string
+	session  *Session
+	stamp    float64
+	shared   bool
+	hosted   pty.ID
 	// inputs is the hosted session's input count at the screen read the send was decided from:
 	// a hosted ask's id holds the count it was read at (see withInputs).
 	inputs uint64
@@ -217,8 +214,8 @@ func (s *store) replyStart(pid string, text any) (sendPlan, *Reply) {
 		return sendPlan{}, refused
 	}
 
-	target := s.cmuxOf(session)
-	if target == nil {
+	terminal := s.terminalOf(session)
+	if terminal == nil {
 		refused := failure(http.StatusConflict, "this session is not running in a cmux "+
 			"workspace, so there is no terminal to type into")
 
@@ -234,7 +231,7 @@ func (s *store) replyStart(pid string, text any) (sendPlan, *Reply) {
 		}
 	}
 
-	// The screen check and the send are separate cmux calls: a second message checked in
+	// The screen check and the send are separate terminal calls: a second message checked in
 	// between would see a prompt that is still empty, so one send per session at a time.
 	if s.sending[pid] {
 		refused := failure(http.StatusConflict, textSending)
@@ -245,20 +242,23 @@ func (s *store) replyStart(pid string, text any) (sendPlan, *Reply) {
 	s.sending[pid] = true
 
 	return sendPlan{
-		pid: session.reg.PID, key: pid, target: *target, message: message, session: session,
-		stamp: 0, shared: false, hosted: "", inputs: 0,
+		pid: session.reg.PID, key: pid, terminal: *terminal, message: message,
+		session: session, stamp: 0, shared: false, hosted: "", inputs: 0,
 	}, nil
 }
 
-// typeText pastes a message into a surface's input box and presses Enter once.
-func (s *store) typeText(ctx context.Context, target Target, message string) run.Result {
-	pasted := s.deps.Cmux(ctx, append(append([]string{"send"}, where(target)...), "--paste", "--",
-		message))
+// typeText pastes a message into a terminal's input box and presses Enter once.
+func (s *store) typeText(
+	ctx context.Context, terminal termapp.Terminal, message string,
+) run.Result {
+	ops := s.deps.Terminals.Of(terminal.App)
+
+	pasted := ops.Paste(ctx, terminal, message)
 	if pasted.Err != nil {
 		return pasted
 	}
 
-	return s.deps.Cmux(ctx, append(append([]string{"send-key"}, where(target)...), "enter"))
+	return ops.Enter(ctx, terminal)
 }
 
 // ownedScreen reads a screen once the CLI is known to own its terminal. A refusal comes back as
@@ -283,7 +283,7 @@ func (s *store) ownedScreen(ctx context.Context, plan sendPlan, lines int) (
 		return "", &refused, nil
 	}
 
-	read := s.deps.Cmux(ctx, readScreenArgs(plan.target, lines))
+	read := s.deps.Terminals.Of(plan.terminal.App).Read(ctx, plan.terminal, lines)
 	if read.Err != nil {
 		return "", nil, &read
 	}
@@ -308,12 +308,13 @@ func (s *store) statResult(ctx context.Context, pid float64) (string, bool, *run
 }
 
 // failedSend is the answer to a send whose program failed: a CLI that exited mid-way makes ps or
-// cmux fail, which is the session ending, not cmux refusing.
-func (s *store) failedSend(ctx context.Context, pid float64, result run.Result) Reply {
-	_, ended, _ := s.statOf(ctx, pid)
+// the terminal app fail, which is the session ending, not the app refusing.
+func (s *store) failedSend(ctx context.Context, plan sendPlan, result run.Result) Reply {
+	_, ended, _ := s.statOf(ctx, plan.pid)
 	if ended {
 		return conflictAsk(textEndedMidway, nil)
 	}
 
-	return failure(http.StatusBadGateway, "cmux would not send it: "+cmuxError(result))
+	return failure(http.StatusBadGateway,
+		plan.terminal.App.Name()+" would not send it: "+appError(result))
 }

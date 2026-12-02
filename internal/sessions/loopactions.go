@@ -6,6 +6,7 @@ import (
 
 	"github.com/claytoncasey01/conn/internal/ask"
 	"github.com/claytoncasey01/conn/internal/js"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 // The actions on a live session. Each makes its checks on the loop's goroutine, runs ps and
@@ -56,7 +57,7 @@ func (l *Loop) Reply(ctx context.Context, pid string, text any) Reply {
 	// and typed text plus Enter would run as a command.
 	screen, turned, failed := l.store.ownedScreen(ctx, plan, replyLines)
 	if failed != nil {
-		return l.store.failedSend(ctx, plan.pid, *failed)
+		return l.store.failedSend(ctx, plan, *failed)
 	}
 
 	if turned != nil {
@@ -67,9 +68,9 @@ func (l *Loop) Reply(ctx context.Context, pid string, text any) Reply {
 		return *refusal
 	}
 
-	result := l.store.typeText(ctx, plan.target, plan.message)
+	result := l.store.typeText(ctx, plan.terminal, plan.message)
 	if result.Err != nil {
-		return l.store.failedSend(ctx, plan.pid, result)
+		return l.store.failedSend(ctx, plan, result)
 	}
 
 	return done()
@@ -121,7 +122,7 @@ func (l *Loop) Answer(ctx context.Context, pid string, body AnswerBody) Reply {
 
 	screen, turned, failed := l.store.ownedScreen(ctx, plan, askLines)
 	if failed != nil {
-		return l.store.failedSend(ctx, plan.pid, *failed)
+		return l.store.failedSend(ctx, plan, *failed)
 	}
 
 	if turned != nil {
@@ -139,7 +140,7 @@ func (l *Loop) Answer(ctx context.Context, pid string, body AnswerBody) Reply {
 	}
 
 	if failedSend := l.store.sendKeys(ctx, plan, decided); failedSend != nil {
-		return l.store.failedSend(ctx, plan.pid, *failedSend)
+		return l.store.failedSend(ctx, plan, *failedSend)
 	}
 
 	_ = l.do(ctx, func(state *store) { state.answeredAt(plan, decided.askID) })
@@ -157,7 +158,7 @@ func (l *Loop) OpenTerminal(ctx context.Context, pid string) Reply {
 
 	ctx = context.WithoutCancel(ctx)
 
-	var target *Target
+	var terminal *termapp.Terminal
 
 	reply := failure(http.StatusNotFound, textNoSession)
 
@@ -167,20 +168,21 @@ func (l *Loop) OpenTerminal(ctx context.Context, pid string) Reply {
 			return
 		}
 
-		target = state.cmuxOf(session)
-		if target == nil {
+		terminal = state.terminalOf(session)
+		if terminal == nil {
 			reply = failure(http.StatusConflict, "this session is not running in a cmux "+
 				"workspace, so there is no terminal to open")
 		}
 	})
 
-	if target == nil {
+	if terminal == nil {
 		return reply
 	}
 
-	result := l.store.deps.Cmux(ctx, []string{"workspace", "select", target.Workspace})
+	result := l.store.deps.Terminals.Of(terminal.App).Focus(ctx, *terminal)
 	if result.Err != nil {
-		return failure(http.StatusBadGateway, "cmux would not open it: "+cmuxError(result))
+		return failure(http.StatusBadGateway,
+			terminal.App.Name()+" would not open it: "+appError(result))
 	}
 
 	return done()
@@ -204,13 +206,13 @@ func (l *Loop) InputState(ctx context.Context, pid string) string {
 			return
 		}
 
-		target := state.cmuxOf(session)
-		if target == nil {
+		terminal := state.terminalOf(session)
+		if terminal == nil {
 			return
 		}
 
 		plan = sendPlan{
-			pid: session.reg.PID, key: pid, target: *target, message: "", session: session,
+			pid: session.reg.PID, key: pid, terminal: *terminal, message: "", session: session,
 			stamp: 0, shared: false, hosted: "", inputs: 0,
 		}
 		found = true
@@ -242,7 +244,7 @@ func (s *store) readPrompt(ctx context.Context, plan sendPlan) (string, bool) {
 		return "", false
 	}
 
-	read := s.deps.Cmux(ctx, readScreenArgs(plan.target, replyLines))
+	read := s.deps.Terminals.Of(plan.terminal.App).Read(ctx, plan.terminal, replyLines)
 	if read.Err != nil {
 		return "", false
 	}
@@ -274,9 +276,11 @@ func (l *Loop) CloseWorkspace(ctx context.Context, pid string) Reply {
 
 	defer func() { _ = l.do(ctx, func(state *store) { delete(state.closing, pid) }) }()
 
+	wouldNot := plan.terminal.App.Name() + " would not close it: "
+
 	stat := l.store.deps.Stat(ctx, plan.pid)
 	if stat.Err != nil {
-		return failure(http.StatusBadGateway, "cmux would not close it: "+cmuxError(stat))
+		return failure(http.StatusBadGateway, wouldNot+appError(stat))
 	}
 
 	if !ask.OwnsTerminal(js.Trim(stat.Stdout)) {
@@ -284,9 +288,11 @@ func (l *Loop) CloseWorkspace(ctx context.Context, pid string) Reply {
 			"terminal (suspended or exiting), so nothing was closed")
 	}
 
-	read := l.store.deps.Cmux(ctx, readScreenArgs(plan.target, replyLines))
+	ops := l.store.deps.Terminals.Of(plan.terminal.App)
+
+	read := ops.Read(ctx, plan.terminal, replyLines)
 	if read.Err != nil {
-		return failure(http.StatusBadGateway, "cmux would not close it: "+cmuxError(read))
+		return failure(http.StatusBadGateway, wouldNot+appError(read))
 	}
 
 	if ask.PromptState(read.Stdout) != ask.PromptEmpty {
@@ -294,10 +300,9 @@ func (l *Loop) CloseWorkspace(ctx context.Context, pid string) Reply {
 			"the session's input box is not visibly empty, so nothing was closed")
 	}
 
-	closed := l.store.deps.Cmux(ctx,
-		[]string{"workspace", "close", plan.target.Workspace, "--force"})
+	closed := ops.Close(ctx, plan.terminal)
 	if closed.Err != nil {
-		return failure(http.StatusBadGateway, "cmux would not close it: "+cmuxError(closed))
+		return failure(http.StatusBadGateway, wouldNot+appError(closed))
 	}
 
 	return done()
@@ -310,8 +315,8 @@ func (s *store) closeStart(pid string) (sendPlan, Reply, bool) {
 		return sendPlan{}, failure(http.StatusNotFound, textNoSession), false
 	}
 
-	target := s.cmuxOf(session)
-	if target == nil {
+	terminal := s.terminalOf(session)
+	if terminal == nil {
 		return sendPlan{}, failure(http.StatusConflict, "this session is not running in a cmux "+
 			"workspace, so there is nothing to close"), false
 	}
@@ -321,7 +326,7 @@ func (s *store) closeStart(pid string) (sendPlan, Reply, bool) {
 			false
 	}
 
-	if s.sharesWorkspace(pid, target.Workspace, true) {
+	if s.sharesWorkspace(pid, *terminal, true) {
 		return sendPlan{}, failure(http.StatusConflict,
 			"another session is running in this workspace"), false
 	}
@@ -329,7 +334,7 @@ func (s *store) closeStart(pid string) (sendPlan, Reply, bool) {
 	s.closing[pid] = true
 
 	return sendPlan{
-		pid: session.reg.PID, key: pid, target: *target, message: "", session: session,
+		pid: session.reg.PID, key: pid, terminal: *terminal, message: "", session: session,
 		stamp: 0, shared: false, hosted: "", inputs: 0,
 	}, done(), true
 }

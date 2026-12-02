@@ -14,10 +14,12 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/claytoncasey01/conn/internal/argv"
 	"github.com/claytoncasey01/conn/internal/claude"
 	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/myprs"
 	"github.com/claytoncasey01/conn/internal/reviews"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 // The self-review launch. Every dependency is a fake: no real git, cmux or claude runs.
@@ -68,7 +70,7 @@ type eRig struct {
 	fail     string
 	stderr   string
 	outs     []eOut
-	opened   cmux.Opened
+	opened   termapp.Opened
 	// unlinkErr is what removing a replies file answers.
 	unlinkErr error
 }
@@ -77,7 +79,7 @@ func eNewRig(existing []string, outs ...eOut) *eRig {
 	return &eRig{
 		calls: nil, gits: nil, opens: nil, writes: nil, files: map[string]string{},
 		existing: eSet(existing...), fail: "", stderr: eBoom, outs: outs,
-		opened: cmux.Opened{OK: true, Error: "", ManualCommand: ""}, unlinkErr: nil,
+		opened: termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: ""}, unlinkErr: nil,
 	}
 }
 
@@ -127,9 +129,9 @@ func eDefaultAnswer(args []string) string {
 func (r *eRig) deps() reviews.LaunchDeps {
 	return reviews.LaunchDeps{
 		Git: r.git,
-		Open: asCmux(func(_ context.Context, name, cwd, command string) cmux.Opened {
+		Open: asCmux(func(_ context.Context, name, cwd string, args []string) termapp.Opened {
 			r.calls = append(r.calls, "open")
-			r.opens = append(r.opens, [3]string{name, cwd, command})
+			r.opens = append(r.opens, [3]string{name, cwd, argv.ShellLine(args)})
 
 			return r.opened
 		}),
@@ -846,7 +848,8 @@ func TestELaunchCommandAsAShellRunsIt(t *testing.T) {
 		t.Error("the rules are not closed by --name")
 	}
 
-	manual := cmux.Open("/usr/bin/false")(context.Background(), "self-web-12", worktree, command)
+	manual := cmux.Open("/usr/bin/false")(context.Background(), "self-web-12", worktree,
+		append([]string{"claude"}, eExpectedArgs()...))
 	if manual.OK {
 		t.Fatal("false opened a workspace")
 	}

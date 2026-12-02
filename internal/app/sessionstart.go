@@ -9,6 +9,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/launch"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/settings"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 // newOpener is where the modules' sessions start, as the settings say at each start: on a
@@ -20,7 +21,7 @@ func newOpener(cfg config.Config, store *settings.Store, host *pty.Host) launch.
 	return launch.New(launch.Deps{
 		Sessions: func() settings.Sessions { return store.Get().Sessions },
 		Start:    host.Start,
-		Cmux:     cmux.Open(cfg.CmuxBin),
+		Openers:  map[termapp.App]termapp.Opener{termapp.Cmux: cmux.Open(cfg.CmuxBin)},
 		LookPath: exec.LookPath,
 		Environ:  os.Environ,
 	})
