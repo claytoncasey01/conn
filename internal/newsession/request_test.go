@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/launch"
 	"github.com/claytoncasey01/conn/internal/newsession"
+	"github.com/claytoncasey01/conn/internal/sessionarg"
 )
 
 const (
@@ -236,7 +236,7 @@ func TestNewIDIsAFreshUUID(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if !cmux.IsSessionID(drawn) {
+		if !sessionarg.IsSessionID(drawn) {
 			t.Fatalf("%q is not a UUID", drawn)
 		}
 

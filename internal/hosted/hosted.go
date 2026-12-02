@@ -22,8 +22,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/pty"
+	"github.com/claytoncasey01/conn/internal/sessionarg"
 )
 
 // The owners of a hosted session: the module that started it, and whose check resumes it.
@@ -111,7 +111,7 @@ func CheckRecord(record Record) error {
 	problems = append(problems, checkDir(record.Dir)...)
 
 	if record.ClaudeSessionID != "" {
-		if !cmux.IsSessionID(record.ClaudeSessionID) {
+		if !sessionarg.IsSessionID(record.ClaudeSessionID) {
 			bad("Claude's session id is not a UUID")
 		}
 	}
