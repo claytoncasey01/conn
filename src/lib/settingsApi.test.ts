@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { browseGithub, checkModule, getSettings, putSection, withSavedRepos, withSavedSection, withStatus, type SettingsView } from './settingsApi.ts'
+import settingsAnswers from '../../testdata/answers/settings.json'
+import { browseGithub, checkModule, getRexSessions, getSettings, putSection, withSavedRepos, withSavedSection, withStatus, type SettingsView } from './settingsApi.ts'
 
 const realFetch = globalThis.fetch
 afterEach(() => {
@@ -169,6 +170,36 @@ test('browseGithub keeps only owners and repos that are names, and reads errors 
   assert.deepEqual(await browseGithub(), { ok: false, error: 'connection refused' })
 })
 
+test('getRexSessions GETs /api/settings/rex-sessions, only when called, and reads the sessions it can', async () => {
+  reply(200, { sessions: [{ id: 'session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', label: 'personal' }, { id: 7, label: 'x' }, { id: 'session:1' }, 'x'] })
+  assert.equal(seen.length, 0)
+  const r = await getRexSessions()
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0].url, '/api/settings/rex-sessions')
+  assert.equal(seen[0].init?.method, undefined)
+  assert.deepEqual(r, { ok: true, sessions: [{ id: 'session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', label: 'personal' }] })
+})
+
+test('getRexSessions reads each body the server answers (testdata/answers/settings.json, rexSessions): the sessions, or why there are none', async () => {
+  for (const recorded of settingsAnswers.rexSessions) {
+    const body = recorded.out as { sessions: { id: string; label: string }[]; error?: string }
+    reply(200, body)
+    const want = body.error ? { ok: false, error: body.error } : { ok: true, sessions: body.sessions }
+    assert.deepEqual(await getRexSessions(), want, JSON.stringify(recorded.args))
+  }
+})
+
+test('getRexSessions says why when Rex could not be asked: the server’s error, a refusal or no answer', async () => {
+  reply(200, { sessions: [], error: 'rex: Rex is not running' })
+  assert.deepEqual(await getRexSessions(), { ok: false, error: 'rex: Rex is not running' })
+  reply(404, { error: 'not found' })
+  assert.deepEqual(await getRexSessions(), { ok: false, error: 'not found' })
+  reply(200, { nope: 1 })
+  assert.equal((await getRexSessions()).ok, false)
+  lost()
+  assert.deepEqual(await getRexSessions(), { ok: false, error: 'connection refused' })
+})
+
 test('withSavedRepos puts what was sent in the view, ends setup for a list, and leaves the rest as it was', async () => {
   reply(200, { ...VIEW, setup: true, settings: { ...SETTINGS, repos: { allow: null, clones: {}, cloneRoot: null } } })
   const r = await getSettings()
@@ -208,15 +239,15 @@ test('the sections the page edits are read field by field: a wrong type is the d
   assert.deepEqual(r.view.settings.reviews, { requested: true, allOpen: false })
 })
 
-test('where sessions open is read as sent, and an older server that sends none is inside Conn with resume on and Claude Code’s advisor', async () => {
-  reply(200, { ...VIEW, settings: { ...SETTINGS, sessions: { where: 'command', terminalCommand: ['/bin/sh', '-c', '{command}'], resumeOnLaunch: false, advisor: 'fable' } } })
+test('where sessions open is read as sent, and an older server that sends none is inside Conn with resume on, Claude Code’s advisor and cmux', async () => {
+  reply(200, { ...VIEW, settings: { ...SETTINGS, sessions: { where: 'command', terminalCommand: ['/bin/sh', '-c', '{command}'], resumeOnLaunch: false, advisor: 'fable', terminalApp: 'rex', rexPlacement: 'conn', rexSession: '' } } })
   const sent = await getSettings()
   assert.ok(sent.ok)
-  assert.deepEqual(sent.view.settings.sessions, { where: 'command', resumeOnLaunch: false, advisor: 'fable' })
+  assert.deepEqual(sent.view.settings.sessions, { where: 'command', resumeOnLaunch: false, advisor: 'fable', terminalApp: 'rex', rexPlacement: 'conn', rexSession: '' })
   reply(200, VIEW)
   const old = await getSettings()
   assert.ok(old.ok)
-  assert.deepEqual(old.view.settings.sessions, { where: 'inside', resumeOnLaunch: true, advisor: 'claude-code' })
+  assert.deepEqual(old.view.settings.sessions, { where: 'inside', resumeOnLaunch: true, advisor: 'claude-code', terminalApp: 'cmux', rexPlacement: 'conn', rexSession: '' })
 })
 
 test('the base branch is read as a branch name or none, and an older server that sends none is none', async () => {

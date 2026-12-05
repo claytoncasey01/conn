@@ -7,15 +7,17 @@ import (
 	"github.com/claytoncasey01/conn/internal/cmux"
 )
 
+func claudeContinue() []string { return []string{"claude", "--continue"} }
+
 func TestOpenHandsBackTheCommandToPaste(t *testing.T) {
 	t.Parallel()
 
-	opened := cmux.Open("/usr/bin/true")(t.Context(), "n", "/tmp", "claude --continue")
+	opened := cmux.Open("/usr/bin/true")(t.Context(), "n", "/tmp", claudeContinue())
 	if !opened.OK {
 		t.Errorf("true failed: %+v", opened)
 	}
 
-	failed := cmux.Open("/usr/bin/false")(t.Context(), "n", "/tmp/it's here", "claude --continue")
+	failed := cmux.Open("/usr/bin/false")(t.Context(), "n", "/tmp/it's here", claudeContinue())
 	if failed.OK {
 		t.Fatal("false succeeded")
 	}
@@ -28,7 +30,7 @@ func TestOpenHandsBackTheCommandToPaste(t *testing.T) {
 		t.Error("no error")
 	}
 
-	missing := cmux.Open("/nonexistent/cmux")(t.Context(), "n", "/tmp", "claude --continue")
+	missing := cmux.Open("/nonexistent/cmux")(t.Context(), "n", "/tmp", claudeContinue())
 	if missing.OK {
 		t.Error("a missing binary succeeded")
 	}
@@ -46,10 +48,12 @@ func TestOpenHandsBackTheCommandToPaste(t *testing.T) {
 func TestCmuxIsNotGivenACommandItCannotTypeSafely(t *testing.T) {
 	t.Parallel()
 
-	for _, command := range []string{"claude --name '\u0112x'", "claude --name 'a\u2028b'"} {
-		opened := cmux.Open("/usr/bin/true")(t.Context(), "n", "/tmp", command)
+	for _, args := range [][]string{
+		{"claude", "--name", "\u0112x"}, {"claude", "--name", "a\u2028b"},
+	} {
+		opened := cmux.Open("/usr/bin/true")(t.Context(), "n", "/tmp", args)
 		if opened.OK {
-			t.Errorf("%q was handed to cmux", command)
+			t.Errorf("%q was handed to cmux", args)
 		}
 
 		if !strings.Contains(opened.Error, "printable ASCII") {
@@ -71,7 +75,7 @@ func TestCmuxIsNotGivenACommandItCannotTypeSafely(t *testing.T) {
 func TestCmuxIsHandedAFolderAsAnArgument(t *testing.T) {
 	t.Parallel()
 
-	opened := cmux.Open("/usr/bin/true")(t.Context(), "n", "/tmp/Jos\u00e9", "claude --continue")
+	opened := cmux.Open("/usr/bin/true")(t.Context(), "n", "/tmp/Jos\u00e9", claudeContinue())
 	if !opened.OK {
 		t.Errorf("not opened: %+v", opened)
 	}

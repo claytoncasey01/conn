@@ -27,6 +27,7 @@ export interface NewSessionResult {
   command?: string
   error?: string
   manualCommand?: string
+  note?: string
 }
 
 const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
@@ -52,6 +53,8 @@ export function parseStarted(status: number, body: unknown): NewSessionResult {
   const out: NewSessionResult = { ok: true }
   const id = str(j.id)
   if (id) out.id = id
+  const note = str(j.note)
+  if (note) out.note = note
   if (j.dry === true) {
     out.dry = true
     const command = str(j.command)

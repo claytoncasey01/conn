@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
+import startNotes from '../../testdata/answers/sessions/startnote.json'
 import { postThread, refreshMyPrs, startSelf } from './myPrsApi.ts'
 
 const realFetch = globalThis.fetch
@@ -87,4 +88,12 @@ test('postThread reads a refused write (HTTP 200 ok:false), an error status and 
     throw new Error('connection refused')
   }) as unknown as typeof fetch
   assert.deepEqual(await postThread('org/repo', 7, 'PRRT_kwDOabc123', ''), { ok: false, error: 'connection refused' })
+})
+
+test('startSelf: a round that opened somewhere other than Settings asked carries the note saying so (testdata/answers/sessions/startnote.json)', async () => {
+  for (const recorded of startNotes.myprs) {
+    const [note] = recorded.args
+    reply(200, recorded.out)
+    assert.deepEqual(await startSelf('org/repo', 7, 'sonnet'), note ? { ok: true, note } : { ok: true }, note)
+  }
 })

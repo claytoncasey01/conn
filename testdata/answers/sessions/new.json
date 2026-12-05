@@ -62,5 +62,12 @@
     "body": {
       "ok": true
     }
+  },
+  "terminalNote": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "note": "opened in the Rex session conn: the Rex session you picked is gone"
+    }
   }
 }

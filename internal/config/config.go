@@ -78,6 +78,7 @@ type Config struct {
 	ClaudeBin string
 	// CmuxBin is the cmux program sessions are read and typed into with (CONN_CMUX).
 	CmuxBin string
+	RexBin  string
 	// ThemesUser is the user's own themes (and gallery installs), untrusted input.
 	ThemesUser string
 	// ThemeIndex is the Themes gallery's index repo, or "" when CONN_THEME_INDEX is off.
@@ -202,6 +203,7 @@ func FromEnv(lookup LookupFunc) Config {
 		DefaultDataDir:            defaultData,
 		ClaudeBin:                 valueOr(lookup, "CONN_CLAUDE", "claude"),
 		CmuxBin:                   valueOr(lookup, "CONN_CMUX", "cmux"),
+		RexBin:                    valueOr(lookup, "CONN_REX", "rex"),
 		ThemesUser:                filepath.Join(data, "themes"),
 		ThemeIndex:                parseThemeIndex(valueOf(lookup, "CONN_THEME_INDEX")),
 		TranscriptsRoot:           valueOr(lookup, "CONN_TRANSCRIPTS", transcripts),

@@ -42,15 +42,20 @@
   let busy = $state(false)
   let failure = $state<{ error: string; manualCommand?: string } | null>(null)
   let started = $state(false)
+  let startedNote = $state('')
   async function start() {
     busy = true
     failure = null
     started = false
+    startedNote = ''
     copied = false
     copyFailed = false
     const r = await startReview(row.repo, row.number, model, advisor)
     busy = false
-    if (r.ok) started = true
+    if (r.ok) {
+      started = true
+      startedNote = r.note ?? ''
+    }
     else failure = { error: r.error ?? 'the review did not start', manualCommand: r.manualCommand }
   }
 
@@ -167,7 +172,10 @@
     <div role="note" style="font-size: 12px; line-height: 1.5; color: color-mix(in oklab, var(--warn) 60%, var(--bright)); overflow-wrap: anywhere"><span data-content>{row.noClone}</span> <a href={href.settings()} style="color: color-mix(in oklab, var(--ac) 60%, var(--bright))">Open Settings</a></div>
   {/if}
   {#if started}
-    <div role="status" style="font-size: 12px; color: color-mix(in oklab, var(--ok) 50%, var(--bright))">Started. The session shows here in a moment.</div>
+    <div role="status" style="display: flex; flex-direction: column; gap: 4px">
+      <div style="font-size: 12px; color: color-mix(in oklab, var(--ok) 50%, var(--bright))">Started. The session shows here in a moment.</div>
+      {#if startedNote}<div data-content style="font-size: 12px; line-height: 1.5; color: var(--mu); overflow-wrap: anywhere">{startedNote}</div>{/if}
+    </div>
   {/if}
   {#if failure}
     <div role="alert" style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px var(--border-style) color-mix(in oklch, var(--bad) 40%, transparent); border-radius: var(--radius); background: color-mix(in oklch, var(--bad) 7%, transparent)">

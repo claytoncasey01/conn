@@ -26,6 +26,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/origin"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/reviews"
+	"github.com/claytoncasey01/conn/internal/rex"
 	"github.com/claytoncasey01/conn/internal/server"
 	"github.com/claytoncasey01/conn/internal/sessions"
 	"github.com/claytoncasey01/conn/internal/settings"
@@ -227,6 +228,9 @@ func newSettingsAPI(ctx context.Context, parts reviewsParts, live *sessions.Loop
 		},
 		Gh:      gh.Run,
 		Modules: parts.statuses,
+		RexSessions: func(ctx context.Context) ([]rex.Session, error) {
+			return rex.ListSessions(ctx, rex.Command(parts.cfg.RexBin))
+		},
 	})
 }
 

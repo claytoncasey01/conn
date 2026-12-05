@@ -78,7 +78,7 @@ export const waitedFor = (ask: Ask, now: number): string => dur(now - ask.since)
 const KEY = /^[1-9]$/
 const MAX_PICKS = 7
 
-export type PanelKind = 'none' | 'lead' | 'nocmux' | 'pending' | 'permission' | 'question' | 'unknown' | 'text'
+export type PanelKind = 'none' | 'lead' | 'noterminal' | 'pending' | 'permission' | 'question' | 'unknown' | 'text'
 
 /**
  * Which layout the panel takes. Only a permission with exactly one allow and one deny gets the two buttons, and only a
@@ -88,7 +88,7 @@ export type PanelKind = 'none' | 'lead' | 'nocmux' | 'pending' | 'permission' | 
 export function panelView(s: Pick<SessionDetail, 'status' | 'canReply' | 'ask'>, viaLead: boolean, ask: Ask | null = s.ask ?? null): { view: PanelKind; allow?: AskOption; deny?: AskOption } {
   if (!ask && s.status !== 'waiting') return { view: 'none' }
   if (viaLead) return { view: 'lead' }
-  if (!s.canReply) return { view: 'nocmux' }
+  if (!s.canReply) return { view: 'noterminal' }
   if (!ask) return { view: 'pending' }
   const o = ask.options
   // The server presses one digit, 1 to 9, and a list of more than 7 options is answered in the terminal
@@ -138,10 +138,20 @@ export function parseAnswer(status: number, body: unknown): AnswerResult {
   return status >= 500 ? { ok: false, unsure: true, error: errorOf(j, status) } : { ok: false, error: errorOf(j, status) }
 }
 
-/** A POST that answers `{ok: true}`, such as OPEN TERMINAL: anything else is an error, always as a string. */
+/** A POST that answers `{ok: true}`: anything else is an error, always as a string. */
 export function parseOk(status: number, body: unknown): { ok: true } | { ok: false; error: string } {
   const j = bodyOf(body)
   return status >= 200 && status < 300 && j.ok === true ? { ok: true } : { ok: false, error: errorOf(j, status) }
+}
+
+const OPENED = 'terminal opened'
+
+/** OPEN TERMINAL: `{ok: true, text}`. The text may hold a Rex label, which anything running in Rex can set, so it is plain text. */
+export function parseOpened(status: number, body: unknown): { ok: true; text: string } | { ok: false; error: string } {
+  const r = parseOk(status, body)
+  if (!r.ok) return r
+  const text = (body as { text?: unknown }).text
+  return { ok: true, text: typeof text === 'string' && text ? plainText(text) : OPENED }
 }
 
 // ---- Showing an ask from the terminal ----
@@ -175,12 +185,12 @@ export interface PanelState {
   last: Ask | null
   notice: string
   error: string
-  opened: boolean
+  opened: string
   /** The prompt last answered, and when: `sure` after a 200, not after a 5xx or a lost request (the key may have been pressed) */
   sent: { id: string; at: number; sure: boolean } | null
 }
 
-export const newPanel = (now: number): PanelState => ({ liveId: '', shownId: '', shownAt: now, override: null, overrideAt: 0, last: null, notice: '', error: '', opened: false, sent: null })
+export const newPanel = (now: number): PanelState => ({ liveId: '', shownId: '', shownAt: now, override: null, overrideAt: 0, last: null, notice: '', error: '', opened: '', sent: null })
 
 /** The same object back when nothing in the patch changes anything. */
 const patch = (s: PanelState, p: Partial<PanelState>): PanelState => ((Object.keys(p) as (keyof PanelState)[]).every(k => s[k] === p[k]) ? s : { ...s, ...p })
@@ -198,14 +208,14 @@ export function sync(st: PanelState, live: Ask | null | undefined, waiting: bool
   if (liveId !== s.liveId) {
     // Live catching up with what a 409 showed keeps the notice; any other new prompt starts clean
     const caughtUp = !!s.override && s.override.id === liveId
-    s = patch(s, { liveId, override: null, ...(caughtUp ? {} : { notice: '', error: '', opened: false }) })
+    s = patch(s, { liveId, override: null, ...(caughtUp ? {} : { notice: '', error: '', opened: '' }) })
   } else if (s.override && snapAt !== s.overrideAt) {
     // A newer snapshot with the same live prompt: the screen went back (or never left), so that prompt is on show again
     s = patch(s, { override: null })
   }
   if (live && s.last?.id !== live.id) s = patch(s, { last: live })
   const ask = shownAsk(s, live, waiting)
-  if (!ask && !waiting) s = patch(s, { override: null, last: null, notice: '', error: '', opened: false })
+  if (!ask && !waiting) s = patch(s, { override: null, last: null, notice: '', error: '', opened: '' })
   const id = ask?.id ?? ''
   if (id !== s.shownId) s = patch(s, { shownId: id, shownAt: now })
   // The ask drops after a 200 (and can for a moment otherwise) and the same prompt come back: only a different prompt, or nothing to show, ends the lock
@@ -245,7 +255,7 @@ export function statusLine(st: PanelState, sending: boolean, locked: boolean): s
   if (sending) return 'SENDING…'
   const parts: string[] = []
   if (locked && st.sent) parts.push(st.sent.sure ? 'SENT ✓ · waiting for the screen to move on' : UNSURE)
-  if (st.opened) parts.push('cmux workspace selected')
+  if (st.opened) parts.push(st.opened)
   return parts.join(' · ')
 }
 
@@ -262,7 +272,7 @@ export const begin = (st: PanelState): PanelState => patch(st, { notice: '', err
 export function onResult(st: PanelState, clicked: string, shown: Ask | null, r: AnswerResult, now: number, snapAt: number): PanelState {
   if (r.ok) return patch(st, { sent: { id: clicked, at: now, sure: true }, notice: '', error: '' })
   if (!r.conflict) return patch(st, { error: r.error, notice: '', ...(r.unsure ? { sent: { id: clicked, at: now, sure: false } } : {}) })
-  // No ask (no cmux, a send in flight, not in the foreground...) or the same prompt: the server's own reason
+  // No ask (no terminal, a send in flight, not in the foreground...) or the same prompt: the server's own reason
   if (!r.ask || r.ask.id === clicked) return patch(st, { error: r.error, notice: '' })
   return patch(st, { notice: CHANGED, error: '', ...(shown?.id === clicked ? { override: r.ask, overrideAt: snapAt } : {}) })
 }

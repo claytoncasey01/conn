@@ -1,0 +1,23 @@
+{
+  "command": {
+    "status": 200,
+    "body": {
+      "ok": false,
+      "error": "run this",
+      "manualCommand": "cd /w \u0026\u0026 claude --resume 0f8fad5b-d9cb-469f-a165-70867728950e"
+    }
+  },
+  "opened": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  },
+  "openedNote": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "note": "opened in the Rex session conn: the Rex session you picked is gone"
+    }
+  }
+}

@@ -92,17 +92,15 @@ func refuse(reply Reply) (sendPlan, *Reply) { return sendPlan{}, &reply }
 
 func refuseText(reply Reply) (string, *Reply) { return "", &reply }
 
-// answerTarget is the rest of answerStart: the session must be waiting, in a cmux surface, and
-// not already being sent to.
 func (s *store) answerTarget(pid string, session *Session, message string) (sendPlan, *Reply) {
 	if session.reg.Status != regWaiting {
 		return refuse(conflictAsk(textNotWaiting, nil))
 	}
 
-	target := s.cmuxOf(session)
-	if target == nil {
-		return refuse(failure(http.StatusConflict, "this session is not running in a cmux "+
-			"workspace, so there is no terminal to answer in"))
+	terminal := s.terminalOf(session)
+	if terminal == nil {
+		return refuse(failure(http.StatusConflict,
+			textNoTerminal+"there is no terminal to answer in"))
 	}
 
 	// One send per session at a time, shared with reply: two clicks must not both pass the
@@ -113,11 +111,11 @@ func (s *store) answerTarget(pid string, session *Session, message string) (send
 
 	s.sending[pid] = true
 
-	// Every live session's cmux surface is looked up now, not after the read.
+	// Every live session's terminal is looked up now, not after the read.
 	return sendPlan{
-		pid: session.reg.PID, key: pid, target: *target, message: message, session: session,
-		stamp: statusStamp(session.reg), shared: s.sharesWorkspace(pid, target.Workspace, true),
-		hosted: "", inputs: 0,
+		pid: session.reg.PID, key: pid, terminal: *terminal, message: message,
+		session: session, stamp: statusStamp(session.reg),
+		shared: s.sharesWorkspace(pid, *terminal, true), hosted: "", inputs: 0,
 	}, nil
 }
 
@@ -183,11 +181,11 @@ func (s *store) readAgain(plan sendPlan, screen string, stamp, now float64) *ask
 		}
 	}
 
-	// A hosted session has a terminal of its own: it shares no cmux workspace.
+	// A hosted session has a terminal of its own: it shares no terminal app's group.
 	shared := plan.shared
 	if plan.hosted == "" {
 		if !shared {
-			shared = s.sharesWorkspace(plan.key, plan.target.Workspace, false)
+			shared = s.sharesWorkspace(plan.key, plan.terminal, false)
 		}
 	}
 
@@ -331,10 +329,9 @@ func (s *store) sendKeys(ctx context.Context, plan sendPlan, decided answerSend)
 	var result run.Result
 
 	if decided.text {
-		result = s.typeText(ctx, plan.target, plan.message)
+		result = s.typeText(ctx, plan.terminal, plan.message)
 	} else {
-		result = s.deps.Cmux(ctx, append(append([]string{"send"}, where(plan.target)...), "--",
-			decided.choice))
+		result = s.deps.Terminals.Of(plan.terminal.App).Type(ctx, plan.terminal, decided.choice)
 	}
 
 	if result.Err != nil {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import resumeGolden from '../../testdata/answers/history/resume.json'
 import { parseEntryAction } from './entryAction.ts'
 
 test('a plain success is ok', () => {
@@ -42,4 +43,25 @@ test('fields of the wrong type are ignored, so the page can render them as plain
   assert.equal(r.manualCommand, undefined)
   assert.equal(r.state, undefined)
   assert.equal(r.accepted, undefined)
+})
+
+const resumeAnswers = resumeGolden as Record<string, { status: number; body: unknown }>
+const resumed = (name: string) => parseEntryAction(resumeAnswers[name].status, resumeAnswers[name].body)
+
+test('a resume that opened where the settings asked has no note', () => {
+  assert.deepEqual(resumed('opened'), { ok: true })
+})
+
+test('a resume that opened somewhere else carries the note saying where', () => {
+  assert.deepEqual(resumed('openedNote'), { ok: true, note: 'opened in the Rex session conn: the Rex session you picked is gone' })
+})
+
+test('a resume that opened as a command still gives the line to paste', () => {
+  assert.equal(resumed('command').ok, false)
+  assert.equal(resumed('command').manualCommand, 'cd /w && claude --resume 0f8fad5b-d9cb-469f-a165-70867728950e')
+  assert.equal(resumed('command').note, undefined)
+})
+
+test('a note that is not text is ignored', () => {
+  assert.deepEqual(parseEntryAction(200, { ok: true, note: 5 }), { ok: true })
 })

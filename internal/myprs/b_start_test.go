@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	recorded "github.com/claytoncasey01/conn/internal/answers"
 	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/myprs"
 )
@@ -122,6 +123,26 @@ func TestBRoundToPasteHoldsAPressFiveMinutes(t *testing.T) {
 	reply = bStart(t, tab, bRepo, 7, bSonnet)
 	bEqual(t, "after", []any{reply.Code, bBody(reply)},
 		[]any{200, `{"ok":true,"name":"self-repo-7-2"}`})
+}
+
+func TestBAStartAnswersTheNoteOfWhereItOpened(t *testing.T) {
+	t.Parallel()
+
+	for _, each := range recorded.Load(t, "sessions/startnote.json", "myprs") {
+		note := recorded.String(t, each, 0)
+
+		t.Run(note, func(t *testing.T) {
+			t.Parallel()
+
+			world, tab, _ := bPolled(t, nil, pr())
+			bAnswer(world, myprs.LaunchResult{
+				OK: true, Worktree: "/wt/self-repo-7", HeadSha: "abc", Error: "",
+				ManualCommand: "", Note: note,
+			})
+
+			recorded.Check(t, each, bStart(t, tab, bRepo, 7, bSonnet).Body)
+		})
+	}
 }
 
 // A launch failure with no command to paste (git, the prompt write) records nothing, and

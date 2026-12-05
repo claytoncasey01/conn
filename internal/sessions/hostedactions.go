@@ -11,10 +11,11 @@ import (
 	"github.com/claytoncasey01/conn/internal/ask"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/snapshot"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
-// The actions on a hosted session. Each is reached by the id the host issued, before anything
-// looks at cmux: the route's id is looked up in the host's record, never matched against text.
+// The actions on a hosted session. Each is reached by the id the host issued, before anything looks
+// at a terminal app: the route's id is looked up in the host's record, never matched against text.
 // What is typed goes through the host's one writer, after the screen check, and only while the
 // screen still passes it when the write's turn comes.
 
@@ -43,7 +44,7 @@ func hostedID(id string) (pty.ID, bool) {
 }
 
 // stopHosted stops a hosted session's program and everything it started, through the host. A
-// busy one needs force, as a cmux one does.
+// busy one needs force, as one in a terminal app does.
 func (l *Loop) stopHosted(ctx context.Context, sessionID pty.ID, force bool) Reply {
 	reply := failure(http.StatusServiceUnavailable, ErrStopped.Error())
 	name := ""
@@ -324,9 +325,10 @@ func (s *store) hostedAnswerStart(sessionID pty.ID, body AnswerBody) (sendPlan, 
 	}
 
 	return sendPlan{
-		pid: row.session.reg.PID, key: row.key, target: Target{Workspace: "", Surface: ""},
-		message: message, session: row.session, stamp: statusStamp(row.session.reg),
-		shared: false, hosted: sessionID, inputs: 0,
+		pid: row.session.reg.PID, key: row.key,
+		terminal: termapp.Terminal{App: "", Group: "", Pane: ""}, message: message,
+		session: row.session, stamp: statusStamp(row.session.reg), shared: false,
+		hosted: sessionID, inputs: 0,
 	}, nil
 }
 

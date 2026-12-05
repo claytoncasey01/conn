@@ -69,7 +69,9 @@ These are in scope, because Conn promises them:
   to Conn, and no framing. A request that gets past the gate without the secret, or a way to read
   the secret without being your user, is in scope.
 - **Session control.** Typing a reply or answering a permission prompt in a session you did not
-  choose, or an answer sent after the prompt changed.
+  choose, or an answer sent after the prompt changed; typing into, focusing or closing a cmux or
+  Rex terminal other than the session's own (see
+  [Sessions in cmux or Rex](#sessions-in-cmux-or-rex)).
 - **Sessions inside Conn.** Anything in [Sessions inside Conn](#sessions-inside-conn) that does
   not hold: a request that starts a session or names a command, an argument, a variable or a
   folder to run; a page or another user that attaches to a terminal or types into it; terminal
@@ -99,9 +101,66 @@ These are not, because they are how Conn works or need access an attacker would 
 - The risks listed as accepted under [Sessions inside Conn](#sessions-inside-conn).
 - Exposing the port beyond `127.0.0.1` yourself, with a proxy or a tunnel.
 - A theme of yours that you wrote, or a `theme.css` that you approved when asked.
-- Weaknesses in `gh`, `git`, `claude`, cmux or GitHub, Slack and Atlassian themselves.
+- Weaknesses in `gh`, `git`, `claude`, cmux, Rex or GitHub, Slack and Atlassian themselves.
 
 If you are not sure which side a problem falls on, report it privately anyway.
+
+## Sessions in cmux or Rex
+
+Conn can reply to, answer, open and close a Claude Code session running in a cmux or Rex
+terminal, and can open new sessions there (Settings, *Where sessions open*).
+
+**Which terminal is the session's.** A session's terminal is taken from two facts that must both
+hold, looked up once per session and kept:
+- its process's environment names the terminal: `CMUX_WORKSPACE_ID` and `CMUX_SURFACE_ID` for
+  cmux, each a 36-character UUID; `REX_BLOCK` for Rex, `block:` and a UUID; and
+- the app itself is an ancestor of the process: the executable ending in
+  `/cmux.app/Contents/MacOS/cmux`, or in `/Rex Server.app/Contents/MacOS/rex`. With both apps up
+  the chain, the nearer one counts.
+
+A session Conn hosts is never looked up this way. A session hosted inside Conn drops every
+`CMUX_*` and `REX_*` variable from its environment (see below), so it cannot name a terminal Conn
+would type into. Conn never takes a terminal from its own `REX_BLOCK`.
+
+**What Conn types there.** Only what the page asked for, and only into that terminal:
+- a reply, pasted into Claude's input box once a fresh read of the screen shows it empty, then
+  Enter. In Rex the paste is a `block.event` paste event, which Rex hands the block as a
+  bracketed paste;
+- an answer, after a fresh read shows the same prompt the page showed: one digit key from 1 to 9,
+  or, for a prompt that asks for text, the text, sent as a reply is.
+
+Every `rex` call that acts on a session's terminal names its block, so none falls back to the
+block Conn runs in or the one in focus: `send`, `send-key` and `block call` set both `-s` and `-b`
+to the block; `block close` and `block inspect` set `-s` to the block and give it again as their
+own block argument (`-s B B`); and `api call` names the block, and its Rex session, in the call's
+JSON. The others name a Rex session (`rex run -s`) or none (`client.list`, `session.list`,
+`rex new`). A call that needs the block's Rex session (`block.event`, `session.focus_block`)
+reads it with `rex block inspect` right before, since a block can move between sessions. Every
+call passes `--autostart=false`: Conn never starts a Rex server, and a Rex that is not running is
+a failure that says so. Each call is bounded: 15 seconds (above rex's own 10-second limit, so
+rex's own error comes back), and 1 MiB of output. A screen read asks for at most the last 16 KiB
+of the block's text, in a bounded number of calls. Settings' list of Rex sessions
+(`GET /api/settings/rex-sessions`) runs `session.list`, one run at a time that every request
+arriving meanwhile shares. It reads and changes nothing, so like every read it needs the gate's
+secret but no `x-conn: 1`.
+
+**Open and close.** OPEN TERMINAL in Rex focuses the session's block in its Rex session and brings
+the Rex app to the front (`open -b com.superlogical.rex`); it switches no Rex window to another
+session. It does so only while `client.list` shows a Rex app on this machine (connected through
+Rex's own socket, on macOS), so it never starts the app. Its reply names the Rex session by its
+label, which the page shows as plain text, with invisible and bidi characters made visible. A
+close in Rex closes only the session's block (`rex block close`), never a Rex session. When Conn
+makes the `conn` Rex session, it closes the one empty tab `rex new` named in its reply once
+`rex run` is done, whether or not the run worked, and no other block. A new session in Rex is
+started with `rex run`, the program and its arguments given as `rex run`'s own arguments, with no
+shell line built by Conn, and its window labelled with the session's name made safe. Opens in Rex
+run one at a time, so two never make two `conn` sessions; one waits at most a minute (the four
+calls of the open ahead of it) and no longer than its request, then starts nothing and gives the
+line to paste.
+
+The binaries are `CONN_CMUX` and `CONN_REX`; no setting names a program. Conn talks to the
+default Rex server. Rex sessions are run by your user; anyone who can run code as you can drive
+Rex directly, which is outside this policy.
 
 ## Sessions inside Conn
 

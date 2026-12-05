@@ -98,8 +98,7 @@ type Choices struct {
 	Dry   bool     `json:"dry"`
 }
 
-// Started is a start's answer, as History's resume answers: ok, or why not with the line to
-// paste; a dry run's command; and the host's id of a session started inside Conn.
+// Started is a start's answer, as History's resume answers.
 type Started struct {
 	OK            bool    `json:"ok"`
 	ID            *string `json:"id,omitempty"`
@@ -107,6 +106,7 @@ type Started struct {
 	Command       *string `json:"command,omitempty"`
 	Error         *string `json:"error,omitempty"`
 	ManualCommand *string `json:"manualCommand,omitempty"`
+	Note          *string `json:"note,omitempty"`
 }
 
 type errorBody struct {
@@ -188,6 +188,7 @@ func (a *API) Start(ctx context.Context, body *js.Object) (Reply, error) {
 
 		return Reply{Code: http.StatusOK, Body: Started{
 			OK: true, ID: nil, Dry: &dry, Command: &command, Error: nil, ManualCommand: nil,
+			Note: nil,
 		}}, nil
 	}
 
@@ -223,7 +224,7 @@ func startedOf(opened launch.Opened) Started {
 
 		return Started{
 			OK: false, ID: nil, Dry: nil, Command: nil, Error: &opened.Error,
-			ManualCommand: manual,
+			ManualCommand: manual, Note: nil,
 		}
 	}
 
@@ -234,8 +235,14 @@ func startedOf(opened launch.Opened) Started {
 		hostedID = &id
 	}
 
+	var note *string
+	if opened.Note != "" {
+		note = &opened.Note
+	}
+
 	return Started{
 		OK: true, ID: hostedID, Dry: nil, Command: nil, Error: nil, ManualCommand: nil,
+		Note: note,
 	}
 }
 

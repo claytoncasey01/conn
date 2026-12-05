@@ -1,0 +1,16 @@
+{
+  "session_id": "session:00000000-0000-4000-8000-000000000002",
+  "block": {
+    "block_id": "block:00000000-0000-4000-8000-000000000011",
+    "label": "shell",
+    "creator_name": "com.superlogical.terminal",
+    "flavor": "com.superlogical.terminal.shell",
+    "host_id": "00000000-0000-4000-8000-000000000031",
+    "placement": "placed",
+    "window_id": "window:00000000-0000-4000-8000-000000000021"
+  },
+  "api": {
+    "events": {},
+    "methods": {}
+  }
+}

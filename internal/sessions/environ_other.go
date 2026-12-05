@@ -7,7 +7,7 @@ import (
 	"fmt"
 )
 
-// environOf reads no environment on a system Conn does not run cmux on.
+// environOf reads no environment on a system where Conn finds no terminal app's ids.
 func environOf(pid int) ([]string, error) {
 	return nil, fmt.Errorf("%w: process %d", errEnvironmentUnreadable, pid)
 }

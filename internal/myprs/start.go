@@ -401,7 +401,12 @@ func (m *MyPrs) launch(
 
 	m.recordLaunch(target, model, result, false)
 
-	return reply("ok", true, "name", target.name)
+	out := reply("ok", true, "name", target.name)
+	if result.Note != "" {
+		out.Body.Set("note", result.Note)
+	}
+
+	return out
 }
 
 func launchedByHand(result LaunchResult) bool {

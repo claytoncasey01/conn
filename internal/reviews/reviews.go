@@ -165,8 +165,8 @@ type Deps struct {
 	Git func(ctx context.Context, args []string, dir string, timeout time.Duration) (string, error)
 	// InputState is what a live session's input box shows now ("empty", ...).
 	InputState func(ctx context.Context, pid string) string
-	// CloseWorkspace closes a session's whole cmux workspace, or stops a session Conn hosts:
-	// the reply's code and error.
+	// CloseWorkspace closes a session's terminal or stops a session Conn hosts: the reply's code
+	// and error.
 	CloseWorkspace func(ctx context.Context, pid string) (int, string)
 	// Exists is whether a path exists.
 	Exists func(path string) bool

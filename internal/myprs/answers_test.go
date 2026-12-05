@@ -13,14 +13,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/claytoncasey01/conn/internal/argv"
 	"github.com/claytoncasey01/conn/internal/claude"
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/config"
 	"github.com/claytoncasey01/conn/internal/ghbudget"
 	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/myprs"
 	"github.com/claytoncasey01/conn/internal/reviews"
 	"github.com/claytoncasey01/conn/internal/settings"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 // The recorded answers in testdata/answers/myprs/pure.json.gz cover text cleaning, GitHub answers
@@ -627,19 +628,19 @@ func (w *launchWorld) git(_ context.Context, args []string, dir string) (string,
 	return "", nil
 }
 
-func (w *launchWorld) open(_ context.Context, name, cwd, command string) cmux.Opened {
+func (w *launchWorld) open(_ context.Context, name, cwd string, args []string) termapp.Opened {
 	asked := js.NewObject()
 	asked.Set("name", name)
 	asked.Set("cwd", cwd)
-	asked.Set("command", command)
+	asked.Set("command", argv.ShellLine(args))
 
 	call := js.NewObject()
 	call.Set("open", asked)
 	w.calls = append(w.calls, call)
 
-	return cmux.Opened{
+	return termapp.Opened{
 		OK: get(w.opened, "ok") == true, Error: text(get(w.opened, "error")),
-		ManualCommand: text(get(w.opened, "manualCommand")),
+		ManualCommand: text(get(w.opened, "manualCommand")), Note: "",
 	}
 }
 

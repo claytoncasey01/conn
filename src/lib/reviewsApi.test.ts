@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
+import startNotes from '../../testdata/answers/sessions/startnote.json'
 import { loadModel, placeLegacyReview, refreshReviews, saveModel, startReview } from './reviewsApi.ts'
 
 const realFetch = globalThis.fetch
@@ -124,4 +125,12 @@ test('storage that throws (a private window) never breaks the choice', () => {
 test('with no storage at all it still works', () => {
   assert.equal(loadModel(null), 'sonnet')
   assert.doesNotThrow(() => saveModel('opus', null))
+})
+
+test('a review that opened somewhere other than Settings asked carries the note saying so (testdata/answers/sessions/startnote.json)', async () => {
+  for (const recorded of startNotes.reviews) {
+    const [note] = recorded.args
+    reply(200, recorded.out)
+    assert.deepEqual(await startReview('acme/widgets', 7, 'sonnet'), note ? { ok: true, note } : { ok: true }, note)
+  }
 })

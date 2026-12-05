@@ -14,20 +14,21 @@ func TestNoLineToPasteHoldsAControlCharacter(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name, cwd, command string
+		name, cwd string
+		args      []string
 	}{
-		{"Ctrl-U in the folder", "/tmp/a\x15touch pwned", "claude"},
-		{"a newline in the folder", "/tmp/a\nb", "claude"},
-		{"an escape in the command", "/tmp", "claude \x1b[A"},
-		{"a bidi control in the folder", "/tmp/a\u202eb", "claude"},
-		{"a letter beyond ASCII in the folder", "/tmp/x\u0112touch pwned;#", "claude"},
+		{"Ctrl-U in the folder", "/tmp/a\x15touch pwned", []string{"claude"}},
+		{"a newline in the folder", "/tmp/a\nb", []string{"claude"}},
+		{"an escape in the command", "/tmp", []string{"claude", "\x1b[A"}},
+		{"a bidi control in the folder", "/tmp/a\u202eb", []string{"claude"}},
+		{"a letter beyond ASCII in the folder", "/tmp/x\u0112touch pwned;#", []string{"claude"}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			failed := cmux.Open("/usr/bin/false")(t.Context(), "n", tt.cwd, tt.command)
+			failed := cmux.Open("/usr/bin/false")(t.Context(), "n", tt.cwd, tt.args)
 			if failed.OK {
 				t.Fatal("false succeeded")
 			}
