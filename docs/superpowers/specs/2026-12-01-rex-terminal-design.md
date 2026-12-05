@@ -233,9 +233,7 @@ Where it goes is decided by a pure function from the setting and from `rex api c
 - **Rex is never started.** (Amended in review.) Every call passes `--autostart=false`.
 - **a session of their own:** the Rex session whose id the setting holds.
 - **Fallback:** if that session no longer exists, the new session opens in `conn`, and the result
-  says so: "opened in the Rex session conn: the Rex session you picked is gone". (None picked
-  says "opened in the Rex session conn: no Rex session is picked in Settings"; the settings never
-  hold that, so it is a guard.) This is the
+  says so: "opened in the Rex session conn: the Rex session you picked is gone". This is the
   person's call: the session still starts, and opening only ever adds a window, so nothing is
   typed anywhere unidentified.
 - The setting holds the Rex session's **id**, not its label, so it matches exactly one session.

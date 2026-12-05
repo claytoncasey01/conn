@@ -131,7 +131,6 @@ test('the sessions card offers each choice with its one line of help, and no fie
   assert.doesNotMatch(page, /\{@html/)
 })
 
-// What each decision does is tested with values in settingsSessions.test.ts; this holds the card to using them.
 test('the sessions draft is the card as shown: a reload keeps it while edited, the dirty check and a save read it as a save sends it', () => {
   assert.match(script, /const sessionsDraft = \$derived<SessionsSettings>\(\{ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession \}\)/)
   assert.match(script, /if \(untrack\(\(\) => sessionsUntouched\(sessionsDraft, baseSessions\)\)\) showSessions\(held\)/)

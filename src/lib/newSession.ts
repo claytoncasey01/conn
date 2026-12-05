@@ -27,7 +27,6 @@ export interface NewSessionResult {
   command?: string
   error?: string
   manualCommand?: string
-  /** a session that opened somewhere other than where Settings asked: one muted line saying where */
   note?: string
 }
 

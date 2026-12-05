@@ -9,15 +9,10 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// resumeGolden is what a resume answers, case by case, as the page reads it:
-// src/lib/entryAction.test.ts reads the same file.
 const resumeGolden = "../../testdata/answers/history/resume.json"
 
-// resumeNote is what the terminal app says of a session that opened somewhere other than the
-// setting asked.
 const resumeNote = "opened in the Rex session conn: the Rex session you picked is gone"
 
-// resumeAnswer is one answer: its status and its body.
 type resumeAnswer struct {
 	Status int `json:"status"`
 	Body   any `json:"body"`

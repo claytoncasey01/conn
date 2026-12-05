@@ -11,11 +11,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// appsTail is how a sessions value ends when the terminal app and its Rex placement are the
-// defaults.
 const appsTail = `,"terminalApp":"cmux","rexPlacement":"conn","rexSession":""}`
 
-// rexSessionID is a Rex session id as Rex writes one.
 const rexSessionID = "session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 
 // TestTheSessionsDefaultsOpenInsideAndResume: a fresh install starts sessions inside Conn and
@@ -205,8 +202,6 @@ func TestAHandEditedSessionsSectionDropsWhatIsBad(t *testing.T) {
 	}
 }
 
-// TestAHandEditedPlacementInASessionWithNoneReadsAsConn: a file that sends sessions to a Rex
-// session and picks none opens them in the conn session, and says so.
 func TestAHandEditedPlacementInASessionWithNoneReadsAsConn(t *testing.T) {
 	t.Parallel()
 
@@ -243,9 +238,6 @@ func TestAHandEditedPlacementInASessionWithNoneReadsAsConn(t *testing.T) {
 	}
 }
 
-// TestAHandEditedPlacementInASessionWithNoIdSaysBothNotes: a file that sends sessions to a Rex
-// session and names one that is no id is read as conn, and says both what is wrong with the id
-// and that none is left. A file is read whole, so both notes are deliberate.
 func TestAHandEditedPlacementInASessionWithNoIdSaysBothNotes(t *testing.T) {
 	t.Parallel()
 
@@ -265,8 +257,6 @@ func TestAHandEditedPlacementInASessionWithNoIdSaysBothNotes(t *testing.T) {
 	}
 }
 
-// TestAHandEditedRexSessionIsKeptWhenItIsAnId: a good id is read as it is, in a file that
-// places sessions in it or not.
 func TestAHandEditedRexSessionIsKeptWhenItIsAnId(t *testing.T) {
 	t.Parallel()
 
@@ -338,9 +328,6 @@ func TestAPutOfSessionsKeepsWhatItLeavesOut(t *testing.T) {
 	}
 }
 
-// TestAPutOfSessionsKeepsTheTerminalAppAndPlacementItLeavesOut: a page that sends only where
-// sessions open keeps the terminal app, the placement and the Rex session that were saved, and
-// a placement in a session with none saved is refused once the saved ones are in.
 func TestAPutOfSessionsKeepsTheTerminalAppAndPlacementItLeavesOut(t *testing.T) {
 	t.Parallel()
 

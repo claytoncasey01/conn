@@ -176,8 +176,6 @@ func TestDLaunchGoesOnWhenTheExcludeLookupFails(t *testing.T) {
 	}
 }
 
-// TestDLaunchCarriesWhatTheOpenerSaid: the note of a session that opened somewhere other than the
-// setting asked comes through, and a session that opened as asked has none.
 func TestDLaunchCarriesWhatTheOpenerSaid(t *testing.T) {
 	t.Parallel()
 

@@ -607,7 +607,6 @@ func TestCloseWorkspaceReadsTheScreenItself(t *testing.T) {
 	}
 }
 
-// A close cmux refuses names cmux and what it said.
 func TestAFailedCloseSaysCmuxWouldNotCloseIt(t *testing.T) {
 	t.Parallel()
 

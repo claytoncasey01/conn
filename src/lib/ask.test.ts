@@ -4,7 +4,6 @@ import { ARM_MS, waitingAgents, CHANGED, STUCK_MS, UNSURE, answerBody, armedId, 
 import type { Agent, Ask, SessionDetail } from './types.ts'
 import terminalAnswers from '../../testdata/answers/sessions/terminal.json'
 
-// What the routes that act on a session's terminal answer, held to the server's answers by the Go tests
 const terminal = terminalAnswers as Record<string, { status: number; body: unknown }>
 
 const agent = (over: Partial<Agent>): Agent => ({ id: 'a1', type: 'Explore', description: '', status: 'running', ...over }) as Agent

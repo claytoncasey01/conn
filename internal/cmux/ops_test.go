@@ -11,8 +11,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
-// recorder is a cmux runner that keeps the arguments it was given and answers with a fixed
-// result.
 type recorder struct {
 	mu     sync.Mutex
 	called [][]string
@@ -28,7 +26,6 @@ func (r *recorder) call(_ context.Context, args []string) run.Result {
 	return r.result
 }
 
-// opCall is one call of an op, with the terminal it is aimed at.
 type opCall func(ctx context.Context, ops termapp.Ops, terminal termapp.Terminal) run.Result
 
 func pasting(text string) opCall {
@@ -116,8 +113,6 @@ func TestOpsArgv(t *testing.T) {
 	}
 }
 
-// TestOpsRunTheProgram: Ops(bin) runs bin itself, so a missing program is a failed result and
-// not a panic.
 func TestOpsRunTheProgram(t *testing.T) {
 	t.Parallel()
 

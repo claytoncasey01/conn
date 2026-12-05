@@ -26,7 +26,6 @@ var (
 	errNotOnPath = errors.New("executable file not found in $PATH")
 )
 
-// opening is what the terminal app's opener was given.
 type opening struct {
 	saved settings.Sessions
 	name  string
@@ -59,7 +58,6 @@ func newRig(where string) *rig {
 	}
 }
 
-// read is the sessions settings, counting each read.
 func (r *rig) read() settings.Sessions {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -91,7 +89,6 @@ func (r *rig) opener() launch.Opener {
 	})
 }
 
-// openCmux is the cmux opener: it records its call and answers as cmuxOK says.
 func (r *rig) openCmux(
 	_ context.Context, saved settings.Sessions, name, dir string, args []string,
 ) termapp.Opened {
@@ -108,7 +105,6 @@ func (r *rig) openCmux(
 	return termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: ""}
 }
 
-// openRex is the Rex opener: it records its call and answers with rexNote.
 func (r *rig) openRex(
 	_ context.Context, saved settings.Sessions, name, dir string, args []string,
 ) termapp.Opened {
@@ -244,9 +240,6 @@ func TestInsideSaysWhyTheHostRefused(t *testing.T) {
 	}
 }
 
-// TestInATerminalCmuxGetsTheArgvUnchanged: set to open sessions in a terminal, cmux's opener is
-// given the session's name, its folder and the program and arguments exactly as the spec holds
-// them; the opener quotes them itself.
 func TestInATerminalCmuxGetsTheArgvUnchanged(t *testing.T) {
 	t.Parallel()
 
@@ -283,8 +276,6 @@ func TestInATerminalCmuxGetsTheArgvUnchanged(t *testing.T) {
 	}
 }
 
-// TestInATerminalTheChosenAppOpensTheSession: with the terminal app set to Rex, Rex's opener is
-// given the session and cmux's is not; the opener's note reaches the person in Opened.Note.
 func TestInATerminalTheChosenAppOpensTheSession(t *testing.T) {
 	t.Parallel()
 
@@ -314,8 +305,6 @@ func TestInATerminalTheChosenAppOpensTheSession(t *testing.T) {
 	}
 }
 
-// TestAStartReadsTheSettingsOnce: the Rex opener is given where in Rex from the same settings
-// value the start chose the app by, so one start never mixes two saves.
 func TestAStartReadsTheSettingsOnce(t *testing.T) {
 	t.Parallel()
 
@@ -344,8 +333,6 @@ func TestAStartReadsTheSettingsOnce(t *testing.T) {
 	}
 }
 
-// TestAFailedCmuxLeavesTheLineToPaste: when cmux's opener fails, its line to paste and error
-// reach the person, and the start says what it tried.
 func TestAFailedCmuxLeavesTheLineToPaste(t *testing.T) {
 	t.Parallel()
 
@@ -619,7 +606,6 @@ func TestCheckNameIsChecksRuleForTheName(t *testing.T) {
 	}
 }
 
-// checkNoOpenerPanics checks that a start in a terminal with no opener for app panics, naming it.
 func checkNoOpenerPanics(t *testing.T, app termapp.App) {
 	t.Helper()
 
@@ -647,8 +633,6 @@ func checkNoOpenerPanics(t *testing.T, app termapp.App) {
 	launch.New(deps)(t.Context(), reviewSpec())
 }
 
-// TestInATerminalWithNoOpenerForTheAppIsAProgramBug: an opener missing for the chosen app is a
-// defect in how Conn was built, not bad input, so it panics and names the app.
 func TestInATerminalWithNoOpenerForTheAppIsAProgramBug(t *testing.T) {
 	t.Parallel()
 
@@ -661,8 +645,6 @@ func TestInATerminalWithNoOpenerForTheAppIsAProgramBug(t *testing.T) {
 	}
 }
 
-// TestPlacesNameTheAppAsTheLogsSayIt: each app has the words its log lines use for where a
-// session opened and what a failed start tried to open.
 func TestPlacesNameTheAppAsTheLogsSayIt(t *testing.T) {
 	t.Parallel()
 

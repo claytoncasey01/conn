@@ -9,18 +9,13 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// The screens in testdata/ask/rex-*.txt are real reads of Claude Code in a Rex block, made the
-// way Conn reads one (rex.Ops' Read of askLines lines: block call format, then blob_read). Each
-// must read as the matching cmux screen recorded in testdata/answers/ask/ask.json.gz reads, at
-// that case's stamp: the same ask, id included, and the same input-box state.
 func TestRexScreensReadAsCmuxScreens(t *testing.T) {
 	t.Parallel()
 
 	cases := list(get(answers(t), "cases"))
 
 	tests := []struct {
-		file string
-		// cmuxCase is the index in the recording of the cmux screen with the same prompt.
+		file     string
 		cmuxCase int
 	}{
 		{file: "rex-permission.txt", cmuxCase: 4},

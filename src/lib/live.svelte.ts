@@ -82,7 +82,7 @@ export async function answerSession(sessionId: string, askId: string, choice: st
   }
 }
 
-/** Bring the session's terminal forward: its cmux workspace, or its tab in its Rex session. The text says which. */
+/** Bring the session's terminal forward. */
 export async function openTerminal(sessionId: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   try {
     const r = await api(`/api/sessions/${sessionId}/terminal`, { method: 'POST', headers: { 'x-conn': '1' } })

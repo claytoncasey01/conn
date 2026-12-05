@@ -46,8 +46,7 @@ type world struct {
 	cmuxFails  bool
 	// cmuxFailsIn is a folder cmux fails to open a workspace in, "" for none.
 	cmuxFailsIn string
-	// openNote is what an open that worked says of where it opened, "" for nothing.
-	openNote string
+	openNote    string
 	// failReader is the reader (by its run name's prefix) whose helper run fails.
 	failReader string
 	session    *openwork.Found

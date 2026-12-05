@@ -38,8 +38,7 @@ type world struct {
 	mutex   sync.Mutex
 	asked   []string
 	term    *terminal
-	// rex is what the sessions in Rex do: no op until a test sets one.
-	rex termapp.Ops
+	rex     termapp.Ops
 	// runs are the Open work runs the session list reads.
 	runs []sessions.Run
 	// envAsked are the processes whose environment was read.

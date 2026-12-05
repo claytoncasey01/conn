@@ -465,9 +465,7 @@ type LaunchResult struct {
 	Worktree      string
 	Error         string
 	ManualCommand string
-	// Note is what the terminal app says of a session it opened somewhere other than the
-	// setting asked.
-	Note string
+	Note          string
 }
 
 func launchFailed(why string) LaunchResult {

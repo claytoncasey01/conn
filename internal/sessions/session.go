@@ -17,8 +17,7 @@ import (
 const (
 	// cmuxApp ends the path of the cmux app's own executable.
 	cmuxApp = "/cmux.app/Contents/MacOS/cmux"
-	// rexApp ends the path of the Rex app's own executable.
-	rexApp = "/Rex Server.app/Contents/MacOS/rex"
+	rexApp  = "/Rex Server.app/Contents/MacOS/rex"
 
 	jsonlExt  = ".jsonl"
 	metaExt   = ".meta.json"
@@ -33,20 +32,16 @@ const (
 // cmuxID is the shape of a cmux id, the whole of an entry's value.
 var cmuxID = regexp.MustCompile(`^[0-9A-Fa-f-]{36}$`)
 
-// isRexBlock is whether value is a Rex block id, the whole of REX_BLOCK's value: it is kept
-// unchanged as both Group and Pane, which is the form Rex's own operations accept.
 func isRexBlock(value string) bool { return termapp.IsRexID(value, termapp.RexBlockPrefix) }
 
-// terminalRule is how one app's terminal is recognised.
 type terminalRule struct {
 	app       termapp.App
-	ancestor  string                  // the app's executable path ends with this
-	groupName string                  // the environment entry holding Group
-	paneName  string                  // the environment entry holding Pane
-	isID      func(value string) bool // both values must be ids it accepts
+	ancestor  string
+	groupName string
+	paneName  string
+	isID      func(value string) bool
 }
 
-// terminalRules are the apps a session's terminal can be found in, one row each.
 func terminalRules() []terminalRule {
 	return []terminalRule{
 		{
@@ -293,9 +288,6 @@ func readMeta(path string) transcript.AgentMeta {
 	return meta
 }
 
-// nearestApp is the rule of the nearest app up the process tree, the process itself included:
-// the process runs in one of that app's terminals. The walk stops at a cycle, and at what a
-// hosted session started.
 func nearestApp(
 	pid float64, procs map[float64]Proc, hosted map[float64]pty.ID,
 ) (terminalRule, bool) {
@@ -324,8 +316,6 @@ func nearestApp(
 	return terminalRule{}, false
 }
 
-// terminalOf is a session's terminal (see Session.terminalOf), read with this machine's
-// processes and the host's running sessions.
 func (s *store) terminalOf(session *Session) *termapp.Terminal {
 	return session.terminalOf(s.procs, s.deps.Env, s.hosts.byPID)
 }
@@ -385,11 +375,8 @@ const (
 	surfaceName   = "CMUX_SURFACE_ID"
 )
 
-// rexBlockName is the environment entry that names a Rex block, the only id Rex gives a pane.
 const rexBlockName = "REX_BLOCK"
 
-// idOf is the id an environment's entry name holds, its whole value matching shape, and false
-// for none.
 func idOf(environment []string, name string, isID func(value string) bool) (string, bool) {
 	value, found := environmentValue(environment, name)
 	if !found {

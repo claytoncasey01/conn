@@ -6,7 +6,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
-// TestIsRexID: a Rex id is its kind's prefix and a lowercase UUID, whole.
 func TestIsRexID(t *testing.T) {
 	t.Parallel()
 

@@ -36,7 +36,6 @@ test('a section the page cannot read is the defaults: inside Conn, resume on lau
     rexPlacement: 'session',
     rexSession: REX_SESSION,
   })
-  // The server reads a placement in a session with none picked as conn, and so does the page.
   assert.deepEqual(readSessions({ terminalApp: 'rex', rexPlacement: 'session', rexSession: '' }), { ...defaults, terminalApp: 'rex' })
 })
 
@@ -96,8 +95,6 @@ test('a save sends the whole section, and the server takes it as sent; a termina
   const rex = { where: 'terminal' as const, resumeOnLaunch: true, advisor: 'fable' as const, terminalApp: 'rex' as const, rexPlacement: 'session' as const, rexSession: REX_SESSION }
   assert.deepEqual(sessionsSection(rex), rex)
   assert.deepEqual(validateSection('sessions', sessionsSection(rex)).value, rex)
-  // A Rex session placement with none picked is sent as conn, as the server reads it, so a save made once the placement is hidden (another
-  // app, or inside Conn) is not refused over a control the person no longer sees.
   const unpicked = { ...good, where: 'inside' as const, resumeOnLaunch: true, terminalApp: 'rex' as const, rexPlacement: 'session' as const }
   const sent = { ...unpicked, rexPlacement: 'conn' as const }
   assert.deepEqual(sessionsSection(unpicked), sent)
@@ -139,13 +136,10 @@ test('a save says which terminal app sessions open in, and where in Rex', () => 
   const tail = ', and those that ran inside Conn do not resume. Advisor: Claude Code’s setting'
   assert.equal(wroteSessions(rex), `Saved: sessions open in Rex, in the Rex session conn${tail}`)
   assert.equal(wroteSessions({ ...rex, rexPlacement: 'session', rexSession: REX_SESSION }), `Saved: sessions open in Rex, in the Rex session you picked${tail}`)
-  // A Rex session of my own with none picked was saved as the conn session, and the line says why.
   assert.equal(wroteSessions(rex, true), `Saved: sessions open in Rex, in the Rex session conn, since no Rex session of your own is picked${tail}`)
-  // The terminal app only matters when sessions open in a terminal.
   assert.equal(wroteSessions({ ...rex, where: 'command' }), `Saved: conn shows the command to paste${tail}`)
 })
 
-// The card's three decisions about its draft, over the case a reload used to undo: Rex, "A session of my own", none picked yet.
 const SAVED: SessionsSettings = { where: 'terminal', resumeOnLaunch: true, advisor: 'claude-code', terminalApp: 'rex', rexPlacement: 'conn', rexSession: '' }
 const CHOSEN: SessionsSettings = { ...SAVED, rexPlacement: 'session' }
 
@@ -208,7 +202,6 @@ test('a Rex session without a label is offered by its id, and labels that repeat
     { list: [unlabelled], want: [OTHER_SESSION] },
     { list: [LISTED[0], twin], want: ['personal (0b1f2c3d)', 'personal (33333333)'] },
     { list: [LISTED[0], unlabelled, twin, LISTED[1]], want: ['personal (0b1f2c3d)', OTHER_SESSION, 'personal (33333333)', 'work'] },
-    // The conn session left out does not make another session's label a repeat.
     { list: [{ id: twin.id, label: 'conn' }, { ...LISTED[0], label: 'conn' }], want: [] },
   ]
   for (const row of rows) {
@@ -217,7 +210,6 @@ test('a Rex session without a label is offered by its id, and labels that repeat
       row.want,
     )
   }
-  // A saved conn session is offered; any other conn session is still left out, so its label is no repeat.
   assert.deepEqual(
     rexSessionChoices([{ id: twin.id, label: 'conn' }, { ...LISTED[0], label: 'conn' }], twin.id).map((c) => c.label),
     ['conn'],
@@ -235,6 +227,5 @@ test('the Rex session conn made is not offered as a session of my own, since cho
     rexSessionChoices(withConn, '').map((c) => c.id),
     [REX_SESSION, OTHER_SESSION],
   )
-  // A saved id that is that session still exists, so it stays on the list rather than being called gone.
   assert.deepEqual(rexSessionChoices(withConn, connId)[0], { id: connId, label: 'conn', gone: false })
 })

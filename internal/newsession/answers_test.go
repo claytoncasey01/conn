@@ -23,8 +23,6 @@ type answered struct {
 	Body   any `json:"body"`
 }
 
-// goneNote is what the terminal app says of a session that opened somewhere other than the
-// setting asked.
 const goneNote = "opened in the Rex session conn: the Rex session you picked is gone"
 
 // goldenAPI is an API over a fixed clone folder, opening with answer, dry when dry is set.

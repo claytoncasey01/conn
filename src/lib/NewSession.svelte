@@ -19,7 +19,6 @@
   let dryCommand = $state('')
   /** What the last start did, once the form is closed */
   let done = $state('')
-  /** Where the last start opened, when it is not where Settings asked: one muted line under `done` */
   let doneNote = $state('')
 
   let opener: HTMLButtonElement | undefined = $state()

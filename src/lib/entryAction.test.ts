@@ -45,7 +45,6 @@ test('fields of the wrong type are ignored, so the page can render them as plain
   assert.equal(r.accepted, undefined)
 })
 
-// What the History resume answers, read from testdata/answers/history/resume.json, which the Go tests hold the server's answers to.
 const resumeAnswers = resumeGolden as Record<string, { status: number; body: unknown }>
 const resumed = (name: string) => parseEntryAction(resumeAnswers[name].status, resumeAnswers[name].body)
 

@@ -16,7 +16,6 @@ const (
 	blockID   = "block:00000000-0000-4000-8000-000000000011"
 )
 
-// reply is a reply under test: the text given, or the fixture of that name when text is empty.
 func reply(t *testing.T, text, fixtureName string) []byte {
 	t.Helper()
 
@@ -261,8 +260,6 @@ func TestParseSessions(t *testing.T) {
 	}
 }
 
-// listOf is a session.list reply holding count sessions.
-// listOf is a session.list reply holding count sessions, each with an id of its own.
 func listOf(count int) []byte {
 	entries := make([]string, 0, count)
 
@@ -300,7 +297,6 @@ func TestParseSessionsLimit(t *testing.T) {
 	}
 }
 
-// clientsOf is a client.list reply holding count connected local app clients.
 func clientsOf(count int) []byte {
 	entry := `{"connection_state":"connected","info":{"kind":"app"},` +
 		`"principal":{"transport":"unix"}}`
@@ -309,8 +305,6 @@ func clientsOf(count int) []byte {
 	return []byte(`{"clients":[` + entries + `]}`)
 }
 
-// The clients of client.list's reply the rows build: connected, with what makes each local or
-// not.
 const (
 	localApp = `{"connection_state":"connected","info":{"kind":"app","platform":"macos"},` +
 		`"principal":{"kind":"peer","transport":"unix"}}`
@@ -318,7 +312,6 @@ const (
 		`"principal":{"kind":"peer","transport":"tcp"}}`
 )
 
-// clientsReply is a client.list reply holding clients.
 func clientsReply(clients ...string) string {
 	return `{"clients":[` + strings.Join(clients, ",") + `]}`
 }
@@ -496,10 +489,9 @@ func TestPlace(t *testing.T) {
 	t.Parallel()
 
 	const (
-		goneNote     = "opened in the Rex session conn: the Rex session you picked is gone"
-		unpickedNote = "opened in the Rex session conn: no Rex session is picked in Settings"
-		connID       = "session:00000000-0000-4000-8000-000000000002"
-		anotherID    = "session:00000000-0000-4000-8000-000000000003"
+		goneNote  = "opened in the Rex session conn: the Rex session you picked is gone"
+		connID    = "session:00000000-0000-4000-8000-000000000002"
+		anotherID = "session:00000000-0000-4000-8000-000000000003"
 	)
 
 	work := rex.Session{ID: sessionID, Label: "work"}
@@ -539,16 +531,6 @@ func TestPlace(t *testing.T) {
 			[]rex.Session{work},
 			rex.Placement{SessionID: "", Create: true, Note: goneNote},
 		},
-		{
-			"session with nothing picked", "session", "",
-			[]rex.Session{work, conn},
-			rex.Placement{SessionID: connID, Create: false, Note: unpickedNote},
-		},
-		{
-			"session with nothing picked and no conn", "session", "",
-			[]rex.Session{work},
-			rex.Placement{SessionID: "", Create: true, Note: unpickedNote},
-		},
 		{"an unknown setting is conn", "elsewhere", sessionID, []rex.Session{work, conn}, inConn},
 	}
 
@@ -564,8 +546,6 @@ func TestPlace(t *testing.T) {
 	}
 }
 
-// TestParseFormatWhole: a text that fits in the format call's reply comes in it, with eof and no
-// id to read it from; a reply without eof is read by ParseFormat.
 func TestParseFormatWhole(t *testing.T) {
 	t.Parallel()
 

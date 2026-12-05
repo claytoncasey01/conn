@@ -13,25 +13,21 @@ import (
 const (
 	// WhereInside runs the session on a terminal Conn hosts, shown on its pages.
 	WhereInside = "inside"
-	// WhereTerminal asks the terminal app (Sessions.TerminalApp) to run it in a new window.
+	// WhereTerminal asks the terminal app to run it.
 	WhereTerminal = "terminal"
 	// WhereCommand starts nothing and shows the command for the person to paste.
 	WhereCommand = "command"
 )
 
-// The terminal apps a session can open in (Sessions.TerminalApp), as termapp names them.
+// The terminal apps a session can open in (Sessions.TerminalApp).
 const (
-	// AppCmux opens a session in a new cmux workspace.
 	AppCmux = string(termapp.Cmux)
-	// AppRex opens a session in a new Rex window.
-	AppRex = string(termapp.Rex)
+	AppRex  = string(termapp.Rex)
 )
 
 // Where a session opens in Rex (Sessions.RexPlacement).
 const (
-	// PlaceConn opens it in the Rex session Conn made and labelled conn.
-	PlaceConn = "conn"
-	// PlaceSession opens it in the Rex session the person picked (Sessions.RexSession).
+	PlaceConn    = "conn"
 	PlaceSession = "session"
 )
 
@@ -42,16 +38,12 @@ const (
 	// keyAdvisor is the section's key for the advisor of the sessions Conn starts.
 	keyAdvisor = "advisor"
 
-	// keyTerminalApp, keyRexPlacement and keyRexSession are the section's keys for the terminal
-	// app and for where a session opens in Rex.
 	keyTerminalApp  = "terminalApp"
 	keyRexPlacement = "rexPlacement"
 	keyRexSession   = "rexSession"
 
-	// rexSessionEmpty is what is wrong with a placement in a Rex session when none is picked.
 	rexSessionEmpty = "sessions.rexSession is empty"
 
-	// rexSessionRefusal is that problem as a PUT is refused for it.
 	rexSessionRefusal = rexSessionEmpty +
 		": pick a Rex session, or set rexPlacement to " + PlaceConn
 
@@ -61,13 +53,7 @@ const (
 	retiredTerminalCommand = "terminalCommand"
 )
 
-// Sessions is where the sessions Conn starts open, whether the sessions open at a quit are
-// resumed at the next launch, and the advisor the sessions Conn starts run unless a start picks
-// another (one of advisor.Choices). TerminalApp is the app a session set to open in a terminal
-// opens in (AppCmux or AppRex). RexPlacement is where a session opens in Rex: PlaceConn, or
-// PlaceSession for the Rex session RexSession (a Rex session id, empty only when none is picked,
-// and then the placement is PlaceConn). No field names a program: a terminal app is cmux
-// (CONN_CMUX) or Rex (CONN_REX).
+// Sessions is where the sessions Conn starts open, and how they start.
 type Sessions struct {
 	Where          string `json:"where"`
 	ResumeOnLaunch bool   `json:"resumeOnLaunch"`
@@ -77,8 +63,7 @@ type Sessions struct {
 	RexSession     string `json:"rexSession"`
 }
 
-// sessionsDefaults are a fresh install's: inside Conn, resume on launch, Claude Code's own
-// advisor, and cmux (or the conn session, in Rex).
+// sessionsDefaults are a fresh install's.
 func sessionsDefaults() Sessions {
 	return Sessions{
 		Where: WhereInside, ResumeOnLaunch: true, Advisor: advisor.Default,
@@ -89,10 +74,8 @@ func sessionsDefaults() Sessions {
 // wheres are the choices of Sessions.Where.
 func wheres() []string { return []string{WhereInside, WhereTerminal, WhereCommand} }
 
-// apps are the choices of Sessions.TerminalApp.
 func apps() []string { return []string{AppCmux, AppRex} }
 
-// placements are the choices of Sessions.RexPlacement.
 func placements() []string { return []string{PlaceConn, PlaceSession} }
 
 // readSessions reads the section leniently: each field that cannot be read is its default, with
@@ -139,9 +122,6 @@ func readSessions(raw any, present bool, found *problems) Sessions {
 	return value
 }
 
-// sessionChoice is the choice key holds in object, or fallback when it is left out or is not one
-// of options (the latter with the problem, and then fix, in found). fix is what a lenient read
-// uses instead ("using …"), or what a PUT should set ("set it to …").
 func sessionChoice(
 	object *js.Object, key string, options []string, fallback string, found *problems, fix string,
 ) string {
@@ -158,8 +138,6 @@ func sessionChoice(
 	return chosen
 }
 
-// sessionRexSession is the Rex session id the section holds, none when it is left out, or none
-// with the problem, and then fix, in found when it is neither empty nor an id.
 func sessionRexSession(object *js.Object, found *problems, fix string) string {
 	raw, present := object.Get(keyRexSession)
 	if !present {
@@ -211,9 +189,7 @@ func validateSessions(object *js.Object, found *problems) Sessions {
 		"set it to "+orList(placements()))
 	value.RexSession = sessionRexSession(object, found, "pick a session in Settings")
 
-	// A key left out takes the saved value, so the pair is checked here only when both are sent;
-	// the store checks it again once the saved ones are in. A session that is no id is already
-	// said, so only one sent empty is said here.
+	// A key left out takes the saved value, so the pair is checked here only when both are sent.
 	_, placementPresent := object.Get(keyRexPlacement)
 	sent, sessionPresent := object.Get(keyRexSession)
 
@@ -224,12 +200,10 @@ func validateSessions(object *js.Object, found *problems) Sessions {
 	return value
 }
 
-// rexSessionUnpicked is whether value places sessions in a Rex session and picks none.
 func rexSessionUnpicked(value Sessions) bool {
 	return value.RexPlacement == PlaceSession && value.RexSession == ""
 }
 
-// choiceOf is raw when it is one of options, else fallback and false.
 func choiceOf(raw any, options []string, fallback string) (string, bool) {
 	text, isText := raw.(string)
 	if !isText {
@@ -243,7 +217,6 @@ func choiceOf(raw any, options []string, fallback string) (string, bool) {
 	return text, true
 }
 
-// rexSessionOf is raw when it is empty or a Rex session id, else none and false.
 func rexSessionOf(raw any) (string, bool) {
 	text, isText := raw.(string)
 	if !isText {
@@ -257,7 +230,6 @@ func rexSessionOf(raw any) (string, bool) {
 	return text, true
 }
 
-// orList is options as a person reads them: "a", "a or b", "a, b or c".
 func orList(options []string) string {
 	last := len(options) - 1
 	if last <= 0 {

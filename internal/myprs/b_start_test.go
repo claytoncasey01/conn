@@ -125,9 +125,6 @@ func TestBRoundToPasteHoldsAPressFiveMinutes(t *testing.T) {
 		[]any{200, `{"ok":true,"name":"self-repo-7-2"}`})
 }
 
-// A session that opened somewhere other than the settings asked answers the opener's note, and
-// one that opened as asked has no note key (testdata/answers/sessions/startnote.json, myprs,
-// which the page's tests read as the server's own bodies).
 func TestBAStartAnswersTheNoteOfWhereItOpened(t *testing.T) {
 	t.Parallel()
 

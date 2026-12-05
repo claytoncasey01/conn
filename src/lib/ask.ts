@@ -138,19 +138,15 @@ export function parseAnswer(status: number, body: unknown): AnswerResult {
   return status >= 500 ? { ok: false, unsure: true, error: errorOf(j, status) } : { ok: false, error: errorOf(j, status) }
 }
 
-/** A request that answers `{ok: true}`, such as a settings save: anything else is an error, always as a string. */
+/** A POST that answers `{ok: true}`: anything else is an error, always as a string. */
 export function parseOk(status: number, body: unknown): { ok: true } | { ok: false; error: string } {
   const j = bodyOf(body)
   return status >= 200 && status < 300 && j.ok === true ? { ok: true } : { ok: false, error: errorOf(j, status) }
 }
 
-/** What OPEN TERMINAL says when the server did not say what it selected. */
 const OPENED = 'terminal opened'
 
-/**
- * OPEN TERMINAL: `{ok: true, text}`, the text saying what the server selected (the cmux workspace, or the tab in its Rex
- * session). The text names a Rex session by its label, which anything running in Rex can set, so it is shown as plain text.
- */
+/** OPEN TERMINAL: `{ok: true, text}`. The text may hold a Rex label, which anything running in Rex can set, so it is plain text. */
 export function parseOpened(status: number, body: unknown): { ok: true; text: string } | { ok: false; error: string } {
   const r = parseOk(status, body)
   if (!r.ok) return r
@@ -189,7 +185,6 @@ export interface PanelState {
   last: Ask | null
   notice: string
   error: string
-  /** What OPEN TERMINAL selected, as the server said it; '' until it is pressed */
   opened: string
   /** The prompt last answered, and when: `sure` after a 200, not after a 5xx or a lost request (the key may have been pressed) */
   sent: { id: string; at: number; sure: boolean } | null

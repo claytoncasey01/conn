@@ -138,8 +138,7 @@ linters:
         linters:
           - contextcheck
         text: "api->work->"
-      # Rex's control API takes and gives JSON with snake_case keys (session_id, max_bytes), so
-      # the structs that write its arguments name them as Rex does.
+      # Rex's control API names its JSON keys in snake_case.
       - path: internal/rex/
         linters:
           - tagliatelle

@@ -42,7 +42,6 @@
   let busy = $state(false)
   let failure = $state<{ error: string; manualCommand?: string } | null>(null)
   let started = $state(false)
-  // Where the session opened, when it is not where Settings asked: shown under the "Started" note
   let startedNote = $state('')
   async function start() {
     busy = true

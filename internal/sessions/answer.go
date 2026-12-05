@@ -92,8 +92,6 @@ func refuse(reply Reply) (sendPlan, *Reply) { return sendPlan{}, &reply }
 
 func refuseText(reply Reply) (string, *Reply) { return "", &reply }
 
-// answerTarget is the rest of answerStart: the session must be waiting, in a terminal Conn
-// found, and not already being sent to.
 func (s *store) answerTarget(pid string, session *Session, message string) (sendPlan, *Reply) {
 	if session.reg.Status != regWaiting {
 		return refuse(conflictAsk(textNotWaiting, nil))

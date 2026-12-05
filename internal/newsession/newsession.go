@@ -98,9 +98,7 @@ type Choices struct {
 	Dry   bool     `json:"dry"`
 }
 
-// Started is a start's answer, as History's resume answers: ok, or why not with the line to
-// paste; a dry run's command; the host's id of a session started inside Conn; and the note the
-// terminal app gives when it opened the session somewhere other than the setting asked.
+// Started is a start's answer, as History's resume answers.
 type Started struct {
 	OK            bool    `json:"ok"`
 	ID            *string `json:"id,omitempty"`
@@ -237,7 +235,6 @@ func startedOf(opened launch.Opened) Started {
 		hostedID = &id
 	}
 
-	// A session that opened where the setting asked has no note: the key is left out.
 	var note *string
 	if opened.Note != "" {
 		note = &opened.Note

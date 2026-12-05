@@ -1,7 +1,4 @@
-// Package termapp holds the shapes Conn shares between the terminal apps a session can run in:
-// which app, the exact terminal in it, what Conn does there, and how opening a session went. It
-// is data and function values only. The apps fill them in, each in its own package (cmux, rex),
-// and the code that acts on a session picks the app's functions by Terminal.App.
+// Package termapp holds the shapes Conn shares between the terminal apps a session can run in.
 package termapp
 
 import (
@@ -21,7 +18,7 @@ const (
 	Rex App = "rex"
 )
 
-// Name is how texts name the app: "cmux", "Rex".
+// Name is how texts name the app.
 func (a App) Name() string {
 	if a == Rex {
 		return "Rex"
@@ -30,16 +27,14 @@ func (a App) Name() string {
 	return string(a)
 }
 
-// Terminal is the exact terminal a session runs in. cmux: Group is the workspace and Pane the
-// surface. Rex: both are the block.
+// Terminal is the exact terminal a session runs in (cmux: workspace and surface; Rex: the block).
 type Terminal struct {
 	App   App
 	Group string
 	Pane  string
 }
 
-// Ops are what Conn does with a session's terminal in one app. Read's Stdout is the last lines
-// of the screen joined by "\n", as `cmux read-screen` gives them.
+// Ops are what Conn does with a session's terminal in one app.
 type Ops struct {
 	Paste func(ctx context.Context, at Terminal, text string) run.Result
 	Type  func(ctx context.Context, at Terminal, text string) run.Result
@@ -55,7 +50,7 @@ type Apps struct {
 	Rex  Ops
 }
 
-// Of is the ops of app. It panics on an App no rule produces: that is a program bug.
+// Of is the ops of app. It panics on an unknown app.
 func (a Apps) Of(app App) Ops {
 	switch app {
 	case Cmux:
@@ -67,8 +62,7 @@ func (a Apps) Of(app App) Ops {
 	}
 }
 
-// Opened is how opening a session in an app went: ok, or why not with the command to paste
-// instead. Note is set when it opened somewhere other than asked.
+// Opened is how opening a session in an app went.
 type Opened struct {
 	OK            bool
 	Error         string

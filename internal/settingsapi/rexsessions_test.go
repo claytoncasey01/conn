@@ -133,8 +133,6 @@ func TestRexIsNotAskedForTheSettingsDocument(t *testing.T) {
 	}
 }
 
-// TestRexSessionsRunOnceAtATime: requests that arrive while Rex is asked share that answer, and
-// the next request after it asks again.
 func TestRexSessionsRunOnceAtATime(t *testing.T) {
 	t.Parallel()
 
@@ -184,9 +182,6 @@ func TestRexSessionsRunOnceAtATime(t *testing.T) {
 	}
 }
 
-// TestRecordedRexSessionsAnswers: what the route answers for each list Rex gives, or its error
-// (testdata/answers/settings.json, rexSessions), which the page's tests read as the server's
-// own bodies.
 func TestRecordedRexSessionsAnswers(t *testing.T) {
 	t.Parallel()
 
@@ -214,7 +209,6 @@ func TestRecordedRexSessionsAnswers(t *testing.T) {
 	}
 }
 
-// recordedSessions is a case's first argument: the sessions Rex lists, as id and label.
 func recordedSessions(t *testing.T, recorded answers.Case) []rex.Session {
 	t.Helper()
 
@@ -244,7 +238,6 @@ func recordedSessions(t *testing.T, recorded answers.Case) []rex.Session {
 	return listed
 }
 
-// member is the value at key, nil when the key is absent.
 func member(object *js.Object, key string) any {
 	value, _ := object.Get(key)
 

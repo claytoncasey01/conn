@@ -10,7 +10,6 @@ export interface ReviewStartResult {
   error?: string
   /** The session did not start, or sessions open as a command: a command to paste into a terminal */
   manualCommand?: string
-  /** The session opened somewhere other than where Settings asked: one muted line saying where */
   note?: string
 }
 

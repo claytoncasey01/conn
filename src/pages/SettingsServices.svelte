@@ -62,8 +62,6 @@
   let terminalApp = $state(untrack(() => view.settings.sessions.terminalApp))
   let rexPlacement = $state(untrack(() => view.settings.sessions.rexPlacement))
   let rexSession = $state(untrack(() => view.settings.sessions.rexSession))
-  // The draft is the card as it is on screen. "A session of my own" with none picked stays chosen through a reload; the dirty check and a save
-  // read it as a save sends it (sessionsSection), which is the conn session.
   const sessionsDraft = $derived<SessionsSettings>({ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession })
 
   // A draft nobody has touched follows what the server now holds (a save from another tab); an edited one stays.
@@ -228,13 +226,12 @@
     saving.sessions = false
     if (!r.ok) return void (saveError.sessions = r.error)
     apply(withSavedSection(view, 'sessions', body))
-    // The card shows what was saved: a Rex session of my own with none picked was saved as the conn session, and the line says so.
     showSessions(body)
     wrote.sessions = wroteSessions(body, unpicked)
     await reload()
   }
 
-  // ---- the Rex sessions: asked of the server once "A session of my own" in Rex is the choice on screen (never while the person keeps conn), and again only when the person presses RELOAD ----
+  // ---- the Rex sessions ----
   let rexList = $state<RexSession[]>([])
   let rexError = $state<string | null>(null)
   let rexAsking = $state(false)
@@ -247,7 +244,6 @@
     rexAsking = false
     rexAsked = true
     rexError = r.ok ? null : r.error
-    // A failed ask leaves no list, and the saved session is kept as it is (the save sends the draft whole).
     rexList = r.ok ? r.sessions : []
   }
   $effect(() => {

@@ -45,8 +45,7 @@ func PRView(ctx context.Context, cwd string, args []string) ([]byte, error) {
 const (
 	// statTimeout bounds `ps -o stat=` of one process.
 	statTimeout = 5 * time.Second
-	// statBytes caps what `ps -o stat=` of one process may print.
-	statBytes = 1 << 20
+	statBytes   = 1 << 20
 )
 
 // Stat is `ps -o stat= -p <pid>`: the process's state letters.

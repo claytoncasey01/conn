@@ -9,7 +9,6 @@ export interface EntryActionResult extends ActionResult {
   command?: string
   /** resume that could not open a workspace: a command to paste into a terminal */
   manualCommand?: string
-  /** resume that opened somewhere other than where Settings asked: one muted line saying where */
   note?: string
   /** summary: the state after the request, and whether it was taken (false: one is already generating) */
   state?: SummaryState

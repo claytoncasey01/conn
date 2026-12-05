@@ -207,7 +207,6 @@ export async function browseGithub(): Promise<Result<{ owners: Owner[]; failed: 
   }
 }
 
-/** The Rex sessions the server lists, for "A session of my own". Not ok when Rex could not be asked: `error` is why, in the server's words. */
 export async function getRexSessions(): Promise<Result<{ sessions: RexSession[] }>> {
   try {
     const r = await api('/api/settings/rex-sessions')

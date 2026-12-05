@@ -444,9 +444,7 @@ type resumed struct {
 	Command       *string `json:"command,omitempty"`
 	Error         *string `json:"error,omitempty"`
 	ManualCommand *string `json:"manualCommand,omitempty"`
-	// Note is what the terminal app says of a session it opened somewhere other than the
-	// setting asked.
-	Note *string `json:"note,omitempty"`
+	Note          *string `json:"note,omitempty"`
 }
 
 // ResumeSpec is what resumes an archived session: claude and its resume arguments
@@ -532,8 +530,6 @@ func (a *API) resume(ctx context.Context, sessionID string) (Reply, error) {
 	}}, nil
 }
 
-// resumedOK is the answer to a resume that opened: it carries the note of where, when the
-// session is not where the setting asked.
 func resumedOK(opened launch.Opened) resumed {
 	var note *string
 	if opened.Note != "" {

@@ -124,8 +124,6 @@ type dueRead struct {
 	readAt    float64
 }
 
-// dueReads are the waiting sessions in a terminal Conn found, not being read and not hidden,
-// last read 2 s ago or more.
 func (s *store) dueReads(now float64) []dueRead {
 	keys, runs := s.runKeys()
 	ready := []dueRead{}

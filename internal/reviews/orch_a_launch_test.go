@@ -161,9 +161,6 @@ func aLaunchOK(fakes *world) func(opts reviews.LaunchOpts) reviews.LaunchResult 
 	}
 }
 
-// A review that opened somewhere other than the settings asked answers the opener's note, and
-// one that opened as asked has no note key (testdata/answers/sessions/startnote.json, reviews,
-// which the page's tests read as the server's own bodies).
 func TestAReviewAnswersTheNoteOfWhereItOpened(t *testing.T) {
 	t.Parallel()
 

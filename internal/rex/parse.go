@@ -1,9 +1,4 @@
-// Package rex is the Rex terminal app. It opens a session in a new window of a Rex session, and
-// does what Conn does with a session's terminal there (paste, type, press Enter, read, focus,
-// close), as the shapes in termapp, by running the rex command. The part that needs no process
-// reads what rex answers in JSON and decides which Rex session a new Conn session opens in.
-// Every reader takes the reply's bytes and gives plain values, or ErrShape when the reply is not
-// the shape Conn was written against, so a change in Rex stops a read instead of misreading it.
+// Package rex opens and drives sessions in the Rex terminal app through the rex command.
 package rex
 
 import (
@@ -22,32 +17,16 @@ const (
 	// ConnLabel is the label of the Rex session Conn opens its sessions in.
 	ConnLabel = "conn"
 
-	// MaxSessions bounds how many sessions one session.list reply may hold, and so how many Rex
-	// sessions Settings offers to pick from.
+	// MaxSessions bounds the sessions one session.list reply may hold.
 	MaxSessions = 256
 
-	// maxClients bounds how many clients one client.list reply may hold.
 	maxClients = 1000
+	maxCount   = 1 << 30
+	goneNote   = "opened in the Rex session conn: the Rex session you picked is gone"
 
-	// maxCount bounds a count in a reply (a block's text length in bytes, a blob's id). Rex
-	// holds at most about 64 MiB of text for a block, so a count past this is not Rex's.
-	maxCount = 1 << 30
-
-	// goneNote is why a new session is not in the Rex session the person picked.
-	goneNote = "opened in the Rex session conn: the Rex session you picked is gone"
-
-	// unpickedNote is why a new session set to open in a Rex session of the person's own is not
-	// there: none is picked. The settings never hold that, so it is a guard.
-	unpickedNote = "opened in the Rex session conn: no Rex session is picked in Settings"
-
-	// kindApp is the info.kind of a client that is the Rex app.
-	kindApp = "app"
-	// transportLocal is the principal.transport of a client on this machine, through Rex's
-	// socket. Only such an app can be brought to the front here.
+	kindApp        = "app"
 	transportLocal = "unix"
-	// platformLocal is the info.platform of a Rex app that open -b can bring to the front.
-	platformLocal = "macos"
-	// stateConnected is the connection_state of a client that is still there.
+	platformLocal  = "macos"
 	stateConnected = "connected"
 )
 
@@ -60,25 +39,20 @@ var ErrNotText = errors.New("the screen read from Rex is not valid UTF-8 text")
 // ErrTooMany is that a reply from Rex lists more than Conn reads.
 var ErrTooMany = errors.New("the reply from Rex lists more than Conn reads")
 
-// Session is one Rex session from session.list. Label is empty for a session without one.
+// Session is one Rex session from session.list.
 type Session struct{ ID, Label string }
 
 // Placement is where a new session opens.
 type Placement struct {
-	// SessionID is the Rex session to open in, empty when the conn session must be created.
 	SessionID string
-	// Create is that the Rex session labelled ConnLabel is made first.
-	Create bool
-	// Note is why it is not where the setting asked, empty when it is.
-	Note string
+	Create    bool
+	Note      string
 }
 
-// shapeError is ErrShape with what was wrong.
 func shapeError(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrShape, fmt.Sprintf(format, args...))
 }
 
-// readObject is the reply as a JSON object.
 func readObject(raw []byte) (*js.Object, error) {
 	parsed, err := js.Parse(raw)
 	if err != nil {
@@ -93,14 +67,12 @@ func readObject(raw []byte) (*js.Object, error) {
 	return object, nil
 }
 
-// member is the value at key, nil when the key is absent.
 func member(object *js.Object, key string) any {
 	value, _ := object.Get(key)
 
 	return value
 }
 
-// stringField is the text at key.
 func stringField(object *js.Object, key string) (string, error) {
 	text, isText := member(object, key).(string)
 	if !isText {
@@ -110,7 +82,6 @@ func stringField(object *js.Object, key string) (string, error) {
 	return text, nil
 }
 
-// optionalString is the text at key, empty when the key is absent.
 func optionalString(object *js.Object, key string) (string, error) {
 	_, present := object.Get(key)
 	if !present {
@@ -120,7 +91,6 @@ func optionalString(object *js.Object, key string) (string, error) {
 	return stringField(object, key)
 }
 
-// countField is the whole number at key, from 0 up to maxCount.
 func countField(object *js.Object, key string) (int, error) {
 	number, isNumber := member(object, key).(float64)
 	if !isNumber {
@@ -135,7 +105,6 @@ func countField(object *js.Object, key string) (int, error) {
 	return int(number), nil
 }
 
-// listField is the array at key.
 func listField(object *js.Object, key string) ([]any, error) {
 	list, isList := member(object, key).([]any)
 	if !isList {
@@ -145,7 +114,6 @@ func listField(object *js.Object, key string) ([]any, error) {
 	return list, nil
 }
 
-// checkID is whether text is prefix followed by a lowercase UUID.
 func checkID(text, prefix string) error {
 	if !termapp.IsRexID(text, prefix) {
 		return shapeError("%q is not an id starting with %s", text, prefix)
@@ -154,8 +122,7 @@ func checkID(text, prefix string) error {
 	return nil
 }
 
-// ParseFormat reads the reply of the format call: the id of the text it made and the
-// text's length in raw bytes (its total).
+// ParseFormat reads the format call's reply: the text's id and its length in raw bytes.
 func ParseFormat(raw []byte) (int, int, error) {
 	object, err := readObject(raw)
 	if err != nil {
@@ -175,8 +142,7 @@ func ParseFormat(raw []byte) (int, int, error) {
 	return identifier, total, nil
 }
 
-// ParseBlob reads the reply of the blob_read call: a piece of the text, and whether it is the
-// last.
+// ParseBlob reads a blob_read reply: a piece of the text, and whether it is the last.
 func ParseBlob(raw []byte) (string, bool, error) {
 	object, err := readObject(raw)
 	if err != nil {
@@ -196,12 +162,7 @@ func ParseBlob(raw []byte) (string, bool, error) {
 	return data, eof, nil
 }
 
-// TailLines keeps the last lines of data and fails with ErrNotText when what it keeps is not
-// valid UTF-8. When cut is true the read began inside the text, so the first line may be cut and
-// everything up to the first newline is dropped (a text without a newline is then one possibly
-// cut line, and nothing is kept); when cut is false the first line is whole and is kept. One
-// final newline is not a line. Bytes in the lines dropped do not matter, because they are not
-// what is read. A line count under 1 is a bug in the caller.
+// TailLines keeps the last lines of data, dropping the first line when cut is true.
 func TailLines(data string, cut bool, lines int) (string, error) {
 	if lines < 1 {
 		panic(fmt.Sprintf("rex.TailLines: lines is %d, want at least 1", lines))
@@ -229,8 +190,7 @@ func TailLines(data string, cut bool, lines int) (string, error) {
 	return kept, nil
 }
 
-// ParseSessions reads session.list's reply, at most MaxSessions, else ErrTooMany. Each id is
-// listed once, else it is ErrShape: the ids are what Settings offers to pick from, one each.
+// ParseSessions reads session.list's reply, refusing too many sessions or a repeated id.
 func ParseSessions(raw []byte) ([]Session, error) {
 	object, err := readObject(raw)
 	if err != nil {
@@ -266,7 +226,6 @@ func ParseSessions(raw []byte) ([]Session, error) {
 	return sessions, nil
 }
 
-// readSession is one entry of session.list.
 func readSession(entry any) (Session, error) {
 	object, isObject := entry.(*js.Object)
 	if !isObject {
@@ -291,11 +250,7 @@ func readSession(entry any) (Session, error) {
 	return Session{ID: identifier, Label: label}, nil
 }
 
-// ParseAppClients reads client.list's reply and counts the clients that are connected and are
-// the Rex app on this machine: info.kind "app", principal.transport "unix", and info.platform
-// "macos" when it names one. A client without info, of another kind such as the command line, on
-// another machine, or that does not say how it connects is not counted: bringing Rex to the
-// front with none of those would start it. More than maxClients is ErrTooMany.
+// ParseAppClients counts the connected Rex apps on this machine in client.list's reply.
 func ParseAppClients(raw []byte) (int, error) {
 	object, err := readObject(raw)
 	if err != nil {
@@ -327,7 +282,6 @@ func ParseAppClients(raw []byte) (int, error) {
 	return apps, nil
 }
 
-// isAppClient is whether one entry of client.list is a connected Rex app on this machine.
 func isAppClient(entry any) (bool, error) {
 	object, isObject := entry.(*js.Object)
 	if !isObject {
@@ -356,8 +310,6 @@ func isAppClient(entry any) (bool, error) {
 	return isLocal(object, info)
 }
 
-// isLocal is whether an app client is on this machine: connected through Rex's socket, and on
-// macOS when its info names a platform.
 func isLocal(client, info *js.Object) (bool, error) {
 	platform, err := optionalString(info, "platform")
 	if err != nil {
@@ -379,7 +331,6 @@ func isLocal(client, info *js.Object) (bool, error) {
 	return transport == transportLocal && onMac, nil
 }
 
-// optionalObject is the object at key, and false when the key is absent.
 func optionalObject(object *js.Object, key string) (*js.Object, bool, error) {
 	value, present := object.Get(key)
 	if !present {
@@ -394,11 +345,7 @@ func optionalObject(object *js.Object, key string) (*js.Object, bool, error) {
 	return inner, true, nil
 }
 
-// ParseFormatWhole reads the format call's reply when the whole text fit in it: the text, and
-// true. Such a reply has eof true and the text in content, and no id to read the text from (an
-// empty screen, or a text no longer than the max_bytes asked). A total, when the reply has one,
-// must be the content's length in raw bytes, else it is ErrShape. A reply without eof, or with
-// eof false, is false: ParseFormat reads it.
+// ParseFormatWhole reads a format reply that holds the whole text, and false for any other.
 func ParseFormatWhole(raw []byte) (string, bool, error) {
 	object, err := readObject(raw)
 	if err != nil {
@@ -432,9 +379,6 @@ func ParseFormatWhole(raw []byte) (string, bool, error) {
 	return content, true, nil
 }
 
-// checkWholeTotal is whether the total a whole text's reply gives, when it gives one, is the
-// content's length in raw bytes: a content cut short, or with more than Rex counted, is not the
-// whole text.
 func checkWholeTotal(object *js.Object, content string) error {
 	_, present := object.Get("total")
 	if !present {
@@ -453,8 +397,7 @@ func checkWholeTotal(object *js.Object, content string) error {
 	return nil
 }
 
-// ParseNewTab reads the reply of rex new --json: the block of the tab the session was made
-// with, the first block of its first window.
+// ParseNewTab reads the block of the first tab from rex new --json's reply.
 func ParseNewTab(raw []byte) (string, error) {
 	object, err := readObject(raw)
 	if err != nil {
@@ -497,8 +440,7 @@ func ParseNewTab(raw []byte) (string, error) {
 	return block, nil
 }
 
-// ParseSessionID reads a reply that names one Rex session at its top, in session_id: block
-// inspect's (the session the block is in) and rex new --json's (the session it made).
+// ParseSessionID reads the Rex session id from rex's JSON reply.
 func ParseSessionID(raw []byte) (string, error) {
 	object, err := readObject(raw)
 	if err != nil {
@@ -518,18 +460,10 @@ func ParseSessionID(raw []byte) (string, error) {
 	return identifier, nil
 }
 
-// Place decides where a new session opens, from the setting (settings.PlaceConn or
-// settings.PlaceSession), the id of the session the person picked, and the sessions Rex has.
-// The conn setting, and any setting it does not know, opens in the first session labelled
-// ConnLabel, or says to make one. The session setting opens in the picked session, and falls
-// back to conn with a note saying why: none was picked, or it is gone.
+// Place decides which Rex session a new session opens in.
 func Place(placement, picked string, sessions []Session) Placement {
 	if placement != settings.PlaceSession {
 		return inConn(sessions, "")
-	}
-
-	if picked == "" {
-		return inConn(sessions, unpickedNote)
 	}
 
 	for _, session := range sessions {
@@ -541,7 +475,6 @@ func Place(placement, picked string, sessions []Session) Placement {
 	return inConn(sessions, goneNote)
 }
 
-// inConn is the placement in the conn session, with note.
 func inConn(sessions []Session, note string) Placement {
 	for _, session := range sessions {
 		if session.Label == ConnLabel {

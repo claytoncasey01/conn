@@ -29,9 +29,6 @@ func newOpener(cfg config.Config, store *settings.Store, host *pty.Host) launch.
 	})
 }
 
-// appOpeners are the terminal apps' openers. Each is made once, so Rex's keeps two opens apart
-// for the life of Conn; Rex is told where in Rex from the settings the start read, and cmux
-// needs none of them.
 func appOpeners(cfg config.Config) map[termapp.App]launch.AppOpener {
 	openCmux := cmux.Open(cfg.CmuxBin)
 	openRex := rex.Open(cfg.RexBin)

@@ -63,7 +63,6 @@
   let busy = $state(false)
   // What the row looked like when a press started a round: the note goes once the row no longer looks so
   let started = $state<StartedAt | null>(null)
-  // Where the session opened, when it is not where Settings asked: shown under the "Started" note
   let startedNote = $state('')
   $effect(() => {
     if (started) {

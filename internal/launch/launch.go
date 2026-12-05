@@ -1,17 +1,4 @@
-// Package launch starts the sessions Conn's modules open (an Open work build, a review, a
-// self-review, a resumed History session) where the person's settings say: on a terminal Conn
-// hosts, in a new window of the terminal app they name (a cmux workspace or a Rex window), or not
-// at all, with the command shown for the person to paste. No setting names a program: the
-// terminal app is cmux (CONN_CMUX) or Rex (CONN_REX) and the program is claude (CONN_CLAUDE),
-// each from the environment Conn was started with.
-//
-// A module says what to run as a pty.Spec: the program and its arguments as a list, never a
-// shell string, the folder, and a name. Nothing here adds a shell. The program runs as it is on
-// Conn's terminal, so the process Conn starts is the session's own (the session list finds a
-// hosted session by its process id). A terminal app is given the list too: Rex runs it as rex
-// run's own arguments, with no shell between, while cmux and a pasted line get it as one shell
-// line from argv.ShellLine, the only code that quotes for a shell, so a value cannot end its
-// word or run anything there either.
+// Package launch starts the sessions Conn's modules open where the person's settings say.
 package launch
 
 import (
@@ -58,8 +45,7 @@ var (
 // Opened is how a start went. OK is a session that started, inside Conn (HostedID is the host's
 // id for it) or in a terminal app. Otherwise ManualCommand is the line to paste, when there is
 // one, and Error says why (for WhereCommand, that the setting asks for the line). Place says
-// where it opened and Tried what a failed start tried, each as a log line words it. Note is what
-// the terminal app says of where it opened the session, when it is not where the setting asked.
+// where it opened and Tried what a failed start tried, each as a log line words it.
 type Opened struct {
 	OK            bool
 	Where         string
@@ -75,21 +61,17 @@ type Opened struct {
 // fails other than through Opened.
 type Opener func(ctx context.Context, spec pty.Spec) Opened
 
-// AppOpener opens a program and its arguments in a new window of one terminal app, given the
-// sessions settings the start read: Rex takes where in Rex from them, and cmux takes nothing.
+// AppOpener opens a program and its arguments in a new window of one terminal app.
 type AppOpener func(
 	ctx context.Context, saved settings.Sessions, name, dir string, args []string,
 ) termapp.Opened
 
 // Deps are what an Opener reads and calls.
 type Deps struct {
-	// Sessions are the sessions settings now: read once at each start, and that one value
-	// decides everything about the start.
+	// Sessions are the sessions settings now: read at each start.
 	Sessions func() settings.Sessions
 	// Start starts a session on a terminal Conn hosts (pty.Host.Start).
-	Start func(ctx context.Context, spec pty.Spec) (pty.ID, error)
-	// Openers open a command in a terminal app, by app: each app Conn can open a session in has
-	// one.
+	Start   func(ctx context.Context, spec pty.Spec) (pty.ID, error)
 	Openers map[termapp.App]AppOpener
 	// LookPath finds a program named without a folder, as exec.LookPath does.
 	LookPath func(file string) (string, error)
@@ -291,7 +273,6 @@ func findProgram(lookPath func(string) (string, error), program string) (string,
 	return found, nil
 }
 
-// places is what the logs say of a session opened in app, then of a start in app that failed.
 func places(app termapp.App) (string, string) {
 	switch app {
 	case termapp.Rex:
@@ -303,9 +284,6 @@ func places(app termapp.App) (string, string) {
 	panic(fmt.Sprintf("launch: no words for the terminal app %q", app.Name()))
 }
 
-// startInTerminal opens spec in a new window of the terminal app the settings where name, with
-// the program and its arguments and where itself; when the app fails, it leaves the line to
-// paste. An app with no opener is a bug in how Conn was built.
 func startInTerminal(
 	ctx context.Context, deps Deps, where settings.Sessions, spec pty.Spec,
 ) Opened {

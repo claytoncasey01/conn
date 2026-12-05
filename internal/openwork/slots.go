@@ -194,10 +194,6 @@ func (w *Work) openWorkspace(step *task, record *Record, slot *Leg, spec pty.Spe
 		"the command shown to start the session.")
 }
 
-// placed is where an open that worked opened the session, as a log line words it: with the
-// terminal app's note after it, as a clause of its own, when the session is not where the
-// setting asked. The note says "opened in" itself, so it is not put in brackets after a place
-// that does too.
 func placed(opened launch.Opened) string {
 	if opened.Note == "" {
 		return opened.Place

@@ -11,30 +11,24 @@ import (
 
 var errNoEnvironment = errors.New("no such process")
 
-// The ids a cmux terminal's environment holds, and the cmux app's own executable.
 const (
 	cmuxWorkspace  = "11111111-2222-3333-4444-555555555555"
 	cmuxSurface    = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
 	cmuxExecutable = "/Applications/cmux.app/Contents/MacOS/cmux"
 )
 
-// The block id a Rex terminal's environment holds, and the Rex app's own executable.
 const (
 	rexBlock      = "block:01234567-89ab-4cde-8f01-23456789abcd"
 	rexExecutable = "/Applications/Rex Server.app/Contents/MacOS/rex"
 )
 
-// The process chain the rows walk: the CLI 50, its shell 40, and above it 30.
 const (
-	cliPID    = 50
-	shellPID  = 40
-	parentPID = 30
-	// grandparentPID is above parentPID, for rows with two apps in the chain.
+	cliPID         = 50
+	shellPID       = 40
+	parentPID      = 30
 	grandparentPID = 20
 )
 
-// chainOf is a process chain from the CLI up: the CLI under a shell under near, which is under
-// far.
 func chainOf(near, far Proc) map[float64]Proc {
 	procs := chain(near)
 	procs[parentPID] = Proc{PPID: grandparentPID, Comm: near.Comm, Path: near.Path}
@@ -43,7 +37,6 @@ func chainOf(near, far Proc) map[float64]Proc {
 	return procs
 }
 
-// chain is a process chain from the CLI up: the CLI under a shell under parent.
 func chain(parent Proc) map[float64]Proc {
 	return map[float64]Proc{
 		cliPID:    {PPID: shellPID, Comm: "claude", Path: "claude"},
@@ -99,7 +92,6 @@ func TestTerminalOf(t *testing.T) {
 		{"a Rex block, with no Rex ancestor", rexIDs, underCmuxApp, nil, nil},
 		{"both ids, Rex nearer", both, chainOf(rexProc, cmuxProc), nil, rexTerminal},
 		{"both ids, cmux nearer", both, chainOf(cmuxProc, rexProc), nil, cmuxTerminal},
-		// The nearer app decides which ids count: the other app's ids never stand in for them.
 		{"Rex nearer, only cmux ids", cmuxIDs, chainOf(rexProc, cmuxProc), nil, nil},
 		{"Rex as an ancestor, no REX_BLOCK", []string{"HOME=/Users/me"}, chain(rexProc), nil, nil},
 		{"cmux nearer, only REX_BLOCK", rexIDs, chainOf(cmuxProc, rexProc), nil, nil},
@@ -119,7 +111,6 @@ func TestTerminalOf(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			// A session keeps its lookup, so each row has a session of its own.
 			session := newSession(Reg{
 				PID: cliPID, SessionID: "s", Cwd: "/work", Name: nil, Status: "idle",
 				WaitingFor: nil, StartedAt: nil, UpdatedAt: nil, StatusUpdatedAt: nil,
@@ -145,7 +136,6 @@ func TestTerminalOf(t *testing.T) {
 	}
 }
 
-// countingEnv is an environment reader that counts its reads.
 type countingEnv struct {
 	environment []string
 	reads       int

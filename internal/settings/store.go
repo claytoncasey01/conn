@@ -178,9 +178,7 @@ func buildRepoRefusal(atlassian Atlassian, allow []string) string {
 	return "atlassian.jira.buildRepo " + show(*buildRepo) + ": it is not an allowed repository"
 }
 
-// keptSessions is a sessions section as a PUT sent it, with each field it left out as saved: a
-// page that changes where sessions open keeps the resume switch, the advisor, the terminal app
-// and the Rex placement and session it did not send.
+// keptSessions is a sessions section as a PUT sent it, with each field it left out as saved.
 func keptSessions(sent, saved Sessions, body any) Sessions {
 	object, isObject := body.(*js.Object)
 	if !isObject {

@@ -22,35 +22,26 @@ import (
 )
 
 const (
-	// connSessionID is the session block_inspect.json puts the block in, labelled conn in
-	// session_list.json.
 	connSessionID = "session:00000000-0000-4000-8000-000000000002"
-	// newSessionID is the session new.json made.
-	newSessionID = "session:00000000-0000-4000-8000-000000000003"
+	newSessionID  = "session:00000000-0000-4000-8000-000000000003"
 
 	noAutostart = "--autostart=false"
 	formatArgs  = `{"format":"text","trim":true,"max_bytes":1}`
 	goneText    = "opened in the Rex session conn: the Rex session you picked is gone"
 
-	// cutChar is what Rex gives for each byte of a character a read starts inside.
 	cutChar = string(utf8.RuneError)
 
-	// oneAppReply is a client.list reply with one Rex app, on this machine.
 	oneAppReply = `{"clients":[{"connection_state":"connected","info":{"kind":"app"},` +
 		`"principal":{"transport":"unix"}}]}`
 )
 
-// errRexFailed is the error of a rex call that failed.
 var errRexFailed = errors.New("rex failed")
 
-// call is one call of the rex runner: its arguments and what it was given on stdin.
 type call struct {
 	args  []string
 	stdin string
 }
 
-// script is a rex runner that answers each call with the next of its replies, in order, and
-// keeps every call. A call past the last reply fails, so an extra call shows in the test.
 type script struct {
 	mu      sync.Mutex
 	replies []run.Result
@@ -73,7 +64,6 @@ func (s *script) run(_ context.Context, args []string, stdin string) run.Result 
 	return s.replies[len(s.calls)-1]
 }
 
-// argv is the arguments of every call, in order.
 func (s *script) argv() [][]string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -86,7 +76,6 @@ func (s *script) argv() [][]string {
 	return all
 }
 
-// front is a stand-in for bringing Rex to the front that counts its calls.
 type front struct {
 	mu     sync.Mutex
 	count  int
@@ -109,8 +98,6 @@ func (f *front) calls() int {
 	return f.count
 }
 
-// unexpectedFront is a stand-in for bringing Rex to the front where nothing may be: a call fails
-// the test.
 func unexpectedFront(t *testing.T) func(context.Context) run.Result {
 	t.Helper()
 
@@ -121,7 +108,6 @@ func unexpectedFront(t *testing.T) func(context.Context) run.Result {
 	}
 }
 
-// answered is a rex call that printed stdout and succeeded.
 func answered(stdout string) run.Result {
 	return run.Result{
 		Stdout: stdout, Stderr: "", Code: 0, Err: nil, Spawn: "", Killed: false, Signal: "",
@@ -129,7 +115,6 @@ func answered(stdout string) run.Result {
 	}
 }
 
-// failed is a rex call that printed stderr and exited 1.
 func failed(stderr string) run.Result {
 	return run.Result{
 		Stdout: "", Stderr: stderr, Code: 1, Err: errRexFailed, Spawn: "", Killed: false,
@@ -137,12 +122,10 @@ func failed(stderr string) run.Result {
 	}
 }
 
-// padded is a line of the blob_read fixtures: its number and four words of padding.
 func padded(number string) string {
 	return "line " + number + strings.Repeat(" padding", 4)
 }
 
-// fixture is the text of the fixture of that name.
 func fixture(t *testing.T, name string) string {
 	t.Helper()
 
@@ -154,7 +137,6 @@ func fixture(t *testing.T, name string) string {
 	return string(data)
 }
 
-// blob is a blob_read reply.
 func blob(t *testing.T, data string, total int, eof bool) run.Result {
 	t.Helper()
 
@@ -171,7 +153,6 @@ func blob(t *testing.T, data string, total int, eof bool) run.Result {
 	return answered(string(reply))
 }
 
-// blobArgs is the argv of a blob_read of the text with id 1 from offset.
 func blobArgs(offset string) []string {
 	return []string{
 		noAutostart, "block", "call", "-s", blockID, "blob_read", "-b", blockID,
@@ -179,22 +160,18 @@ func blobArgs(offset string) []string {
 	}
 }
 
-// formatCall is the argv of the format call.
 func formatCall() []string {
 	return []string{
 		noAutostart, "block", "call", "-s", blockID, "format", "-b", blockID, formatArgs,
 	}
 }
 
-// at is the terminal the tests act on: a Rex block.
 func at() termapp.Terminal {
 	return termapp.Terminal{App: termapp.Rex, Group: blockID, Pane: blockID}
 }
 
-// opCall is one call of an op on the terminal at.
 type opCall func(ctx context.Context, ops termapp.Ops) run.Result
 
-// opOn is one call of an op on the terminal given.
 type opOn func(ctx context.Context, ops termapp.Ops, terminal termapp.Terminal) run.Result
 
 func pasting(text string) opCall {
@@ -227,7 +204,6 @@ func closing(ctx context.Context, ops termapp.Ops) run.Result {
 	return ops.Close(ctx, at())
 }
 
-// inspectArgs is the argv of the block inspect call.
 func inspectArgs() []string {
 	return []string{noAutostart, "block", "inspect", "-s", blockID, blockID, "--json"}
 }
@@ -311,8 +287,6 @@ func TestOpsArgv(t *testing.T) {
 	}
 }
 
-// TestOpsRefuseATerminalThatIsNotABlock: rex falls back to Conn's own block, or the focused one,
-// when no block is named, so an op whose terminal names no Rex block calls nothing.
 func TestOpsRefuseATerminalThatIsNotABlock(t *testing.T) {
 	t.Parallel()
 
@@ -403,12 +377,11 @@ func TestReadReachesTheEnd(t *testing.T) {
 	keep := strings.Repeat("z", rex.MaxReadBytes-7) + "\nkeep"
 
 	tests := []struct {
-		name    string
-		format  string
-		replies []run.Result
-		lines   int
-		want    string
-		// wantOffsets are the offsets each blob_read is asked for.
+		name        string
+		format      string
+		replies     []run.Result
+		lines       int
+		want        string
 		wantOffsets []string
 	}{
 		{
@@ -501,7 +474,6 @@ func TestReadFailsShortOfTheEnd(t *testing.T) {
 	}
 }
 
-// TestReadFails: a read that cannot be trusted gives no text.
 func TestReadFails(t *testing.T) {
 	t.Parallel()
 
@@ -551,7 +523,6 @@ func TestReadFails(t *testing.T) {
 	}
 }
 
-// TestReadPassesOnRexsFailure: when rex fails, its own result, with what it said, is the read's.
 func TestReadPassesOnRexsFailure(t *testing.T) {
 	t.Parallel()
 
@@ -609,7 +580,6 @@ func TestPasteJSONIsEncoded(t *testing.T) {
 	}
 }
 
-// TestPasteRefusesTextThatIsNotUTF8: JSON would change such text, so nothing is pasted.
 func TestPasteRefusesTextThatIsNotUTF8(t *testing.T) {
 	t.Parallel()
 
@@ -625,12 +595,10 @@ func TestPasteRefusesTextThatIsNotUTF8(t *testing.T) {
 	}
 }
 
-// placed is the setting that asks for place, with picked as the session picked.
 func placed(place, picked string) rex.Setting {
 	return rex.Setting{Placement: place, Picked: picked}
 }
 
-// runArgs is the argv of the run call in session.
 func runArgs(session string) []string {
 	return []string{
 		noAutostart, "run", "-s", session, "--focus=false", "--cwd", "/work", "--label", "my-name",
@@ -638,10 +606,8 @@ func runArgs(session string) []string {
 	}
 }
 
-// newTab is the block of the empty tab new.json made with the session.
 const newTab = "block:00000000-0000-4000-8000-000000000013"
 
-// tabNote starts the note of a new conn session whose empty tab was not closed.
 const tabNote = "the new Rex session conn keeps an empty tab, which Conn could not close: "
 
 func TestOpenPlaces(t *testing.T) {
@@ -746,13 +712,8 @@ func TestOpenPlaces(t *testing.T) {
 	}
 }
 
-// listWait is how long a session.list of connMaker waits for a second open to list too.
 const listWait = 200 * time.Millisecond
 
-// connMaker is a rex with no conn session until rex new makes one. Each session.list waits for a
-// second one, at most listWait, so two opens that are not kept apart both list before either
-// makes the conn session. It holds no lock while it waits, so it never keeps two opens apart
-// itself.
 type connMaker struct {
 	mu     sync.Mutex
 	lists  int
@@ -794,7 +755,6 @@ func (m *connMaker) run(_ context.Context, args []string, _ string) run.Result {
 	return failed("no reply for " + strings.Join(args, " "))
 }
 
-// list answers session.list once a second list has come, or listWait has passed.
 func (m *connMaker) list() run.Result {
 	m.mu.Lock()
 	m.lists++
@@ -819,12 +779,9 @@ func (m *connMaker) list() run.Result {
 	return answered(`{"sessions":[]}`)
 }
 
-// newReply is what rex new answers: the session made, and its first tab.
 const newReply = `{"session_id":"` + newSessionID + `","initial_windows":[{"block_ids":["` +
 	newTab + `"]}]}`
 
-// TestOpensAtOnceMakeOneConnSession: two opens at once with no conn session make it once, and
-// both open in it.
 func TestOpensAtOnceMakeOneConnSession(t *testing.T) {
 	t.Parallel()
 
@@ -947,8 +904,6 @@ func TestOpenFailureOffersALine(t *testing.T) {
 	}
 }
 
-// TestAFailedRunClosesTheNewConnSessionsTab: a run that fails after rex new made the conn
-// session still closes its empty tab, since a later open finds the session and makes no other.
 func TestAFailedRunClosesTheNewConnSessionsTab(t *testing.T) {
 	t.Parallel()
 
@@ -975,8 +930,6 @@ func TestAFailedRunClosesTheNewConnSessionsTab(t *testing.T) {
 	}
 }
 
-// TestAnOpenWaitsNoLongerThanItsRequest: an open that waits behind another and whose request
-// ends first starts nothing, and says so with the line to paste.
 func TestAnOpenWaitsNoLongerThanItsRequest(t *testing.T) {
 	t.Parallel()
 
@@ -1096,7 +1049,6 @@ func TestFocus(t *testing.T) {
 	}
 }
 
-// checkFocusCalls checks the number of calls a focus made, and that none switched a window.
 func checkFocusCalls(t *testing.T, rexCalls *script, want int) {
 	t.Helper()
 
@@ -1111,8 +1063,6 @@ func checkFocusCalls(t *testing.T, rexCalls *script, want int) {
 	}
 }
 
-// TestFocusFails: a focus that fails says so, and brings nothing to the front before the block
-// is focused.
 func TestFocusFails(t *testing.T) {
 	t.Parallel()
 
@@ -1182,7 +1132,6 @@ func TestFocusFails(t *testing.T) {
 	}
 }
 
-// TestFocusWithNoAppSaysSo: the text the page shows is the reason.
 func TestFocusWithNoAppSaysSo(t *testing.T) {
 	t.Parallel()
 
@@ -1194,8 +1143,6 @@ func TestFocusWithNoAppSaysSo(t *testing.T) {
 	}
 }
 
-// TestCommandRunsTheProgram: Command runs bin itself with the stdin it is given, so a missing
-// program is a failed result and not a panic.
 func TestCommandRunsTheProgram(t *testing.T) {
 	t.Parallel()
 
@@ -1208,7 +1155,6 @@ func TestCommandRunsTheProgram(t *testing.T) {
 		t.Errorf("Stdout = %q, want the stdin given", got.Stdout)
 	}
 
-	// wantCode is the exit code: run.Result's -1 for a program that never started.
 	tests := []struct {
 		name     string
 		bin      string
@@ -1268,15 +1214,11 @@ func TestListSessions(t *testing.T) {
 	}
 }
 
-// errCommandFailed is the error run gives a program that exited with an error, naming the
-// command.
 var errCommandFailed = &run.Error{
 	Message: "Command failed: rex --autostart=false api call session.list", Code: 1, Spawn: "",
 	Killed: false,
 }
 
-// TestListSessionsFails: a failed list says why in rex's own first line, as an open's error
-// does, not in the words that name the command; a reply not in Rex's shape says so.
 func TestListSessionsFails(t *testing.T) {
 	t.Parallel()
 
@@ -1325,7 +1267,6 @@ func TestListSessionsFails(t *testing.T) {
 	}
 }
 
-// TestRexIsNeverStarted: every call any op or the opener makes tells rex not to start a server.
 func TestRexIsNeverStarted(t *testing.T) {
 	t.Parallel()
 
@@ -1358,7 +1299,6 @@ func TestRexIsNeverStarted(t *testing.T) {
 		t.Errorf("not opened: %+v", opened)
 	}
 
-	// The new conn session's empty tab closed, so the open took its whole way.
 	if opened.Note != "" {
 		t.Errorf("Note = %q, want none", opened.Note)
 	}
@@ -1374,8 +1314,6 @@ func TestRexIsNeverStarted(t *testing.T) {
 	}
 }
 
-// TestABlockInspectThatFailsStops: an op that needs the block's Rex session reads it first, and
-// when that read fails, the call that needs it is never made and Rex is not brought forward.
 func TestABlockInspectThatFailsStops(t *testing.T) {
 	t.Parallel()
 

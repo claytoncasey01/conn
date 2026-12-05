@@ -78,8 +78,7 @@ type Config struct {
 	ClaudeBin string
 	// CmuxBin is the cmux program sessions are read and typed into with (CONN_CMUX).
 	CmuxBin string
-	// RexBin is the rex program sessions are read and typed into with (CONN_REX).
-	RexBin string
+	RexBin  string
 	// ThemesUser is the user's own themes (and gallery installs), untrusted input.
 	ThemesUser string
 	// ThemeIndex is the Themes gallery's index repo, or "" when CONN_THEME_INDEX is off.
