@@ -1,0 +1,84 @@
+{
+  "clients": [
+    {
+      "client_id": "client:00000000-0000-4000-8000-000000000101",
+      "info": {
+        "kind": "app",
+        "platform": "macos",
+        "name": "Rex",
+        "version": "0.1.0-preview.38",
+        "label": "app-1"
+      },
+      "principal": {
+        "kind": "peer",
+        "transport": "unix",
+        "display": "uid 1000",
+        "uid": 1000,
+        "gid": 1000,
+        "pid": 1234
+      },
+      "connected_at": "2026-01-01T00:00:00Z",
+      "connection_state": "connected",
+      "session_ids": [
+        "session:00000000-0000-4000-8000-000000000001",
+        "session:00000000-0000-4000-8000-000000000002"
+      ]
+    },
+    {
+      "client_id": "client:00000000-0000-4000-8000-000000000102",
+      "principal": {
+        "kind": "peer",
+        "transport": "unix",
+        "display": "uid 1000",
+        "uid": 1000,
+        "gid": 1000,
+        "pid": 1234
+      },
+      "connected_at": "2026-01-01T00:00:00Z",
+      "connection_state": "connected"
+    },
+    {
+      "client_id": "client:00000000-0000-4000-8000-000000000103",
+      "info": {
+        "kind": "app",
+        "platform": "macos",
+        "name": "Rex",
+        "version": "0.1.0-preview.38",
+        "label": "app-2"
+      },
+      "principal": {
+        "kind": "peer",
+        "transport": "unix",
+        "display": "uid 1000",
+        "uid": 1000,
+        "gid": 1000,
+        "pid": 1234
+      },
+      "connected_at": "2026-01-01T00:00:00Z",
+      "connection_state": "connected",
+      "session_ids": [
+        "session:00000000-0000-4000-8000-000000000001",
+        "session:00000000-0000-4000-8000-000000000002"
+      ]
+    },
+    {
+      "client_id": "client:00000000-0000-4000-8000-000000000104",
+      "info": {
+        "kind": "cli",
+        "platform": "macos",
+        "name": "rex",
+        "version": "0.1.0-preview.25"
+      },
+      "principal": {
+        "kind": "peer",
+        "transport": "unix",
+        "display": "uid 1000",
+        "uid": 1000,
+        "gid": 1000,
+        "pid": 1234
+      },
+      "connected_at": "2026-01-01T00:00:00Z",
+      "connection_state": "connected"
+    }
+  ]
+}

@@ -44,7 +44,8 @@ status from Rex (#37), Rex's event stream (#38), jumping to a terminal (#39), gr
 - **Typing into a terminal Conn hasn't positively identified.** Text that lands in the wrong pane
   can run in a shell. Identification must be as strict as cmux's is today.
 - **A close that takes the person's own Rex session, or another window, with it.** Only the
-  session's own block is ever closed.
+  session's own block is ever closed, and the one empty tab of a `conn` session Conn has just
+  made (see "Opening a session").
 - **A read that can't be bounded,** or that hands the prompt parser half a line or a line from
   the wrong place. Every send's safety check depends on that read.
 - **Any change for someone who uses cmux.** The defaults keep today's behaviour, and a saved
@@ -176,7 +177,7 @@ newlines (`internal/ask/screen.go:193`, `internal/pty/screen.go:185`).
 
 1. `block call format {"format":"text","trim":true,"max_bytes":1}`. This gives `id` and `total`,
    in raw bytes.
-2. `block call blob_read {"id":…, "offset":…, "max_bytes":…}`, starting at `total − readBytes`
+2. `block call blob_read {"id":…, "offset":…, "max_bytes":…}`, starting at `total − maxReadBytes`
    and called again from where the last one stopped until it answers `eof: true`, at most
    `maxReadCalls` times.
    - `max_bytes` is measured on the JSON-encoded text, while `offset` and `total` count raw bytes.
@@ -197,8 +198,8 @@ Checked: `format` returns the oldest bytes first, and `blob_read` at an offset r
   session every 2 s, plus a read before each send) that's acceptable. Rex frees each result
   after about five minutes.
 
-- `readBytes` is a named constant. About 80 lines of a wide terminal is a few KiB, so 16 KiB gives
-  room. It stays under the 1 MiB output cap (`machine.go:48`).
+- `maxReadBytes` is a named constant. About 80 lines of a wide terminal is a few KiB, so 16 KiB
+  gives room. It stays under the 1 MiB output cap (`machine.go:48`).
 - The two calls are not atomic. A screen that changes between them is read again on the next
   pass, and every send already re-reads right before typing.
 - `trim` removes trailing spaces from each line. A golden file from a real Rex capture of a Claude permission
@@ -221,6 +222,15 @@ The opener takes the program and its arguments as a list (`pty.Spec`), not one s
 Where it goes is decided by a pure function from the setting and from `rex api call session.list`:
 
 - **conn:** the Rex session labelled `conn`. Create it with `rex new conn` when it doesn't exist.
+  (Amended in review.) `rex new` makes the session with one empty tab, named in its reply. Conn
+  closes that tab, and no other block, once `rex run` is done, whether or not the run worked: a
+  later open finds the session and makes no other, so the tab would otherwise stay. A tab Conn
+  cannot close is said in the start's note.
+- **One open at a time.** (Amended in review.) Two opens at once would both find no `conn`
+  session and each make one, so an open waits for the one ahead of it: at most as long as that
+  one may take (its four calls, each bounded), and no longer than its request lasts. One that
+  gives up started nothing, and says so with the line to paste.
+- **Rex is never started.** (Amended in review.) Every call passes `--autostart=false`.
 - **a session of their own:** the Rex session whose id the setting holds.
 - **Fallback:** if that session no longer exists, the new session opens in `conn`, and the result
   says so: "opened in the Rex session conn: the Rex session you picked is gone". This is the
@@ -348,8 +358,8 @@ These change together with the server:
 - The names: the terminal type and package, the operations, and the neutral package for session
   ids.
 - How Conn brings the Rex app to the front (bounded, and checked on this machine).
-- The value of `readBytes` (16 KiB suggested), and each Rex call's timeout and output cap, in line
-  with `cmuxTimeout` and `cmuxBytes`.
+- The value of `maxReadBytes` (16 KiB suggested), and each Rex call's timeout and output cap, in
+  line with `cmuxTimeout` and `cmuxBytes`.
 - How the work splits into PRs. A sensible order:
   1. the `REX_` prefix fix;
   2. moving the shared names;

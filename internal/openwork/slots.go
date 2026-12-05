@@ -171,7 +171,7 @@ func (w *Work) openWorkspace(step *task, record *Record, slot *Leg, spec pty.Spe
 	if opened.OK {
 		slot.ManualCommand = nil
 
-		w.log(record, logBuild, w.sessionNamed(record, slot)+" "+verb+" "+opened.Place)
+		w.log(record, logBuild, w.sessionNamed(record, slot)+" "+verb+" "+placed(opened))
 
 		return
 	}
@@ -192,6 +192,14 @@ func (w *Work) openWorkspace(step *task, record *Record, slot *Leg, spec pty.Spe
 
 	w.log(record, logError, "Could not open "+opened.Tried+where+" ("+opened.Error+"). Run "+
 		"the command shown to start the session.")
+}
+
+func placed(opened launch.Opened) string {
+	if opened.Note == "" {
+		return opened.Place
+	}
+
+	return opened.Place + "; " + opened.Note
 }
 
 // bodyRepo is the repository a RESUME SESSION, OPEN PR, FIX FAILING CHECKS or REMOVE WORKTREE

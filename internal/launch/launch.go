@@ -1,15 +1,4 @@
-// Package launch starts the sessions Conn's modules open (an Open work build, a review, a
-// self-review, a resumed History session) where the person's settings say: on a terminal Conn
-// hosts, in a new cmux workspace, or not at all, with the command shown for the person to paste.
-// No setting names a program: the terminal app is cmux (CONN_CMUX) and the program is claude
-// (CONN_CLAUDE), each from the environment Conn was started with.
-//
-// A module says what to run as a pty.Spec: the program and its arguments as a list, never a
-// shell string, the folder, and a name. Nothing here adds a shell. The program runs as it is on
-// Conn's terminal, so the process Conn starts is the session's own (the session list finds a
-// hosted session by its process id); cmux and a pasted line get the arguments as one
-// shell line from argv.ShellLine, the only code that quotes for a shell, so a value cannot end
-// its word or run anything there either.
+// Package launch starts the sessions Conn's modules open where the person's settings say.
 package launch
 
 import (
@@ -65,21 +54,25 @@ type Opened struct {
 	Tried         string
 	Error         string
 	ManualCommand string
+	Note          string
 }
 
 // Opener starts a session from spec where the settings say, and says how it went. It never
 // fails other than through Opened.
 type Opener func(ctx context.Context, spec pty.Spec) Opened
 
+// AppOpener opens a program and its arguments in a new window of one terminal app.
+type AppOpener func(
+	ctx context.Context, saved settings.Sessions, name, dir string, args []string,
+) termapp.Opened
+
 // Deps are what an Opener reads and calls.
 type Deps struct {
 	// Sessions are the sessions settings now: read at each start.
 	Sessions func() settings.Sessions
 	// Start starts a session on a terminal Conn hosts (pty.Host.Start).
-	Start func(ctx context.Context, spec pty.Spec) (pty.ID, error)
-	// Openers open a command in a terminal app, by app: each app Conn can open a session in has
-	// one.
-	Openers map[termapp.App]termapp.Opener
+	Start   func(ctx context.Context, spec pty.Spec) (pty.ID, error)
+	Openers map[termapp.App]AppOpener
 	// LookPath finds a program named without a folder, as exec.LookPath does.
 	LookPath func(file string) (string, error)
 	// Environ is the environment a hosted session starts from (the login environment);
@@ -96,7 +89,7 @@ func New(deps Deps) Opener {
 		if err != nil {
 			return Opened{
 				OK: false, Where: where.Where, HostedID: "", Place: "", Tried: triedFor(where),
-				Error: err.Error(), ManualCommand: "",
+				Error: err.Error(), ManualCommand: "", Note: "",
 			}
 		}
 
@@ -104,13 +97,13 @@ func New(deps Deps) Opener {
 		case settings.WhereInside:
 			return startInside(ctx, deps, spec)
 		case settings.WhereTerminal:
-			return startInTerminal(ctx, deps, spec)
+			return startInTerminal(ctx, deps, where, spec)
 		case settings.WhereCommand:
 			line, why := pasteOffer(spec)
 
 			return Opened{
 				OK: false, Where: settings.WhereCommand, HostedID: "", Place: "", Tried: "",
-				Error: commandShown + why, ManualCommand: line,
+				Error: commandShown + why, ManualCommand: line, Note: "",
 			}
 		}
 
@@ -230,7 +223,7 @@ func startInside(ctx context.Context, deps Deps, spec pty.Spec) Opened {
 
 		return Opened{
 			OK: false, Where: settings.WhereInside, HostedID: "", Place: "", Tried: triedInside,
-			Error: err.Error() + why, ManualCommand: line,
+			Error: err.Error() + why, ManualCommand: line, Note: "",
 		}
 	}
 
@@ -251,7 +244,7 @@ func startInside(ctx context.Context, deps Deps, spec pty.Spec) Opened {
 
 	return Opened{
 		OK: true, Where: settings.WhereInside, HostedID: hostedID, Place: placeInside,
-		Tried: "", Error: "", ManualCommand: "",
+		Tried: "", Error: "", ManualCommand: "", Note: "",
 	}
 }
 
@@ -280,10 +273,6 @@ func findProgram(lookPath func(string) (string, error), program string) (string,
 	return found, nil
 }
 
-// terminalApp is the app sessions open in until a setting names one.
-const terminalApp = termapp.Cmux
-
-// places is what the logs say of a session opened in app, then of a start in app that failed.
 func places(app termapp.App) (string, string) {
 	switch app {
 	case termapp.Rex:
@@ -295,21 +284,23 @@ func places(app termapp.App) (string, string) {
 	panic(fmt.Sprintf("launch: no words for the terminal app %q", app.Name()))
 }
 
-// startInTerminal opens spec in a new window of the terminal app, with the program and its
-// arguments; when the app fails, it leaves the line to paste. An app with no opener is a bug in
-// how Conn was built.
-func startInTerminal(ctx context.Context, deps Deps, spec pty.Spec) Opened {
-	open, found := deps.Openers[terminalApp]
+func startInTerminal(
+	ctx context.Context, deps Deps, where settings.Sessions, spec pty.Spec,
+) Opened {
+	app := termapp.App(where.TerminalApp)
+
+	open, found := deps.Openers[app]
 	if !found || open == nil {
-		panic(fmt.Sprintf("launch: no opener for the terminal app %q", terminalApp.Name()))
+		panic(fmt.Sprintf("launch: no opener for the terminal app %q", app.Name()))
 	}
 
-	opened := open(ctx, spec.Name, spec.Dir, spec.Argv)
-	place, tried := places(terminalApp)
+	opened := open(ctx, where, spec.Name, spec.Dir, spec.Argv)
+	place, tried := places(app)
 
 	return Opened{
 		OK: opened.OK, Where: settings.WhereTerminal, HostedID: "", Place: place,
 		Tried: tried, Error: opened.Error, ManualCommand: opened.ManualCommand,
+		Note: opened.Note,
 	}
 }
 
@@ -319,7 +310,7 @@ func triedFor(where settings.Sessions) string {
 	case settings.WhereInside:
 		return triedInside
 	case settings.WhereTerminal:
-		_, tried := places(terminalApp)
+		_, tried := places(termapp.App(where.TerminalApp))
 
 		return tried
 	}

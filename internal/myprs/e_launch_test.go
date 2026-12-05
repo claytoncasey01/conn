@@ -930,6 +930,29 @@ func TestELaunchTakesARelativeCommonDir(t *testing.T) {
 	}
 }
 
+func TestELaunchCarriesWhatTheOpenerSaid(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct{ name, note string }{
+		{"a note", "opened in the Rex session conn: the Rex session you picked is gone"},
+		{"no note", ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			rig := eNewRig(nil)
+			rig.opened = termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: tt.note}
+
+			got := eLaunchWith(rig, eOpts())
+			if !got.OK || got.Note != tt.note {
+				t.Errorf("%+v", got)
+			}
+		})
+	}
+}
+
 // TestELaunchStopsWhenTheRepliesFileCannotBeRemoved: a replies file the launch could not remove
 // (one the branch committed) would end the round at once, so the launch fails with why and
 // opens no session.

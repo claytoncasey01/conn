@@ -40,7 +40,7 @@ test('an ended hosted session can no longer be replied to, and says how it ended
   assert.equal(ended.exitCode, 143)
 })
 
-test('the reply box says an ended hosted session has ended, not that it has no cmux terminal', () => {
+test('the reply box says an ended hosted session has ended, not that it has no cmux or Rex terminal', () => {
   const source = readFileSync(new URL('./ReplyBox.svelte', import.meta.url), 'utf8')
   const hostedBranch = source.indexOf('{#if s.hosted}')
   assert.ok(hostedBranch > source.indexOf('{#if !s.canReply}'), 'the hosted case is inside the no-reply case')

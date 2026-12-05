@@ -30,7 +30,6 @@ func TestAppName(t *testing.T) {
 	}
 }
 
-// opsMarked is Ops whose Enter answers with mark, so a test can tell which Ops it was given.
 func opsMarked(mark string) termapp.Ops {
 	return termapp.Ops{
 		Paste: nil, Type: nil, Read: nil, Focus: nil, Close: nil,

@@ -30,6 +30,7 @@ const (
 	textControl     = "control characters are not sent"
 	textEndedMidway = "the session has ended while this was being sent; check its terminal " +
 		"for what reached it"
+	textNoTerminal = "this session is not running in a cmux or Rex terminal, so "
 )
 
 var (
@@ -184,8 +185,6 @@ func killMessage(err error) string {
 	return "kill() failed: " + name + ": " + strings.ToUpper(text[:1]) + text[1:]
 }
 
-// sendPlan is a send the loop allowed: to which process and terminal, or for a hosted session,
-// to which of the host's sessions.
 type sendPlan struct {
 	pid      float64
 	key      string
@@ -216,8 +215,7 @@ func (s *store) replyStart(pid string, text any) (sendPlan, *Reply) {
 
 	terminal := s.terminalOf(session)
 	if terminal == nil {
-		refused := failure(http.StatusConflict, "this session is not running in a cmux "+
-			"workspace, so there is no terminal to type into")
+		refused := failure(http.StatusConflict, textNoTerminal+"there is no terminal to type into")
 
 		return sendPlan{}, &refused
 	}
@@ -247,7 +245,6 @@ func (s *store) replyStart(pid string, text any) (sendPlan, *Reply) {
 	}, nil
 }
 
-// typeText pastes a message into a terminal's input box and presses Enter once.
 func (s *store) typeText(
 	ctx context.Context, terminal termapp.Terminal, message string,
 ) run.Result {

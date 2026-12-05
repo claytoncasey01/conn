@@ -30,6 +30,11 @@ test('a session opened in a terminal has no row id to open', () => {
   assert.deepEqual(started('terminal'), { ok: true })
 })
 
+test('a session opened somewhere other than the settings asked carries the note saying so', () => {
+  assert.deepEqual(started('terminalNote'), { ok: true, note: 'opened in the Rex session conn: the Rex session you picked is gone' })
+  assert.equal(started('terminal').note, undefined)
+})
+
 test('sessions set to open as a command give the line to paste', () => {
   const result = started('command')
   assert.equal(result.ok, false)

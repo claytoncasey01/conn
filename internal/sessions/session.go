@@ -17,6 +17,7 @@ import (
 const (
 	// cmuxApp ends the path of the cmux app's own executable.
 	cmuxApp = "/cmux.app/Contents/MacOS/cmux"
+	rexApp  = "/Rex Server.app/Contents/MacOS/rex"
 
 	jsonlExt  = ".jsonl"
 	metaExt   = ".meta.json"
@@ -31,21 +32,27 @@ const (
 // cmuxID is the shape of a cmux id, the whole of an entry's value.
 var cmuxID = regexp.MustCompile(`^[0-9A-Fa-f-]{36}$`)
 
-// terminalRule is how one app's terminal is recognised.
+func isRexBlock(value string) bool { return termapp.IsRexID(value, termapp.RexBlockPrefix) }
+
 type terminalRule struct {
 	app       termapp.App
-	ancestor  string         // the app's executable path ends with this
-	groupName string         // the environment entry holding Group
-	paneName  string         // the environment entry holding Pane
-	id        *regexp.Regexp // both values must match it whole
+	ancestor  string
+	groupName string
+	paneName  string
+	isID      func(value string) bool
 }
 
-// terminalRules are the apps a session's terminal can be found in, one row each.
 func terminalRules() []terminalRule {
-	return []terminalRule{{
-		app: termapp.Cmux, ancestor: cmuxApp, groupName: workspaceName, paneName: surfaceName,
-		id: cmuxID,
-	}}
+	return []terminalRule{
+		{
+			app: termapp.Cmux, ancestor: cmuxApp, groupName: workspaceName,
+			paneName: surfaceName, isID: cmuxID.MatchString,
+		},
+		{
+			app: termapp.Rex, ancestor: rexApp, groupName: rexBlockName, paneName: rexBlockName,
+			isID: isRexBlock,
+		},
+	}
 }
 
 // agentEntry is one subagent transcript being read.
@@ -79,7 +86,7 @@ type Session struct {
 	claim     *teamClaim
 	// hosted is the id the host issued when this is a session Conn hosts, else "". It is set
 	// from the host's own record of the process, never from what the process prints or holds,
-	// and such a session is never looked up as a cmux one.
+	// and such a session is never looked up in a terminal app.
 	hosted pty.ID
 }
 
@@ -281,9 +288,6 @@ func readMeta(path string) transcript.AgentMeta {
 	return meta
 }
 
-// nearestApp is the rule of the nearest app up the process tree, the process itself included:
-// the process runs in one of that app's terminals. The walk stops at a cycle, and at what a
-// hosted session started.
 func nearestApp(
 	pid float64, procs map[float64]Proc, hosted map[float64]pty.ID,
 ) (terminalRule, bool) {
@@ -312,8 +316,6 @@ func nearestApp(
 	return terminalRule{}, false
 }
 
-// terminalOf is a session's terminal (see Session.terminalOf), read with this machine's
-// processes and the host's running sessions.
 func (s *store) terminalOf(session *Session) *termapp.Terminal {
 	return session.terminalOf(s.procs, s.deps.Env, s.hosts.byPID)
 }
@@ -352,12 +354,12 @@ func (s *Session) terminalOf(
 		return nil
 	}
 
-	group, found := idOf(environment, rule.groupName, rule.id)
+	group, found := idOf(environment, rule.groupName, rule.isID)
 	if !found {
 		return nil
 	}
 
-	pane, found := idOf(environment, rule.paneName, rule.id)
+	pane, found := idOf(environment, rule.paneName, rule.isID)
 	if !found {
 		return nil
 	}
@@ -373,15 +375,15 @@ const (
 	surfaceName   = "CMUX_SURFACE_ID"
 )
 
-// idOf is the id an environment's entry name holds, its whole value matching shape, and false
-// for none.
-func idOf(environment []string, name string, shape *regexp.Regexp) (string, bool) {
+const rexBlockName = "REX_BLOCK"
+
+func idOf(environment []string, name string, isID func(value string) bool) (string, bool) {
 	value, found := environmentValue(environment, name)
 	if !found {
 		return "", false
 	}
 
-	if !shape.MatchString(value) {
+	if !isID(value) {
 		return "", false
 	}
 

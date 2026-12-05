@@ -83,8 +83,8 @@ func SharedAsk(found *ask.Ask, stamp float64) *ask.Ask {
 	return &shared
 }
 
-// readAsks starts reading the screen of every session the registry shows as waiting (and that
-// runs in a cmux surface). Each is read at most every 2 s, never by two reads at once, at most
+// readAsks starts reading the screen of every session the registry shows as waiting (and that runs
+// in a terminal Conn found). Each is read at most every 2 s, never by two reads at once, at most
 // maxReads together (the longest unread first). A read that hangs holds only its own session.
 func (s *store) readAsks(ctx context.Context, now float64) {
 	s.forgetAsks()
@@ -124,8 +124,6 @@ type dueRead struct {
 	readAt    float64
 }
 
-// dueReads are the waiting sessions in a cmux surface, not being read and not hidden, last read
-// 2 s ago or more.
 func (s *store) dueReads(now float64) []dueRead {
 	keys, runs := s.runKeys()
 	ready := []dueRead{}
@@ -385,8 +383,9 @@ func askKey(found *ask.Ask) string {
 }
 
 // askFor is what an ask is shown as: unchanged, or text only when another live session runs in
-// the same cmux workspace, or when the registry says the session waits on something other than
-// this kind of dialog. shared is the workspace check a caller already made (nil to make it now).
+// the same terminal group (a cmux workspace), or when the registry says the session waits on
+// something other than this kind of dialog. shared is the workspace check a caller already made
+// (nil to make it now).
 func (s *store) askFor(pid string, session *Session, found *ask.Ask, shared *bool) *ask.Ask {
 	if found == nil {
 		return nil
@@ -441,8 +440,8 @@ func (s *store) askOf(pid string, session *Session) *ask.Ask {
 }
 
 // sharesWorkspace is whether another live session runs in the same group of the same app as
-// terminal (a cmux workspace). Without lookup no terminal is looked up: a session whose terminal
-// has not been looked up yet counts as sharing it.
+// terminal (a cmux workspace; a Rex block is a group of its own). Without lookup no terminal is
+// looked up: a session whose terminal has not been looked up yet counts as sharing it.
 func (s *store) sharesWorkspace(pid string, terminal termapp.Terminal, lookup bool) bool {
 	for _, other := range s.order {
 		if other == pid {
@@ -450,7 +449,7 @@ func (s *store) sharesWorkspace(pid string, terminal termapp.Terminal, lookup bo
 		}
 
 		session := s.sessions[other]
-		// A hosted session runs on Conn's own terminal, in no cmux workspace.
+		// A hosted session runs on Conn's own terminal, in no terminal app's group.
 		if session.hosted != "" {
 			continue
 		}

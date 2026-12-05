@@ -176,6 +176,29 @@ func TestDLaunchGoesOnWhenTheExcludeLookupFails(t *testing.T) {
 	}
 }
 
+func TestDLaunchCarriesWhatTheOpenerSaid(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct{ name, note string }{
+		{"a note", "opened in the Rex session conn: the Rex session you picked is gone"},
+		{"no note", ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			rig := dNewRig()
+			rig.opened = termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: tt.note}
+
+			got := rig.launch(t, nil)
+			if !got.OK || got.Note != tt.note {
+				t.Errorf("Open = %+v", got)
+			}
+		})
+	}
+}
+
 // TestDLaunchCmuxFailureGivesTheManualCommand: the worktree is left, nothing is removed.
 func TestDLaunchCmuxFailureGivesTheManualCommand(t *testing.T) {
 	t.Parallel()

@@ -14,11 +14,11 @@ const textTypedJustNow = "something was typed into the session's terminal just n
 	"was closed"
 
 // Reviews' close of a finished review, for a session Conn hosts: the input box is read from the
-// host's screen, and the close is a stop through the host, never cmux. It is refused while the
-// box holds anything, while input was typed too shortly before the read for the screen to show
-// it, while another close of the same session runs, and, checked again in the session's write
-// turn as the stop is sent (pty.Host.StopIfStill), when input came after the read, a program
-// claude started holds the terminal, or the box no longer shows empty.
+// host's screen, and the close is a stop through the host, never a terminal app. It is refused
+// while the box holds anything, while input was typed too shortly before the read for the screen to
+// show it, while another close of the same session runs, and, checked again in the session's write
+// turn as the stop is sent (pty.Host.StopIfStill), when input came after the read, a program claude
+// started holds the terminal, or the box no longer shows empty.
 
 // hostedInputState is what a hosted session's input box shows (ask.PromptEmpty, PromptDraft or
 // PromptNone), or inputUnknown when the host does not hold it running or input was typed too
@@ -76,7 +76,7 @@ func (l *Loop) closeHosted(ctx context.Context, sessionID pty.ID) Reply {
 		return closeFailure(err)
 	}
 
-	// A cmux close takes the workspace away; a hosted one takes the row away.
+	// A terminal app's close takes the terminal away; a hosted one takes the row away.
 	err = l.forgetStopped(sessionID)
 	if err != nil {
 		return failure(http.StatusInternalServerError,

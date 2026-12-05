@@ -11,6 +11,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/origin"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/repos"
+	"github.com/claytoncasey01/conn/internal/rex"
 	"github.com/claytoncasey01/conn/internal/sessions"
 	"github.com/claytoncasey01/conn/internal/settings"
 	"github.com/claytoncasey01/conn/internal/termapp"
@@ -46,7 +47,7 @@ func newSessions(ctx context.Context, parts sessionParts, views tabViews) *sessi
 		Procs:     sessions.Procs,
 		Env:       sessions.Env,
 		PRView:    sessions.PRView,
-		Terminals: termapp.Apps{Cmux: cmux.Ops(cfg.CmuxBin), Rex: termapp.Ops{}},
+		Terminals: termapp.Apps{Cmux: cmux.Ops(cfg.CmuxBin), Rex: rex.Ops(cfg.RexBin)},
 		Stat:      sessions.Stat,
 		Kill:      sessions.Kill,
 		RepoOf:    reader.Of,

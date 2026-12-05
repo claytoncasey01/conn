@@ -11,7 +11,6 @@ import (
 
 const sessionID = "0f8fad5b-d9cb-469f-a165-70867728950e"
 
-// resumeCommand is the command that resumes id under name.
 func resumeCommand(id string, name *string) (string, error) {
 	args, err := sessionarg.ResumeArgs(id, name)
 	if err != nil {

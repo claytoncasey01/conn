@@ -7,7 +7,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/cmux"
 )
 
-// claudeContinue is the program and arguments the tests open.
 func claudeContinue() []string { return []string{"claude", "--continue"} }
 
 func TestOpenHandsBackTheCommandToPaste(t *testing.T) {

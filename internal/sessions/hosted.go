@@ -17,7 +17,8 @@ import (
 // once, so it leaves the list. A hosted claude registers like any other; its registry entry is
 // matched to it by the process id the host started, an exact lookup in the host's own record,
 // and from then on the entry's fields, transcripts and asks are the row's. Nothing a process
-// prints or holds in its environment can make a session hosted, or a hosted one a cmux one.
+// prints or holds in its environment can make a session hosted, or a hosted one a terminal
+// app's.
 
 // hostedState is what the store knows of the host's sessions, as the last tick read them.
 type hostedState struct {
@@ -94,7 +95,7 @@ func exitText(code *int) string {
 }
 
 // markHosted marks each registry session whose process is a running hosted program as that
-// hosted session. It is never looked up as a cmux one, and shares no cmux workspace.
+// hosted session. It is never looked up in a terminal app, and shares no terminal app's group.
 func (s *store) markHosted() {
 	for _, key := range s.order {
 		session := s.sessions[key]
@@ -217,8 +218,8 @@ func endedDetail(last snapshot.Detail, exitCode int) snapshot.Detail {
 }
 
 // readHostedAsks reads the screen of every waiting hosted session from the host's model of its
-// terminal, and keeps what it asks, as a cmux screen read does. The model is in memory, so it is
-// read on the loop, every time.
+// terminal, and keeps what it asks, as a terminal app's screen read does. The model is in memory,
+// so it is read on the loop, every time.
 func (s *store) readHostedAsks(now float64) {
 	if s.deps.Host == nil {
 		return

@@ -607,7 +607,6 @@ func TestCloseWorkspaceReadsTheScreenItself(t *testing.T) {
 	}
 }
 
-// A close cmux refuses names cmux and what it said.
 func TestAFailedCloseSaysCmuxWouldNotCloseIt(t *testing.T) {
 	t.Parallel()
 
@@ -633,7 +632,8 @@ func TestOpenTerminalSelectsTheWorkspace(t *testing.T) {
 	loop := start(t, fake)
 	read(t, loop)
 
-	if body(loop.OpenTerminal(t.Context(), "80")) != `{"ok":true}` {
+	opened := loop.OpenTerminal(t.Context(), "80")
+	if body(opened) != `{"ok":true,"text":"cmux workspace selected"}` {
 		t.Error("open terminal")
 	}
 
