@@ -34,6 +34,32 @@ type Terminal struct {
 	Pane  string
 }
 
+// Program states a terminal can report.
+const (
+	StateIdle    = "idle"
+	StateWorking = "working"
+	StateDone    = "done"
+	StateBlocked = "blocked"
+	StateError   = "error"
+)
+
+// What a blocked program can be waiting on.
+const (
+	KindPermission = "permission"
+	KindQuestion   = "question"
+	KindAuth       = "auth"
+)
+
+// Status is what the program in a terminal last reported about itself.
+type Status struct {
+	State     string
+	Kind      string
+	Msg       string
+	OwnerPID  float64
+	OwnerName string
+	UpdatedAt float64 // ms since the epoch
+}
+
 // Ops are what Conn does with a session's terminal in one app.
 type Ops struct {
 	Paste func(ctx context.Context, at Terminal, text string) run.Result
@@ -42,6 +68,8 @@ type Ops struct {
 	Read  func(ctx context.Context, at Terminal, lines int) run.Result
 	Focus func(ctx context.Context, at Terminal) run.Result
 	Close func(ctx context.Context, at Terminal) run.Result
+	// Nil for an app that keeps no status; nil, nil when the program reported none.
+	Status func(ctx context.Context, at Terminal) (*Status, error)
 }
 
 // Apps holds each app's ops.
