@@ -13,9 +13,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/myprs"
 	"github.com/claytoncasey01/conn/internal/reviews"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 // Launch against real git, a bare origin and its clones in
@@ -133,13 +133,13 @@ func (w *eGitWorld) deps() reviews.LaunchDeps {
 
 			return eRunGit(ctx, dir, args...)
 		},
-		Open: asCmux(func(_ context.Context, name, _, _ string) cmux.Opened {
+		Open: asCmux(func(_ context.Context, name, _ string, _ []string) termapp.Opened {
 			w.mu.Lock()
 			defer w.mu.Unlock()
 
 			w.opens = append(w.opens, name)
 
-			return cmux.Opened{OK: true, Error: "", ManualCommand: ""}
+			return termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: ""}
 		}),
 		Claude: "claude",
 		Write:  reviews.WriteLaunchFile, Unlink: reviews.UnlinkInOwnFolder,

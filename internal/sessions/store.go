@@ -14,6 +14,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/run"
 	"github.com/claytoncasey01/conn/internal/snapshot"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 const (
@@ -64,9 +65,8 @@ type Deps struct {
 	// RepoOf is the GitHub repo of a folder that exists, "" for none.
 	RepoOf func(folder string) string
 	// Upstream is the branch on origin a local branch tracks, "" for none.
-	Upstream func(cwd, branch string) string
-	// Cmux runs cmux with args (10 s at most).
-	Cmux func(ctx context.Context, args []string) run.Result
+	Upstream  func(cwd, branch string) string
+	Terminals termapp.Apps
 	// Stat is `ps -o stat= -p <pid>` (5 s at most).
 	Stat func(ctx context.Context, pid float64) run.Result
 	// Kill sends SIGTERM to a process.
@@ -230,7 +230,7 @@ func (s *store) tick(ctx context.Context) {
 	s.refreshProcs(now)
 
 	// The host's sessions are read before the registry, so a hosted session is known as one
-	// before anything can look it up as a cmux one.
+	// before anything can look it up in a terminal app.
 	changed := s.refreshHosted()
 
 	if s.refreshRegistry(ctx, now) {
@@ -757,7 +757,7 @@ func (s *store) build(ctx context.Context, now float64) Snapshot {
 		}
 
 		details = append(details, s.detail(ctx, session, now, keys, rowFacts{
-			id: key, canReply: s.cmuxOf(session) != nil,
+			id: key, canReply: s.terminalOf(session) != nil,
 			ask: s.askOf(key, session), hosted: false, exitCode: nil,
 		}))
 	}

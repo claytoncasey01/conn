@@ -12,8 +12,8 @@ export async function startSelf(repo: string, number: number, model: 'sonnet' | 
       headers: { 'x-conn': '1', 'content-type': 'application/json' },
       body: JSON.stringify(withAdvisor({ repo, number, model }, advisor)),
     })
-    const { ok, error, manualCommand } = parseEntryAction(r.status, await r.json().catch(() => null))
-    return { ok, ...(error && { error }), ...(manualCommand && { manualCommand }) }
+    const { ok, error, manualCommand, note } = parseEntryAction(r.status, await r.json().catch(() => null))
+    return { ok, ...(error && { error }), ...(manualCommand && { manualCommand }), ...(note && { note }) }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'request failed' }
   }

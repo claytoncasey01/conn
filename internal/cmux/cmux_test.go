@@ -1,91 +1,23 @@
 package cmux_test
 
 import (
-	"fmt"
-	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/claytoncasey01/conn/internal/cmux"
 )
 
-const sessionID = "0f8fad5b-d9cb-469f-a165-70867728950e"
-
-// resumeCommand is the command that resumes id under name.
-func resumeCommand(id string, name *string) (string, error) {
-	args, err := cmux.ResumeArgs(id, name)
-	if err != nil {
-		return "", fmt.Errorf("the resume arguments: %w", err)
-	}
-
-	return cmux.ResumeCommand(args), nil
-}
-
-func TestResumeCommand(t *testing.T) {
-	t.Parallel()
-
-	safe := regexp.MustCompile(
-		`^claude --resume ` + sessionID + ` --name [A-Za-z0-9_][A-Za-z0-9._-]*$`)
-
-	tests := []struct {
-		name *string
-		want string
-	}{
-		{new("PROJ-1893"), "claude --resume " + sessionID + " --name PROJ-1893"},
-		{nil, "claude --resume " + sessionID},
-		{new("a; rm -rf ~"), "claude --resume " + sessionID + " --name a-rm-rf"},
-		{new("$(whoami)"), "claude --resume " + sessionID + " --name whoami"},
-		{new(""), "claude --resume " + sessionID + " --name 0f8fad5b"},
-		{new("\u65e5\u672c\u8a9e"), "claude --resume " + sessionID + " --name 0f8fad5b"},
-		{new("---"), "claude --resume " + sessionID + " --name 0f8fad5b"},
-	}
-
-	for _, tt := range tests {
-		got, err := resumeCommand(sessionID, tt.name)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if got != tt.want {
-			t.Errorf("got %q, want %q", got, tt.want)
-		}
-	}
-
-	for _, hostile := range []string{
-		"`id`", "x\nrm -rf /", "it's", `say "hi"`, "-rf", "--dangerously-skip-permissions",
-		"a && b", "a|b", "../../etc", ".hidden", "a b",
-	} {
-		got, _ := resumeCommand(sessionID, &hostile)
-		if !safe.MatchString(got) {
-			t.Errorf("%q -> %q", hostile, got)
-		}
-	}
-
-	long, _ := resumeCommand(sessionID, new(strings.Repeat("a", 500)))
-	if len(long) >= 150 {
-		t.Errorf("a long name was not capped: %d", len(long))
-	}
-
-	for _, bad := range []string{
-		"", "../x", "abc", sessionID + ";ls", sessionID + "\n", " " + sessionID,
-		sessionID + "-extra",
-	} {
-		_, err := resumeCommand(bad, new("n"))
-		if err == nil {
-			t.Errorf("%q was taken as a session id", bad)
-		}
-	}
-}
+func claudeContinue() []string { return []string{"claude", "--continue"} }
 
 func TestOpenHandsBackTheCommandToPaste(t *testing.T) {
 	t.Parallel()
 
-	opened := cmux.Open("/usr/bin/true")(t.Context(), "n", "/tmp", "claude --continue")
+	opened := cmux.Open("/usr/bin/true")(t.Context(), "n", "/tmp", claudeContinue())
 	if !opened.OK {
 		t.Errorf("true failed: %+v", opened)
 	}
 
-	failed := cmux.Open("/usr/bin/false")(t.Context(), "n", "/tmp/it's here", "claude --continue")
+	failed := cmux.Open("/usr/bin/false")(t.Context(), "n", "/tmp/it's here", claudeContinue())
 	if failed.OK {
 		t.Fatal("false succeeded")
 	}
@@ -98,7 +30,7 @@ func TestOpenHandsBackTheCommandToPaste(t *testing.T) {
 		t.Error("no error")
 	}
 
-	missing := cmux.Open("/nonexistent/cmux")(t.Context(), "n", "/tmp", "claude --continue")
+	missing := cmux.Open("/nonexistent/cmux")(t.Context(), "n", "/tmp", claudeContinue())
 	if missing.OK {
 		t.Error("a missing binary succeeded")
 	}
@@ -116,10 +48,12 @@ func TestOpenHandsBackTheCommandToPaste(t *testing.T) {
 func TestCmuxIsNotGivenACommandItCannotTypeSafely(t *testing.T) {
 	t.Parallel()
 
-	for _, command := range []string{"claude --name '\u0112x'", "claude --name 'a\u2028b'"} {
-		opened := cmux.Open("/usr/bin/true")(t.Context(), "n", "/tmp", command)
+	for _, args := range [][]string{
+		{"claude", "--name", "\u0112x"}, {"claude", "--name", "a\u2028b"},
+	} {
+		opened := cmux.Open("/usr/bin/true")(t.Context(), "n", "/tmp", args)
 		if opened.OK {
-			t.Errorf("%q was handed to cmux", command)
+			t.Errorf("%q was handed to cmux", args)
 		}
 
 		if !strings.Contains(opened.Error, "printable ASCII") {
@@ -141,7 +75,7 @@ func TestCmuxIsNotGivenACommandItCannotTypeSafely(t *testing.T) {
 func TestCmuxIsHandedAFolderAsAnArgument(t *testing.T) {
 	t.Parallel()
 
-	opened := cmux.Open("/usr/bin/true")(t.Context(), "n", "/tmp/Jos\u00e9", "claude --continue")
+	opened := cmux.Open("/usr/bin/true")(t.Context(), "n", "/tmp/Jos\u00e9", claudeContinue())
 	if !opened.OK {
 		t.Errorf("not opened: %+v", opened)
 	}

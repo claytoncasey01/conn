@@ -379,7 +379,12 @@ func (r *Reviews) launch(
 
 	r.recordLaunch(target, chosen.model, name, result, true)
 
-	return okReply("name", name), nil
+	reply := okReply("name", name)
+	if result.Note != "" {
+		reply.Body.Set("note", result.Note)
+	}
+
+	return reply, nil
 }
 
 // launchedByHand is a launch whose worktree is ready and whose session the person starts from the

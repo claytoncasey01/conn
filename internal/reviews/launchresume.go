@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/pty"
+	"github.com/claytoncasey01/conn/internal/sessionarg"
 )
 
 // resumeFixedArguments are the arguments of a resumed review session besides its rules:
@@ -83,8 +83,8 @@ func ResumeAtLaunch(rule ResumeRule, name, worktree, sessionID string) (pty.Spec
 func ResumeArgs(sessionID, name, model string, pattern *regexp.Regexp, disallowed []string) (
 	[]string, error,
 ) {
-	if !cmux.IsSessionID(sessionID) {
-		return nil, cmux.ErrNotSessionID
+	if !sessionarg.IsSessionID(sessionID) {
+		return nil, sessionarg.ErrNotSessionID
 	}
 
 	if !pattern.MatchString(name) {

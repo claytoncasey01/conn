@@ -138,6 +138,10 @@ linters:
         linters:
           - contextcheck
         text: "api->work->"
+      # Rex's control API names its JSON keys in snake_case.
+      - path: internal/rex/
+        linters:
+          - tagliatelle
       # macOS names a pseudo-terminal's program side only through TIOCPTYGNAME, which fills a
       # buffer; x/sys/unix has no wrapper for it, so this one ioctl passes the buffer's address.
       - path: internal/pty/terminal_darwin\.go

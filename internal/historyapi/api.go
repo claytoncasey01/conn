@@ -16,13 +16,13 @@ import (
 	"time"
 
 	"github.com/claytoncasey01/conn/internal/archive"
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/config"
 	"github.com/claytoncasey01/conn/internal/history"
 	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/launch"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/repos"
+	"github.com/claytoncasey01/conn/internal/sessionarg"
 )
 
 const (
@@ -211,7 +211,7 @@ func (a *API) Handle(ctx context.Context, route Route, params url.Values, body *
 	}
 
 	// Checked before the id touches the database, a file or a command.
-	if !cmux.IsSessionID(route.ID) {
+	if !sessionarg.IsSessionID(route.ID) {
 		return bad(http.StatusBadRequest, "not a session id"), nil
 	}
 
@@ -444,19 +444,20 @@ type resumed struct {
 	Command       *string `json:"command,omitempty"`
 	Error         *string `json:"error,omitempty"`
 	ManualCommand *string `json:"manualCommand,omitempty"`
+	Note          *string `json:"note,omitempty"`
 }
 
 // ResumeSpec is what resumes an archived session: claude and its resume arguments
-// (cmux.ResumeArgs), in the session's folder, under name.
+// (sessionarg.ResumeArgs), in the session's folder, under name.
 func ResumeSpec(claude string, args []string, folder, name string) pty.Spec {
 	return pty.Spec{Argv: append([]string{claude}, args...), Dir: folder, Env: nil, Name: name}
 }
 
 // resumeArgs are the arguments claude resumes sessionID with in folder, under name (nil for
-// none): the rules a session there is held to, then cmux.ResumeArgs. The rules' list ends at
+// none): the rules a session there is held to, then sessionarg.ResumeArgs. The rules' list ends at
 // --resume, the next option.
 func (a *API) resumeArgs(sessionID string, name *string, folder string) ([]string, error) {
-	args, err := cmux.ResumeArgs(sessionID, name)
+	args, err := sessionarg.ResumeArgs(sessionID, name)
 	if err != nil {
 		return nil, fmt.Errorf("resuming session %q: %w", sessionID, err)
 	}
@@ -495,10 +496,10 @@ func (a *API) resume(ctx context.Context, sessionID string) (Reply, error) {
 
 	if a.deps.Dry() {
 		dry := true
-		command := cmux.ResumeCommand(args)
+		command := sessionarg.ResumeCommand(args)
 
 		return Reply{Code: http.StatusOK, Body: resumed{
-			OK: true, Dry: &dry, Command: &command, Error: nil, ManualCommand: nil,
+			OK: true, Dry: &dry, Command: &command, Error: nil, ManualCommand: nil, Note: nil,
 		}}, nil
 	}
 
@@ -507,7 +508,7 @@ func (a *API) resume(ctx context.Context, sessionID string) (Reply, error) {
 	a.mutex.Unlock()
 
 	opened := a.deps.Open(ctx, ResumeSpec(a.deps.Claude, args, info.Cwd,
-		cmux.WorkspaceName(info.Name, sessionID)))
+		sessionarg.SafeName(info.Name, sessionID)))
 
 	a.mutex.Lock()
 	delete(a.opening, sessionID)
@@ -519,17 +520,25 @@ func (a *API) resume(ctx context.Context, sessionID string) (Reply, error) {
 	a.mutex.Unlock()
 
 	if opened.OK {
-		return Reply{
-			Code: http.StatusOK,
-			Body: resumed{OK: true, Dry: nil, Command: nil, Error: nil, ManualCommand: nil},
-		}, nil
+		return Reply{Code: http.StatusOK, Body: resumedOK(opened)}, nil
 	}
 
 	// The request worked and the person has the command to paste.
 	return Reply{Code: http.StatusOK, Body: resumed{
 		OK: false, Dry: nil, Command: nil,
-		Error: &opened.Error, ManualCommand: &opened.ManualCommand,
+		Error: &opened.Error, ManualCommand: &opened.ManualCommand, Note: nil,
 	}}, nil
+}
+
+func resumedOK(opened launch.Opened) resumed {
+	var note *string
+	if opened.Note != "" {
+		note = &opened.Note
+	}
+
+	return resumed{
+		OK: true, Dry: nil, Command: nil, Error: nil, ManualCommand: nil, Note: note,
+	}
 }
 
 // resumable is why a session cannot be resumed now, or nil.

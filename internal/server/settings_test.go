@@ -496,6 +496,8 @@ func TestEachRouteHasOneMethod(t *testing.T) {
 		{method: http.MethodPost, target: "/api/settings/github", want: notAllowed},
 		{method: http.MethodGet, target: "/api/settings/browse", want: http.StatusMethodNotAllowed},
 		{method: http.MethodPut, target: "/api/settings/browse", want: http.StatusMethodNotAllowed},
+		{method: http.MethodPost, target: "/api/settings/rex-sessions", want: notAllowed},
+		{method: http.MethodPut, target: "/api/settings/rex-sessions", want: notAllowed},
 		{method: http.MethodPut, target: "/api/settings/nope", want: http.StatusNotFound},
 		{method: http.MethodPut, target: "/api/settings/", want: http.StatusNotFound},
 		{method: http.MethodPut, target: "/api/settings/%72epos", want: http.StatusNotFound},

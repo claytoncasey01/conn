@@ -607,6 +607,22 @@ func TestCloseWorkspaceReadsTheScreenItself(t *testing.T) {
 	}
 }
 
+func TestAFailedCloseSaysCmuxWouldNotCloseIt(t *testing.T) {
+	t.Parallel()
+
+	fake := newWorld(t)
+	fake.cmuxSession(74, "w74", "idle", "", idleBox, 1)
+	fake.term.failing["workspace"] = "Error: gone"
+
+	loop := start(t, fake)
+	read(t, loop)
+
+	failed := loop.CloseWorkspace(t.Context(), "74")
+	if body(failed) != `{"error":"cmux would not close it: Error: gone"}` {
+		t.Errorf("a failed close: %s", body(failed))
+	}
+}
+
 func TestOpenTerminalSelectsTheWorkspace(t *testing.T) {
 	t.Parallel()
 
@@ -616,7 +632,8 @@ func TestOpenTerminalSelectsTheWorkspace(t *testing.T) {
 	loop := start(t, fake)
 	read(t, loop)
 
-	if body(loop.OpenTerminal(t.Context(), "80")) != `{"ok":true}` {
+	opened := loop.OpenTerminal(t.Context(), "80")
+	if body(opened) != `{"ok":true,"text":"cmux workspace selected"}` {
 		t.Error("open terminal")
 	}
 

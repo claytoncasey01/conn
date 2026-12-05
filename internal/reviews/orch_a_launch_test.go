@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	recorded "github.com/claytoncasey01/conn/internal/answers"
 	"github.com/claytoncasey01/conn/internal/reviews"
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
@@ -157,6 +158,31 @@ func aLaunchOK(fakes *world) func(opts reviews.LaunchOpts) reviews.LaunchResult 
 			OK: true, Worktree: worktreeOf(fakes.dir, opts.Repo, opts.Number), Error: "",
 			ManualCommand: "",
 		}
+	}
+}
+
+func TestAReviewAnswersTheNoteOfWhereItOpened(t *testing.T) {
+	t.Parallel()
+
+	for _, each := range recorded.Load(t, "sessions/startnote.json", "reviews") {
+		note := recorded.String(t, each, 0)
+
+		t.Run(note, func(t *testing.T) {
+			t.Parallel()
+
+			tab, fakes := aReady(t, setupOpts{})
+
+			fakes.with(func(fakes *world) {
+				fakes.launchResult = func(opts reviews.LaunchOpts) reviews.LaunchResult {
+					return reviews.LaunchResult{
+						OK: true, Worktree: worktreeOf(fakes.dir, opts.Repo, opts.Number),
+						Error: "", ManualCommand: "", Note: note,
+					}
+				}
+			})
+
+			recorded.Check(t, each, aStart(t, tab, worldRepo, "7", aSonnet).Body)
+		})
 	}
 }
 

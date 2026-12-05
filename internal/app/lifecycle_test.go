@@ -15,11 +15,11 @@ import (
 	"time"
 
 	"github.com/claytoncasey01/conn/internal/app"
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/history"
 	"github.com/claytoncasey01/conn/internal/hosted"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/secret"
+	"github.com/claytoncasey01/conn/internal/sessionarg"
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
@@ -152,11 +152,11 @@ func (w lifeWorld) record(index int) hosted.Record {
 func (w lifeWorld) resumeSpec(index int) pty.Spec {
 	session := w.sessions[index]
 	name := session.name
-	args, _ := cmux.ResumeArgs(session.id, &name)
+	args, _ := sessionarg.ResumeArgs(session.id, &name)
 
 	return pty.Spec{
 		Argv: append([]string{claudeProgram}, args...), Dir: session.folder, Env: nil,
-		Name: cmux.WorkspaceName(name, session.id),
+		Name: sessionarg.SafeName(name, session.id),
 	}
 }
 

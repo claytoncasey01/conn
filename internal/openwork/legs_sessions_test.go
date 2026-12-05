@@ -227,6 +227,31 @@ func TestTheSplitLayoutOpensOneSessionPerWorktree(t *testing.T) {
 	}
 }
 
+func TestTheNoteOfWhereASessionOpenedFollowsThePlaceInTheLogLine(t *testing.T) {
+	t.Parallel()
+
+	const note = "opened in the Rex session conn: the Rex session you picked is gone"
+
+	tests := []struct{ name, note, want string }{
+		{"a note", note, "opened in a new cmux workspace; " + note},
+		{"no note", "", "opened in a new cmux workspace"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			made, _ := legsWorld(t, "split", askingFields)
+			made.openNote = tt.note
+			answered(t, made)
+
+			record := made.record("PROJ-1")
+			line := "Session PROJ-1 in " + record.Repos[0].Repo + " " + tt.want
+			same(t, "log", made.hasLog(line), true)
+		})
+	}
+}
+
 func TestACmuxFailureLeavesTheCommandOnThatSessionOnly(t *testing.T) {
 	t.Parallel()
 

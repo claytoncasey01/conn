@@ -49,7 +49,9 @@ order is: safety, then performance, then the developer's experience.
   puts the qualifier first (`maxBodyBytes`, `maxPatterns`, `defaultCloseMinutes`), never
   `bodyBytesMax`. A `time.Duration` already carries its unit, so it is named for what it bounds
   (`summaryTimeout`).
-- **Comments are sentences that say why.** A capital letter and a full stop; the code says what.
+- **Comments only where absolutely necessary.** Names and code say what and why; a comment is
+  for what they cannot say, as one short sentence. A comment never stands in for doing it right:
+  fix a shortcut, a dead branch or a known gap rather than explain it.
 - **Set library options explicitly.** When building an `http.Server`, an `exec.Cmd` or similar,
   name every limit even when the value is the default, so each limit is a decision made where it
   is used.
@@ -101,7 +103,7 @@ order is: safety, then performance, then the developer's experience.
 - **Fixtures live in `testdata/`.** A contract (a prompt, a file format) has a golden file there,
   and a deliberate change rewrites it with `CONN_UPDATE_GOLDEN=1 go test ./...`, so the review
   shows its diff.
-- **Every package and exported name has a doc comment.**
+- **Every package and exported name has a doc comment**, as lint requires: one short line.
 
 ### Enforced by tooling
 
@@ -122,4 +124,5 @@ check, so the two sides cannot drift apart.
 
 - A commit subject says what changes, in plain English.
 - A pull request says what changed and why, and how it was verified.
+- A plan is not committed as a file unless asked for.
 - Nothing names an organization a checkout is used at: see `.company-terms` in the README.
