@@ -41,15 +41,15 @@ func TestParseStatus(t *testing.T) {
 	t.Parallel()
 
 	working := &termapp.Status{
-		State: termapp.StateWorking, Kind: "", Msg: "Running the Go tests", OwnerPID: 8518,
+		State: termapp.StateWorking, Kind: "", Message: "Running the Go tests", OwnerPID: 8518,
 		OwnerName: "2.1.333", UpdatedAt: millisOf(t, "2026-12-05T14:04:31.171328-05:00"),
 	}
 	blocked := &termapp.Status{
-		State: termapp.StateBlocked, Kind: termapp.KindPermission, Msg: "", OwnerPID: 10706,
+		State: termapp.StateBlocked, Kind: termapp.KindPermission, Message: "", OwnerPID: 10706,
 		OwnerName: "2.1.337", UpdatedAt: millisOf(t, "2026-12-05T14:13:23.8713-05:00"),
 	}
 	unowned := &termapp.Status{
-		State: termapp.StateIdle, Kind: "", Msg: "", OwnerPID: 0, OwnerName: "",
+		State: termapp.StateIdle, Kind: "", Message: "", OwnerPID: 0, OwnerName: "",
 		UpdatedAt: millisOf(t, "2026-12-05T14:04:31Z"),
 	}
 

@@ -20,7 +20,7 @@ type rexReport struct {
 	status     string
 	waitingFor *string
 	stamp      float64
-	msg        string
+	message    string
 	heard      float64
 }
 
@@ -73,12 +73,12 @@ func reportOf(reg Reg, comm string, found *termapp.Status, heard float64) *rexRe
 	}
 
 	report := rexReport{
-		status: regIdle, waitingFor: nil, stamp: found.UpdatedAt, msg: "", heard: heard,
+		status: regIdle, waitingFor: nil, stamp: found.UpdatedAt, message: "", heard: heard,
 	}
 
 	switch found.State {
 	case termapp.StateWorking:
-		report.status, report.msg = regBusy, found.Msg
+		report.status, report.message = regBusy, found.Message
 	case termapp.StateBlocked:
 		report.status, report.waitingFor = regWaiting, waitingForKind(found.Kind)
 	}
@@ -152,7 +152,10 @@ func (s *store) readStatuses(ctx context.Context, now float64) {
 		}
 	}
 
-	due := s.dueStatuses(now)
+	keys, runs := s.runKeys()
+	s.expireReports(now, keys, runs)
+
+	due := s.dueStatuses(now, keys, runs)
 	slices.SortStableFunc(due, func(left, right dueStatus) int {
 		return cmp.Compare(left.readAt, right.readAt)
 	})
@@ -166,10 +169,7 @@ func (s *store) readStatuses(ctx context.Context, now float64) {
 }
 
 // A report no read can refresh is dropped, so the registry decides rather than an old report.
-func (s *store) dueStatuses(now float64) []dueStatus {
-	keys, runs := s.runKeys()
-	due := []dueStatus{}
-
+func (s *store) expireReports(now float64, keys map[string]bool, runs []Run) {
 	for _, pid := range s.order {
 		session := s.sessions[pid]
 		if session.rex != nil && now-session.rex.heard > maxReportAgeMs {
@@ -180,10 +180,23 @@ func (s *store) dueStatuses(now float64) []dueStatus {
 			continue
 		}
 
+		if _, status := s.statusOf(session); status == nil || s.hidden(session, keys, runs) {
+			s.applyReport(session, nil)
+		}
+	}
+}
+
+func (s *store) dueStatuses(now float64, keys map[string]bool, runs []Run) []dueStatus {
+	due := []dueStatus{}
+
+	for _, pid := range s.order {
+		session := s.sessions[pid]
+		if s.statuses.reading[pid] {
+			continue
+		}
+
 		terminal, status := s.statusOf(session)
 		if status == nil || s.hidden(session, keys, runs) {
-			s.applyReport(session, nil)
-
 			continue
 		}
 
@@ -264,7 +277,7 @@ func reportChanged(before, after *rexReport) bool {
 		return before != after
 	}
 
-	if before.status != after.status || before.msg != after.msg {
+	if before.status != after.status || before.message != after.message {
 		return true
 	}
 

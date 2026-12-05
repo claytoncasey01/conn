@@ -137,7 +137,7 @@ func programStatus(
 	}
 
 	args := blockCall(terminal.Pane, "program_status", "{}")
-	found, result := ask(ctx, rex, "rex block call program_status", args, ParseStatus)
+	found, result := ask(ctx, rex, "rex block call program_status", args, parseStatus)
 
 	return found, result.Err
 }

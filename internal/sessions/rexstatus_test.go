@@ -119,9 +119,9 @@ func (r *rexTerm) set(status *termapp.Status, err error) {
 	r.status, r.err = status, err
 }
 
-func rexStatus(pid int, state, kind, msg string) *termapp.Status {
+func rexStatus(pid int, state, kind, message string) *termapp.Status {
 	return &termapp.Status{
-		State: state, Kind: kind, Msg: msg, OwnerPID: float64(pid), OwnerName: rexVersion,
+		State: state, Kind: kind, Message: message, OwnerPID: float64(pid), OwnerName: rexVersion,
 		UpdatedAt: rexReported,
 	}
 }
@@ -286,7 +286,7 @@ func TestRexStatusDecidesTheStatus(t *testing.T) {
 	}
 }
 
-func TestRexMsgIsTheActivity(t *testing.T) {
+func TestRexMessageIsTheActivity(t *testing.T) {
 	t.Parallel()
 
 	term := newRexTerm(rexStatus(31, "working", "", "Running the Go tests"), idleBox)

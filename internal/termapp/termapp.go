@@ -38,9 +38,7 @@ type Terminal struct {
 const (
 	StateIdle    = "idle"
 	StateWorking = "working"
-	StateDone    = "done"
 	StateBlocked = "blocked"
-	StateError   = "error"
 )
 
 // What a blocked program can be waiting on.
@@ -54,7 +52,7 @@ const (
 type Status struct {
 	State     string
 	Kind      string
-	Msg       string
+	Message   string
 	OwnerPID  float64
 	OwnerName string
 	UpdatedAt float64 // ms since the epoch

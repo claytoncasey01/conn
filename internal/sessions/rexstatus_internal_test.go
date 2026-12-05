@@ -27,7 +27,7 @@ func reportedReg() Reg {
 
 func reported(change func(status *termapp.Status)) *termapp.Status {
 	status := termapp.Status{
-		State: termapp.StateWorking, Kind: "", Msg: "", OwnerPID: reportPID,
+		State: termapp.StateWorking, Kind: "", Message: "", OwnerPID: reportPID,
 		OwnerName: reportVersion, UpdatedAt: 2000,
 	}
 	change(&status)
@@ -45,7 +45,7 @@ func describeReport(report *rexReport) string {
 		waiting = *report.waitingFor
 	}
 
-	return fmt.Sprintf("%s/%s/%q/%v", report.status, waiting, report.msg, report.stamp)
+	return fmt.Sprintf("%s/%s/%q/%v", report.status, waiting, report.message, report.stamp)
 }
 
 func TestReportOf(t *testing.T) {
@@ -57,9 +57,9 @@ func TestReportOf(t *testing.T) {
 		}
 	}
 	state := func(name string) func(status *termapp.Status) {
-		return func(status *termapp.Status) { status.State, status.Msg = name, "thinking" }
+		return func(status *termapp.Status) { status.State, status.Message = name, "thinking" }
 	}
-	working := func(status *termapp.Status) { status.Msg = "Running the Go tests" }
+	working := func(status *termapp.Status) { status.Message = "Running the Go tests" }
 	noVersion := func(reg *Reg) { reg.Version = nil }
 	noStart := func(reg *Reg) { reg.StartedAt = nil }
 	same := func(*Reg) {}
@@ -159,7 +159,7 @@ func TestWithRex(t *testing.T) {
 	sandboxFile := reportedReg()
 	sandboxFile.Status, sandboxFile.WaitingFor = regWaiting, new("sandbox request")
 	blocked := func(waiting *string) *rexReport {
-		return &rexReport{status: regWaiting, waitingFor: waiting, stamp: 2000, msg: ""}
+		return &rexReport{status: regWaiting, waitingFor: waiting, stamp: 2000, message: ""}
 	}
 
 	tests := []struct {
@@ -172,13 +172,13 @@ func TestWithRex(t *testing.T) {
 		{
 			"waiting", reportedReg(),
 			&rexReport{
-				status: regWaiting, waitingFor: new("permission prompt"), stamp: 2000, msg: "",
+				status: regWaiting, waitingFor: new("permission prompt"), stamp: 2000, message: "",
 			},
 			"8518 s1 /work fix waiting permission prompt 1000 1500 2000 2.1.333",
 		},
 		{
 			"busy over a waiting file", waitingFile,
-			&rexReport{status: regBusy, waitingFor: nil, stamp: 2000, msg: "Running"},
+			&rexReport{status: regBusy, waitingFor: nil, stamp: 2000, message: "Running"},
 			"8518 s1 /work fix busy nil 1000 1500 2000 2.1.333",
 		},
 		{
@@ -307,7 +307,7 @@ func TestAReportThatCannotBeRefreshedIsDropped(t *testing.T) {
 
 	report := func(heard float64) *rexReport {
 		return &rexReport{
-			status: regWaiting, waitingFor: new(waitingPermission), stamp: 2000, msg: "",
+			status: regWaiting, waitingFor: new(waitingPermission), stamp: 2000, message: "",
 			heard: heard,
 		}
 	}
@@ -377,7 +377,7 @@ func TestAFailedReadKeepsTheReportUntilItExpires(t *testing.T) {
 			state.sessions[key] = session
 			state.order = []string{key}
 			state.applyReport(session, &rexReport{
-				status: regWaiting, waitingFor: new(waitingPermission), stamp: 2000, msg: "",
+				status: regWaiting, waitingFor: new(waitingPermission), stamp: 2000, message: "",
 				heard: 9000,
 			})
 

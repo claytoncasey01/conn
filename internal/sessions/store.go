@@ -762,8 +762,8 @@ func (s *store) detail(
 		Ended: false, EndedAt: nil,
 	})
 
-	if session.rex != nil && session.rex.msg != "" {
-		built.Activity = js.Clip(session.rex.msg, transcript.ActivityUnits)
+	if session.rex != nil && session.rex.message != "" {
+		built.Activity = js.Clip(session.rex.message, transcript.ActivityUnits)
 	}
 
 	return built

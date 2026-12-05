@@ -11,8 +11,8 @@ import (
 // Rex keeps at most this many status records per terminal.
 const maxStatusRecords = 64
 
-// ParseStatus reads program_status's reply: the root record, or nil when there is none.
-func ParseStatus(raw []byte) (*termapp.Status, error) {
+// parseStatus reads program_status's reply: the root record, or nil when there is none.
+func parseStatus(raw []byte) (*termapp.Status, error) {
 	object, err := readObject(raw)
 	if err != nil {
 		return nil, err
@@ -64,7 +64,7 @@ func readStatus(record *js.Object) (*termapp.Status, error) {
 		return nil, err
 	}
 
-	msg, err := optionalString(record, "msg")
+	message, err := optionalString(record, "msg")
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func readStatus(record *js.Object) (*termapp.Status, error) {
 	}
 
 	return &termapp.Status{
-		State: state, Kind: kind, Msg: msg, OwnerPID: pid, OwnerName: name, UpdatedAt: updated,
+		State: state, Kind: kind, Message: message, OwnerPID: pid, OwnerName: name, UpdatedAt: updated,
 	}, nil
 }
 
