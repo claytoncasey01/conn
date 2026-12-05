@@ -102,7 +102,7 @@ func withRex(file Reg, report *rexReport) Reg {
 	return reg
 }
 
-// Rex may show a prompt sooner, but never unlocks one the file keeps in the terminal.
+// When the file also says the session waits, a reason it keeps in the terminal stays.
 func strictestReason(file Reg, reported *string) *string {
 	if sameText(reported, new(waitingAuth)) {
 		return reported

@@ -156,6 +156,8 @@ func TestWithRex(t *testing.T) {
 
 	waitingFile := reportedReg()
 	waitingFile.Status, waitingFile.WaitingFor = regWaiting, new("input needed")
+	permissionFile := reportedReg()
+	permissionFile.Status, permissionFile.WaitingFor = regWaiting, new(waitingPermission)
 	sandboxFile := reportedReg()
 	sandboxFile.Status, sandboxFile.WaitingFor = regWaiting, new("sandbox request")
 	blocked := func(waiting *string) *rexReport {
@@ -192,6 +194,10 @@ func TestWithRex(t *testing.T) {
 		{
 			"a password over a terminal-only file", sandboxFile, blocked(new(waitingAuth)),
 			"8518 s1 /work fix waiting password 1000 1500 2000 2.1.333",
+		},
+		{
+			"a question over a permission file", permissionFile, blocked(new(defaultWaiting)),
+			"8518 s1 /work fix waiting permission prompt 1000 1500 2000 2.1.333",
 		},
 		{
 			"a permission over an answerable file", waitingFile, blocked(new(waitingPermission)),

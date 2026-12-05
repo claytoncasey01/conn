@@ -435,11 +435,12 @@ func TestRexDoesNotUnlockATerminalOnlyPrompt(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		kind string
+		name   string
+		kind   string
+		screen string
 	}{
-		{"no kind", ""},
-		{"a permission", "permission"},
+		{"no kind, an empty input box", "", idleBox},
+		{"a permission, a permission prompt", "permission", permissionScreen("ls")},
 	}
 
 	for _, tt := range tests {
@@ -450,16 +451,19 @@ func TestRexDoesNotUnlockATerminalOnlyPrompt(t *testing.T) {
 			fake.rexAt(39, "s1", "")
 			fake.rexWaiting(39, "sandbox request")
 
-			term := newRexTerm(rexStatus(39, "blocked", tt.kind, ""), idleBox)
+			term := newRexTerm(rexStatus(39, "blocked", tt.kind, ""), tt.screen)
 			fake.rex = term.ops()
 
 			loop := start(t, fake)
 			listening(t, loop)
 
-			waitForCard(t, loop, 39, func(card rexCard) bool { return card.Ask != nil })
-
-			if card := cardOf(t, loop, 39); card.String() != "waiting/sandbox request" {
+			card := waitForCard(t, loop, 39, func(card rexCard) bool { return card.Ask != nil })
+			if card.String() != "waiting/sandbox request" {
 				t.Errorf("card = %s, want waiting/sandbox request", card)
+			}
+
+			if len(card.Ask.Options) != 0 {
+				t.Errorf("options = %v, want none", card.Ask.Options)
 			}
 
 			if reply := loop.Reply(t.Context(), "39", "yes"); reply.Code == 200 {
@@ -469,48 +473,46 @@ func TestRexDoesNotUnlockATerminalOnlyPrompt(t *testing.T) {
 	}
 }
 
-func TestTheScreenIsReadWhileRexSaysTheSessionWaits(t *testing.T) {
+func TestTheScreenIsNotReadWhileRexSaysTheSessionWorks(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name   string
-		file   string
-		state  string
-		status string
-		read   bool
-	}{
-		{"rex working, the file waiting", "input needed", "working", "busy", false},
-		{"rex blocked, the file busy", "", "blocked", "waiting", true},
+	fake := newWorld(t)
+	fake.rexAt(29, "s1", "")
+	fake.rexWaiting(29, "input needed")
+
+	term := newRexTerm(rexStatus(29, "working", "", ""), idleBox)
+	fake.rex = term.ops()
+
+	loop := start(t, fake)
+	listening(t, loop)
+
+	waitForCard(t, loop, 29, showing("busy/nil"))
+	time.Sleep(testtime.Scaled(500 * time.Millisecond))
+
+	before := term.screenReads()
+
+	time.Sleep(testtime.Scaled(2500 * time.Millisecond))
+
+	if after := term.screenReads(); after != before {
+		t.Errorf("the screen was read %d times while Rex said working", after-before)
 	}
+}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+func TestTheScreenIsReadOnceRexSaysTheSessionWaits(t *testing.T) {
+	t.Parallel()
 
-			fake := newWorld(t)
-			fake.rexAt(29, "s1", "")
+	term := newRexTerm(rexStatus(28, "blocked", "question", ""), idleBox)
+	loop := rexWorld(t, 28, term)
 
-			if tt.file != "" {
-				fake.rexWaiting(29, tt.file)
-			}
+	waitForCard(t, loop, 28, showing("waiting/input needed"))
 
-			term := newRexTerm(rexStatus(29, tt.state, "question", ""), idleBox)
-			fake.rex = term.ops()
+	deadline := time.Now().Add(testtime.Scaled(12 * time.Second))
+	for term.screenReads() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the screen was never read while Rex said blocked and the file busy")
+		}
 
-			loop := start(t, fake)
-			listening(t, loop)
-
-			waitForCard(t, loop, 29, func(card rexCard) bool { return card.Status == tt.status })
-			time.Sleep(testtime.Scaled(500 * time.Millisecond))
-
-			before := term.screenReads()
-
-			time.Sleep(testtime.Scaled(2500 * time.Millisecond))
-
-			if read := term.screenReads() > before; read != tt.read {
-				t.Errorf("screen read = %v, want %v", read, tt.read)
-			}
-		})
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
