@@ -1,9 +1,11 @@
 package rex
 
+import "github.com/claytoncasey01/conn/internal/termapp"
+
 const MaxClients = maxClients
 
 const MaxReadCalls = maxReadCalls
 
 const MaxReadBytes = maxReadBytes
 
-var ParseStatus = parseStatus
+func ParseStatus(raw []byte) (*termapp.Status, error) { return parseStatus(raw) }

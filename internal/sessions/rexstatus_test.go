@@ -504,6 +504,7 @@ func TestTheScreenIsReadWhileRexSaysTheSessionWaits(t *testing.T) {
 			time.Sleep(testtime.Scaled(500 * time.Millisecond))
 
 			before := term.screenReads()
+
 			time.Sleep(testtime.Scaled(2500 * time.Millisecond))
 
 			if read := term.screenReads() > before; read != tt.read {

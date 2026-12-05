@@ -80,7 +80,8 @@ func readStatus(record *js.Object) (*termapp.Status, error) {
 	}
 
 	return &termapp.Status{
-		State: state, Kind: kind, Message: message, OwnerPID: pid, OwnerName: name, UpdatedAt: updated,
+		State: state, Kind: kind, Message: message, OwnerPID: pid, OwnerName: name,
+		UpdatedAt: updated,
 	}, nil
 }
 
