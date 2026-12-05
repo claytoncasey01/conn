@@ -348,7 +348,7 @@ func (s *store) askFor(pid string, session *Session, found *ask.Ask, shared *boo
 		return nil
 	}
 
-	misnamed := false
+	misnamed := sameText(session.reg.WaitingFor, new(waitingAuth))
 	if wants, named := waitingFor(found.Kind); named {
 		misnamed = !sameText(session.reg.WaitingFor, &wants)
 	}

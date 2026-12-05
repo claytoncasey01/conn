@@ -215,3 +215,52 @@ func TestParseRegVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestSettleKeepsOnlyAReadOfTheCurrentSession(t *testing.T) {
+	t.Parallel()
+
+	blocked := reported(func(status *termapp.Status) {
+		status.State, status.Kind = termapp.StateBlocked, termapp.KindPermission
+	})
+
+	tests := []struct {
+		name  string
+		stale bool
+		want  string
+	}{
+		{"the session read", false, regWaiting},
+		{"a session the process has left", true, regBusy},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			state := newStore(Deps{}, func() int64 { return 0 }, nil)
+			current := newSession(reportedReg())
+			key := current.reg.key()
+			read := current
+
+			if tt.stale {
+				left := reportedReg()
+				left.SessionID = "s0"
+				read = newSession(left)
+			}
+
+			state.sessions[key] = current
+			state.order = []string{key}
+			state.procs[reportPID] = Proc{PPID: 1, Comm: reportComm, Path: ""}
+			state.statuses.reading[key] = true
+
+			state.settleStatus(statusRead{pid: key, session: read, found: blocked, err: nil})
+
+			if current.reg.Status != tt.want {
+				t.Errorf("status = %s, want %s", current.reg.Status, tt.want)
+			}
+
+			if state.statuses.reading[key] {
+				t.Error("the read is still marked in flight")
+			}
+		})
+	}
+}

@@ -261,7 +261,7 @@ func (a *AgentState) text(block *js.Object, usedTool bool) {
 		return
 	}
 
-	a.LastAction = js.Clip(said, activityUnits)
+	a.LastAction = js.Clip(said, ActivityUnits)
 	a.Consults.Step(said)
 }
 

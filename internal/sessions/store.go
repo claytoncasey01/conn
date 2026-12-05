@@ -15,6 +15,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/run"
 	"github.com/claytoncasey01/conn/internal/snapshot"
 	"github.com/claytoncasey01/conn/internal/termapp"
+	"github.com/claytoncasey01/conn/internal/transcript"
 )
 
 const (
@@ -142,6 +143,7 @@ type store struct {
 	asks      map[string]seen
 	answered  map[string]answeredPrompt
 	askDone   chan askRead
+	statuses  statusReads
 	leads     *Leads
 	lastProc  float64
 	lastReg   float64
@@ -160,7 +162,8 @@ func newStore(deps Deps, bumps func() int64, stopped <-chan struct{}) *store {
 		prDone: make(chan prResult, prQueue), stopped: stopped, cache: nil,
 		sending: map[string]bool{}, closing: map[string]bool{}, reading: map[string]bool{},
 		asks: map[string]seen{}, answered: map[string]answeredPrompt{},
-		askDone: make(chan askRead, maxReads), leads: NewLeads(), lastProc: 0, lastReg: 0,
+		askDone: make(chan askRead, maxReads), statuses: newStatusReads(), leads: NewLeads(),
+		lastProc: 0, lastReg: 0,
 		projects: filepath.Join(claudeDir, "projects"),
 		registry: filepath.Join(claudeDir, "sessions"), bumpCount: bumps,
 		hosts: newHostedState(),
@@ -407,15 +410,16 @@ func (s *store) admit(ctx context.Context, reg Reg) bool {
 	}
 
 	// A /clear moves a process to another session, ending the one it left.
-	if had.reg.SessionID != reg.SessionID {
+	if had.file.SessionID != reg.SessionID {
 		s.archiveEnded(ctx, had)
 		s.sessions[key] = newSession(reg)
 
 		return true
 	}
 
-	if had.reg.changed(reg) {
-		had.reg = reg
+	if had.file.changed(reg) {
+		had.file = reg
+		had.reg = withRex(reg, had.rex)
 
 		return true
 	}
@@ -753,10 +757,16 @@ func (s *store) detail(
 	rules := s.deps.Kinds
 	rules.ReviewsRoot = filepath.Join(s.deps.DataDir, "reviews")
 
-	return snapshot.Build(session.parts(), live, now, snapshot.Opts{
+	built := snapshot.Build(session.parts(), live, now, snapshot.Opts{
 		Trim: true, Kind: KindOf(name, &cwd, runKeys, rules),
 		Ended: false, EndedAt: nil,
 	})
+
+	if session.rex != nil && session.rex.msg != "" {
+		built.Activity = js.Clip(session.rex.msg, transcript.ActivityUnits)
+	}
+
+	return built
 }
 
 func (s *store) teamOf(session *Session, now float64) *snapshot.Team {

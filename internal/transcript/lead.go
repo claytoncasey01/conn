@@ -246,7 +246,7 @@ func (l *LeadState) block(block *js.Object, when float64) {
 	case typeText:
 		said, _ := text(block, typeText)
 		if js.Trim(said) != "" {
-			l.Activity = js.Clip(said, activityUnits)
+			l.Activity = js.Clip(said, ActivityUnits)
 			l.Consults.Step(said)
 			l.FinalText = js.Cut(js.Trim(said), finalUnits)
 		}

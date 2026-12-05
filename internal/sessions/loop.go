@@ -73,13 +73,12 @@ func (l *Loop) Run(ctx context.Context) {
 			l.store.settlePR(result)
 		case read := <-l.store.askDone:
 			l.store.screenRead(read)
+		case read := <-l.store.statuses.done:
+			l.store.settleStatus(read)
 		case <-ticker.C:
 			l.store.tick(ctx)
 			l.publish()
-
-			if l.hub.Count() > 0 {
-				l.store.readAsks(ctx, l.store.now())
-			}
+			l.readTerminals(ctx)
 
 			pusher.push(ctx, l.store, l.hub)
 		}
@@ -173,6 +172,19 @@ func (l *Loop) Live() []LiveSession {
 
 // Ticked is closed once Live holds what the first tick read; before it Live is none.
 func (l *Loop) Ticked() <-chan struct{} { return l.ticked }
+
+// Without a page, the registry decides each status, so nothing Rex said goes stale.
+func (l *Loop) readTerminals(ctx context.Context) {
+	if l.hub.Count() == 0 {
+		l.store.dropReports()
+
+		return
+	}
+
+	now := l.store.now()
+	l.store.readStatuses(ctx, now)
+	l.store.readAsks(ctx, now)
+}
 
 func (l *Loop) publish() {
 	live := l.store.liveSessions()

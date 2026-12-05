@@ -59,7 +59,10 @@ type agentEntry struct {
 
 // Session is one live session: its registry entry and its transcripts, read as they grow.
 type Session struct {
+	// reg is what the rest of Conn reads: file, the registry's record, with Rex's report over it.
 	reg       Reg
+	file      Reg
+	rex       *rexReport
 	lead      *transcript.LeadState
 	leadTail  *transcript.Tail
 	leadPath  string
@@ -90,7 +93,8 @@ type teamClaim struct {
 
 func newSession(reg Reg) *Session {
 	return &Session{
-		reg: reg, lead: transcript.NewLeadState(0), leadTail: nil, leadPath: "", agents: nil,
+		reg: reg, file: reg, rex: nil, lead: transcript.NewLeadState(0), leadTail: nil,
+		leadPath: "", agents: nil,
 		known: map[string]bool{}, firstAt: 0, terminal: nil, looked: false, finder: nil,
 		scannedAt: negativeInfinity(), teammates: nil, tagRead: nil, claim: nil, hosted: "",
 	}
