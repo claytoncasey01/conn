@@ -1,13 +1,50 @@
 # History
 
-The `HISTORY` tab is an archive of every Claude Code session once it has ended: search it, filter by date, kind, outcome, model, project, repo and branch, and open a session to see what it did. Sessions are archived automatically while they run (a periodic checkpoint) and in full when they end; a running session shows in History only after it ends. At startup the dashboard also imports the transcripts Claude Code still has under `~/.claude/projects` (Claude Code keeps about 30 days of them by default), so History starts with your recent past rather than empty. The import runs in the background; sessions that ended in the last two minutes are picked up a little later.
+The History tab is an archive of every Claude Code session once it has ended. Search it, filter by
+date, kind, outcome, model, project, repository and branch, and open a session to see what it did.
 
-The archive is a SQLite file, `history.db`, in `$CONN_DATA` (default `~/.config/conn`), readable only by you. It holds the text of your prompts, the results, and tool call summaries, so treat it as sensitive as `~/.claude` itself; deleting it only loses History (the sessions whose transcripts still exist are imported again, but without their summaries, PR links or names that only the live dashboard knew).
+- **What is archived.** Sessions are checkpointed while they run and archived in full when they
+  end; a running session shows in History only once it ends. At startup Conn also imports the
+  transcripts Claude Code still has under `~/.claude/projects` (about 30 days by default), so
+  History starts with your recent past. The import runs in the background.
+- **Where it is kept.** The archive is a SQLite file, `history.db`, in `$CONN_DATA`, readable only
+  by you. It holds the text of your prompts, the results and summaries of tool calls, so treat it
+  as you would `~/.claude` itself. Deleting it loses only History: sessions whose transcripts still
+  exist are imported again, without their summaries, PR links or names.
+- **When it cannot be read** (damaged, or written by a newer version), History turns itself off,
+  says so, and leaves the file untouched. Sessions and Open work keep working.
 
-Each finished session gets an `At a Glance` summary (3 to 5 lines). It is written by a short `claude` run with no tools and no MCP servers, one at a time, on Haiku by default: a fraction of a cent to a few cents per session. A session that is resumed and ends again is summarised again. Set `CONN_SUMMARY_MODEL` to change the default, or use `REGENERATE` on an entry to write it again with Haiku or Sonnet. Imported sessions, and sessions resumed and ended while the dashboard was down, are summarised when you first open them.
+## Summaries
 
-`RESUME` on an entry continues the same conversation in the session's folder, where Settings say sessions open: inside Conn (the default, on the Sessions page), in a new cmux workspace or Rex window, or as a command to paste. Inside Conn the session is `claude --resume <id>`, with `--name` when the session had a name; a session in a review's or a self-review's worktree under `$CONN_DATA` is resumed with that kind's `--disallowedTools` rules too (see [Reviews](reviews.md) and [My PRs](my-prs.md)), and it is refused while the session runs or was resumed a moment ago. It is also refused when the session's folder is no longer safe to start in by its path: the folder or one above it is a link, anyone may write it, or a group other than your private group may write it (the rule is in [SECURITY.md](../SECURITY.md#sessions-inside-conn)); the message names the part to fix (`chmod o-w` or `chmod g-w` it, or start from the folder the link points to). Claude records a session's folder by its real path, with every link resolved (checked with claude 2.1.319: started in a folder reached through a link, its transcript and its entry in `~/.claude/sessions` hold the real folder), so a session started through a link to a folder is still resumed. A session resumed inside Conn is resumed again at the next launch if it still ran when Conn quit (see [Settings](settings.md)).
+Each finished session gets an At a Glance summary of 3 to 5 lines, written by a short `claude` run
+with no tools and no MCP servers, one at a time. It runs on Haiku by default and costs a fraction
+of a cent to a few cents per session. `CONN_SUMMARY_MODEL` changes the default, and Regenerate on
+an entry writes it again with Haiku or Sonnet. A session resumed and ended again is summarised
+again. Imported sessions are summarised when you first open them.
 
-If `history.db` cannot be opened or read (damaged, or written by a newer version), History turns itself off: the tab says so and the file is left untouched, and the live Sessions and Open work pages keep working.
+## Resume
 
-Env: `CONN_DATA` (default `~/.config/conn`), `CONN_TRANSCRIPTS` (default `~/.claude/projects`), `CONN_SUMMARY_MODEL` (default Haiku). The `PR OR TICKET` filter, and the ticket key on a session's entry, exist only while Open work is on (Settings, Services, Atlassian, with a Jira project): a session named exactly for a key of a listed project counts as a ticket session. `CONN_TICKET_PATTERN` is gone: the pattern is built from the project keys in Settings. With Open work off the field is `PR` and takes a PR number only.
+Resume on an entry continues the same conversation in the session's folder, where Settings say
+sessions open: inside Conn (the default), in a new cmux workspace or Rex window, or as a command to
+paste. Inside Conn it runs `claude --resume <id>`.
+
+- A session in a review's or a self-review's worktree is resumed with that kind's deny list (see
+  [Reviews](reviews.md) and [My PRs](my-prs.md)).
+- It is refused while the session runs or was resumed a moment ago.
+- It is refused when the folder is no longer safe to start in: it or a folder above it is a link,
+  or anyone but you (or your private group) may write it. The message names the part to fix. The
+  rule is in [SECURITY.md](../SECURITY.md#sessions-inside-conn). Claude records a session's folder
+  by its real path, so a session you started through a link is still resumed.
+- A session resumed inside Conn is resumed again at the next launch if it still ran when Conn quit
+  (see [Settings](settings.md#where-sessions-open)).
+
+## Environment
+
+- `CONN_DATA` (default `~/.config/conn`).
+- `CONN_TRANSCRIPTS`: where Claude Code's transcripts are (default `~/.claude/projects`).
+- `CONN_SUMMARY_MODEL`: the summary model (default Haiku).
+
+The PR or ticket filter, and the ticket key on an entry, exist only while Open work is on: a
+session named exactly for a key of a listed project counts as a ticket session. With Open work off
+the filter is PR and takes a PR number only. `CONN_TICKET_PATTERN` is no longer read: the pattern
+comes from the project keys in Settings.
