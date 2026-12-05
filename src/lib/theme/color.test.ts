@@ -42,19 +42,19 @@ test('parseColor refuses names, variables, urls and junk', () => {
 
 test('parseColor refuses what CSS refuses, so the gate never measures a color the browser would drop', () => {
   const bad = [
-    'rgb(1 2 3 4)', // fourth part with no slash
+    'rgb(1 2 3 4)',
     'rgb(1/2/3)',
     'rgb(1 2 / 3 4)',
     'rgb(1 2 3 / .5 / .5)',
-    'oklch(.5, .1, 20)', // no comma form for oklch
+    'oklch(.5, .1, 20)',
     'oklch(.5, .1, 20, .5)',
     'hsl(120 50% 50% 1)',
     'rgb(1, 2, 3, 4, 5)',
-    'rgb(1, 2 3)', // comma and space mixed
-    'rgb(1. 2 3)', // a decimal point needs digits
+    'rgb(1, 2 3)',
+    'rgb(1. 2 3)',
     'oklch(.5 .1. 20)',
     'oklch(5. .1 20)',
-    'rgb(1\u00a02\u00a03)', // no-break space is not CSS whitespace
+    'rgb(1\u00a02\u00a03)',
     'rgb(1 2 3\u00a0/\u00a0.5)',
     '\u00a0#fff',
     '#fff\u00a0',
@@ -92,7 +92,6 @@ test('contrast composites a translucent foreground over the background first', (
   const flat = composite(fg, bg)
   assert.equal(flat.a, 1)
   assert.ok(Math.abs(contrast(fg, bg) - contrast(flat, bg)) < 1e-9)
-  // measured as opaque it would be a different (higher) number
   assert.notEqual(contrast({ ...fg, a: 1 }, bg), contrast(fg, bg))
 })
 

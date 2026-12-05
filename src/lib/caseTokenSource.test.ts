@@ -1,8 +1,3 @@
-// A theme's `case` token rules the case of chrome (app.css: nav, button, headings, labels, .hud). An inline
-// `text-transform: uppercase` in a component beats that rule, so a lowercase theme (Matrix) could not lower the text. Labels are
-// written in capitals in code, where the token lets them be (Default, Neon, CRT: `none`) or lowers them (Matrix: `lowercase`).
-// This fails on a literal `text-transform: uppercase` in a component, except the allowlisted ones, each with the number of
-// literals and why. A second literal in an allowed file fails too.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -13,7 +8,6 @@ const LITERAL = /text-transform\s*:\s*uppercase/gi
 
 const WORDMARK = 'the wordmark in the page header: the product name is set in capitals in every theme, so the case token does not touch it'
 
-// file -> [how many literals, why]
 const ALLOW: Record<string, [number, string]> = { 'src/lib/Brand.svelte': [1, WORDMARK] }
 
 export function offenders(files: Record<string, string>, allow: Record<string, [number, string]>): string[] {

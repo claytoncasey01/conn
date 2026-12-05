@@ -12,13 +12,10 @@ var (
 	errNotAsked     = errors.New("the executable was not asked for")
 )
 
-// brokenWriter is an output that fails on every write.
 type brokenWriter struct{}
 
 func (brokenWriter) Write([]byte) (int, error) { return 0, errStdoutClosed }
 
-// processWith is a process whose environment is environ and whose output goes to stdout and
-// stderr, and that has no other input: a test of realMain touches nothing of the real process.
 func processWith(environ []string, stdout, stderr *bytes.Buffer) process {
 	return process{
 		lookup:     func(string) (string, bool) { return "", false },

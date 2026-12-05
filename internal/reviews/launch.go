@@ -1,10 +1,5 @@
 package reviews
 
-// Launching a review: a detached worktree at the PR's base branch, the prompt in a file, and a
-// session running claude where the settings say. Only an integer PR number, a validated branch
-// name and the fixed name and model ever reach an argument; the prompt is read from its file. A
-// PR title, an author or anything else from GitHub or Slack is not an input of anything here.
-
 import (
 	"context"
 	"crypto/sha1"
@@ -26,26 +21,14 @@ import (
 )
 
 const (
-	// maxName is the longest plain review name; a longer one, or one whose owner GitHub would not
-	// allow, takes the hashed form.
-	maxName = 120
-	// hashShown is how much of the hash a hashed name holds, in hex digits.
-	hashShown = 12
-	// lineUnits is how much of a failure's first line is kept.
-	lineUnits = 400
-	// sharedFileMode is the mode a shared file (the clone's exclude file) is made with.
-	sharedFileMode = 0o600
-	// folderMode is the mode the prompt's folder is made with, as mkdir makes one: the umask
-	// takes its share.
-	folderMode = 0o777
-	// gitWorktree is git's worktree command.
-	gitWorktree = "worktree"
-	// claudeFixedArguments are the most arguments of a review session besides its rules:
-	// --disallowedTools, --name and the name, --model and the model, the advisor's two
-	// (advisor.Args), --, and readPrompt.
+	maxName              = 120
+	hashShown            = 12
+	lineUnits            = 400
+	sharedFileMode       = 0o600
+	folderMode           = 0o777
+	gitWorktree          = "worktree"
 	claudeFixedArguments = 9
-	// readPrompt is a review session's first message: the prompt is in its file.
-	readPrompt = "Read .conn/prompt.md and follow it exactly."
+	readPrompt           = "Read .conn/prompt.md and follow it exactly."
 )
 
 var (
@@ -67,8 +50,6 @@ var (
 	connExcluded = regexp.MustCompile(`(?m)^\.conn/?$`)
 )
 
-// anyCase is a regexp for text in any ASCII case. Go's (?i) folds more than JavaScript's i does
-// (a long s for an s, a Kelvin sign for a k), so the cases are spelled out.
 func anyCase(literal string) string {
 	var out strings.Builder
 
@@ -88,7 +69,6 @@ func anyCase(literal string) string {
 	return out.String()
 }
 
-// splitRepo is the owner and name of `owner/repo`, lowercase.
 func splitRepo(repo string) (string, string, error) {
 	if !repos.IsName(repo) {
 		return "", "", errNotRepo
@@ -104,13 +84,7 @@ type Names struct {
 	Pattern *regexp.Regexp
 }
 
-// ReviewName is the session name of a review, and of its worktree folder:
-// `pr-<n>-<owner>--<repo>` for the first launch, `pr-<n>.<k>-<owner>--<repo>` for the k-th (k
-// from 2; previous is how many launches the PR already has). It is one-to-one over (owner, repo,
-// number, launch): a GitHub owner never holds two dashes in a row or ends with one, and a repo
-// never starts with one, so the first `--` ends the owner. An owner that breaks that rule, or a
-// name longer than maxName, takes `pr-<n>[.<k>]-x<first 12 hex of sha1(owner/repo)>` instead,
-// which holds no `--` and so never reads as a plain one.
+// ReviewName is the session name of a review, and of its worktree folder.
 func (n Names) ReviewName(repo string, number int64, previous int) (string, error) {
 	owner, name, err := splitRepo(repo)
 	if err != nil {
@@ -132,7 +106,6 @@ func (n Names) ReviewName(repo string, number int64, previous int) (string, erro
 
 	full := head + "-" + owner + "--" + name
 	if hashedName(owner, full) {
-		// SHA-1 here is a short, stable name for a repo, not a security measure.
 		sum := sha1.Sum([]byte(owner + "/" + name))
 		full = head + "-x" + hex.EncodeToString(sum[:])[:hashShown]
 	}
@@ -156,8 +129,7 @@ func hashedName(owner, plain string) bool {
 	return len(plain) > maxName
 }
 
-// IsReviewNameOf is whether name is the name of some launch of PR number of repo (the first, or
-// the k-th): it is rebuilt, never parsed for a repo.
+// IsReviewNameOf is whether name is the name of some launch of PR number of repo.
 func (n Names) IsReviewNameOf(name, repo string, number int64) bool {
 	match := launchHead.FindStringSubmatch(name)
 	if match == nil {
@@ -192,8 +164,7 @@ func (n Names) IsReviewNameOf(name, repo string, number int64) bool {
 	return rebuilt == name
 }
 
-// ReviewFolder is the folder of a PR's review worktrees under `<dataDir>/reviews`: the name of
-// its first launch.
+// ReviewFolder is the folder of a PR's review worktrees: its first launch's name.
 func (n Names) ReviewFolder(repo string, number int64) (string, error) {
 	return n.ReviewName(repo, number, 0)
 }
@@ -212,14 +183,11 @@ func (n Names) ReviewWorktree(dataDir, repo string, number int64) (string, error
 
 // Prompts are the texts a review session starts with.
 type Prompts struct {
-	// Review is the prompt; {pr} and {repo} are filled in.
-	Review string
-	// ReReview is the line a re-review adds; {sha} is the commit of the last review.
+	Review   string
 	ReReview string
 }
 
-// BuildPrompt is what the review session starts with. The number is an integer, the repo an
-// `owner/repo` and the sha hex, so nothing else can be written into the file.
+// BuildPrompt is what the review session starts with.
 func (p Prompts) BuildPrompt(number int64, reReviewSha *string, repo string) (string, error) {
 	if !safeNumber(number) {
 		return "", errNotNumber
@@ -245,23 +213,10 @@ func (p Prompts) BuildPrompt(number int64, reReviewSha *string, repo string) (st
 	return first + "\n" + strings.Replace(p.ReReview, "{sha}", *reReviewSha, 1), nil
 }
 
-// DraftFile is the file in a worktree's .conn folder that a review session writes its review to,
-// for Conn to read and, once the person has checked it, post.
+// DraftFile is the file in a worktree's .conn folder that a review session writes to.
 const DraftFile = "review.json"
 
-// ReviewDisallowed is what a review session can never do, whatever its settings allow: send to
-// Slack, or write to GitHub, since Conn posts the review once the person has checked it. The
-// prompt forbids posting; these rules are a guard beside it against the forms a session is
-// likely to reach for, not a proof against every possible way of writing. They cover `gh pr`
-// create, review, comment, merge, edit, close, ready and reopen; `gh issue` create, comment,
-// close and edit; `git push`, with git's own options before it too (`git -C dir push`); the
-// skill's own poster, post_review.py; and `gh api` with an explicit method (-X, --method), a
-// body (-f, -F, glued to their value or not, --field, --raw-field, --input, which make gh send a
-// POST) or `graphql`, whose mutations write. The glued short flags are matched after a space, so
-// a repo name holding "-f" is not refused. A plain `gh api` GET stays usable, to read comments.
-// GitHub's MCP tools are not refused by name: the same tools read, and the prompt is what
-// forbids writing through them. A rule's `*` matches any text, so a rule can match more than it
-// names; that errs towards refusing.
+// ReviewDisallowed is what a review session can never do, whatever its settings allow.
 func ReviewDisallowed() []string {
 	return append(claude.SlackWrite(),
 		"Bash(gh pr create:*)",
@@ -299,12 +254,7 @@ func ReviewDisallowed() []string {
 	)
 }
 
-// ClaudeArgs are the arguments claude starts a review session with, after the program: the
-// rules it can never use, its name, its model, its advisor (advisor.Args of advisorChoice), and
-// the one instruction to read the prompt from its file, each one argument, never a shell string.
-// The prompt itself is only in the file, so no text of it is ever in an argument or a command
-// line. pattern is the name shape the session kind allows. disallowed are permission rules the
-// session can never use; the list is variadic, so it goes first and --name ends it.
+// ClaudeArgs are the arguments claude starts a review session with.
 func ClaudeArgs(name, model, advisorChoice string, pattern *regexp.Regexp, disallowed []string) (
 	[]string, error,
 ) {
@@ -328,12 +278,9 @@ func ClaudeArgs(name, model, advisorChoice string, pattern *regexp.Regexp, disal
 	args = append(args, "--name", name, "--model", model)
 	args = append(args, advisor.Args(advisorChoice)...)
 
-	// -- ends the options (and the rules' list): the prompt after it is never read as one.
 	return append(args, "--", readPrompt), nil
 }
 
-// ruleArgs are --disallowedTools and each rule, one argument each, with room for more arguments
-// after them; none for no rules. An empty rule, or one with a control character, is refused.
 func ruleArgs(disallowed []string, more int) ([]string, error) {
 	args := make([]string, 0, len(disallowed)+more)
 
@@ -356,8 +303,7 @@ func ruleArgs(disallowed []string, more int) ([]string, error) {
 	return args, nil
 }
 
-// IsSafeRef is whether a branch name is safe as a git argument and in a path: it starts with a
-// letter or digit, holds no '..', and keeps to a short plain alphabet.
+// IsSafeRef is whether a branch name is safe as a git argument and in a path.
 func IsSafeRef(ref string) bool {
 	if !safeRef.MatchString(ref) {
 		return false
@@ -366,8 +312,7 @@ func IsSafeRef(ref string) bool {
 	return !strings.Contains(ref, "..")
 }
 
-// RemoteMatches is whether a git remote URL is GitHub's ssh or https address of repo
-// ("owner/name"), whatever the case or a trailing .git.
+// RemoteMatches is whether a git remote URL is GitHub's address of repo.
 func RemoteMatches(url, repo string) bool {
 	if repo == "" {
 		return false
@@ -381,10 +326,7 @@ func RemoteMatches(url, repo string) bool {
 	return same(match[1], repo)
 }
 
-// WriteLaunchFile writes a file, making its folder first. A file of Conn's own (the prompt) is
-// private: whatever is at the path is removed first, so a link is never followed and the file is
-// always 0600. A shared one (the clone's exclude file) is written in place, its mode and link
-// kept.
+// WriteLaunchFile writes a file, making its folder first.
 func WriteLaunchFile(path, content string, shared bool) error {
 	err := os.MkdirAll(filepath.Dir(path), folderMode)
 	if err != nil {
@@ -395,8 +337,6 @@ func WriteLaunchFile(path, content string, shared bool) error {
 		return asIs(os.WriteFile(path, []byte(content), sharedFileMode))
 	}
 
-	// The folder came from the repository's own files when it was there already: a link there
-	// would take the file elsewhere.
 	err = CheckOwnFolder(filepath.Dir(path))
 	if err != nil {
 		return err
@@ -405,8 +345,7 @@ func WriteLaunchFile(path, content string, shared bool) error {
 	return writeNewPrivate(path, content)
 }
 
-// FirstLine is the first line of an error that is not blank, trimmed and cut; "git failed" when
-// there is none.
+// FirstLine is the first non-blank line of an error, trimmed and cut.
 func FirstLine(err error) string {
 	for line := range strings.SplitSeq(err.Error(), "\n") {
 		trimmed := js.Trim(line)
@@ -420,46 +359,32 @@ func FirstLine(err error) string {
 
 // LaunchDeps are the effects of launching a review.
 type LaunchDeps struct {
-	// Git runs git without a shell; its error's message is git's stderr, so its first line is
-	// the reason.
-	Git func(ctx context.Context, args []string, dir string) (string, error)
-	// Open starts the review session where the settings say sessions open.
-	Open launch.Opener
-	// Claude is the claude program as configured (CONN_CLAUDE): the session's program.
-	Claude string
-	// Write writes a file (WriteLaunchFile).
-	Write func(path, content string, shared bool) error
-	// Unlink removes a file from a folder of the person's own (UnlinkInOwnFolder).
-	Unlink func(folder, name string) error
-	// Exists is whether a path exists.
-	Exists func(path string) bool
-	// Read is the text of a file that exists.
-	Read func(path string) (string, error)
-	// Origin is a folder's GitHub origin, lowercase ("" for none).
-	Origin func(folder string) string
-	Names  Names
-	// Prompts are the review prompts.
+	Git     func(ctx context.Context, args []string, dir string) (string, error)
+	Open    launch.Opener
+	Claude  string
+	Write   func(path, content string, shared bool) error
+	Unlink  func(folder, name string) error
+	Exists  func(path string) bool
+	Read    func(path string) (string, error)
+	Origin  func(folder string) string
+	Names   Names
 	Prompts Prompts
 }
 
 // LaunchOpts are what one launch opens.
 type LaunchOpts struct {
-	Repo    string
-	Number  int64
-	BaseRef string
-	Model   string
-	// Advisor is the session's advisor, one of advisor.Choices.
-	Advisor string
-	Name    string
-	// RepoPath is the repo's local clone, which the worktree is made from.
-	RepoPath string
-	DataDir  string
-	// ReReviewSha is the commit of the last review, for a re-review; nil for a first one.
+	Repo        string
+	Number      int64
+	BaseRef     string
+	Model       string
+	Advisor     string
+	Name        string
+	RepoPath    string
+	DataDir     string
 	ReReviewSha *string
 }
 
-// LaunchResult is how a launch went: the worktree, or why not (with the command to paste when
-// only the start of the session failed, or the settings ask for the command).
+// LaunchResult is how a launch went: the worktree, or why not.
 type LaunchResult struct {
 	OK            bool
 	Worktree      string
@@ -472,8 +397,7 @@ func launchFailed(why string) LaunchResult {
 	return LaunchResult{OK: false, Worktree: "", Error: why, ManualCommand: "", Note: ""}
 }
 
-// ExcludeConn adds `.conn/` to the worktree's exclude file; best effort, since the review does
-// not depend on it.
+// ExcludeConn adds `.conn/` to the worktree's exclude file; best effort.
 func ExcludeConn(ctx context.Context, deps LaunchDeps, worktree string) {
 	out, err := deps.Git(ctx, []string{"rev-parse", "--git-path", "info/exclude"}, worktree)
 	if err != nil {
@@ -511,18 +435,11 @@ func ExcludeConn(ctx context.Context, deps LaunchDeps, worktree string) {
 	_ = deps.Write(path, current+separator+".conn/\n", true)
 }
 
-// jsLines makes every line end JavaScript's multiline mode knows (\r, U+2028, U+2029) a \n, so
-// Go's (?m) sees the same lines.
 func jsLines(content string) string {
 	return strings.NewReplacer("\r", "\n", " ", "\n", " ", "\n").Replace(content)
 }
 
-// Open opens a review: it refuses a bad repo, number, ref, name, model or sha before any call;
-// fetches the base branch in the clone; puts the worktree on it detached (after pruning stale
-// worktree records); writes .conn/prompt.md; starts the session (ReviewSpec) where the settings
-// say. A git or write failure gives the first line of its message and opens nothing. A session
-// that did not start leaves the worktree and returns the command to paste. An existing folder is
-// reused only when it is a worktree whose origin is this repo.
+// Open opens a review, refusing bad input before any call.
 func Open(ctx context.Context, deps LaunchDeps, opts LaunchOpts) LaunchResult {
 	prompt, args, err := launchChecks(deps, opts)
 	if err != nil {
@@ -534,7 +451,6 @@ func Open(ctx context.Context, deps LaunchDeps, opts LaunchOpts) LaunchResult {
 		return launchFailed(err.Error())
 	}
 
-	// A folder that is not a worktree is left alone: nothing here deletes anything.
 	folder := deps.Exists(worktree)
 	if folder {
 		if !deps.Exists(filepath.Join(worktree, ".git")) {
@@ -542,7 +458,6 @@ func Open(ctx context.Context, deps LaunchDeps, opts LaunchOpts) LaunchResult {
 				" exists but is not a git worktree; remove it and press REVIEW again")
 		}
 
-		// A worktree of another repo's clone is never reused.
 		if deps.Origin(worktree) != strings.ToLower(opts.Repo) {
 			return launchFailed(worktree + " is not a worktree of " + opts.Repo +
 				"; remove it and press REVIEW again")
@@ -563,8 +478,6 @@ func Open(ctx context.Context, deps LaunchDeps, opts LaunchOpts) LaunchResult {
 
 	opened := deps.Open(ctx, ReviewSpec(deps.Claude, args, worktree, opts.Name))
 	if !opened.OK {
-		// With a command to paste, the worktree is the launch's: the session it starts is
-		// tracked like any other.
 		kept := ""
 		if opened.ManualCommand != "" {
 			kept = worktree
@@ -581,8 +494,6 @@ func Open(ctx context.Context, deps LaunchDeps, opts LaunchOpts) LaunchResult {
 	}
 }
 
-// prepareConnFolder clears what an earlier session left in the worktree's .conn folder, then
-// writes this launch's prompt there.
 func prepareConnFolder(deps LaunchDeps, worktree, prompt string) error {
 	err := removeStaleDraft(deps, worktree)
 	if err != nil {
@@ -592,10 +503,6 @@ func prepareConnFolder(deps LaunchDeps, worktree, prompt string) error {
 	return deps.Write(filepath.Join(worktree, connFolder, "prompt.md"), prompt, false)
 }
 
-// removeStaleDraft removes the draft a reused worktree may still hold (or the repository may
-// have committed): it is not this launch's review. A worktree with no .conn folder yet has none,
-// which is not an error. The removal goes through the folder's own descriptor, so a link put in
-// its place is never followed.
 func removeStaleDraft(deps LaunchDeps, worktree string) error {
 	err := deps.Unlink(filepath.Join(worktree, connFolder), DraftFile)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -605,8 +512,7 @@ func removeStaleDraft(deps LaunchDeps, worktree string) error {
 	return err
 }
 
-// ErrNotOwnFolder is a folder Conn's own files are not written into: a link, not a folder, or
-// another user's. Remove it, then try again.
+// ErrNotOwnFolder is a folder Conn's own files are not written into.
 var ErrNotOwnFolder = errors.New("not a folder of your own; remove it, then try again")
 
 var (
@@ -616,16 +522,13 @@ var (
 	errNoData    = errors.New("no data folder")
 )
 
-// ReviewSpec is what a review session runs: the claude program, its arguments (ClaudeArgs), in
-// the worktree, under the review's name.
+// ReviewSpec is what a review session runs: claude, its arguments, the worktree.
 func ReviewSpec(claude string, args []string, worktree, name string) pty.Spec {
 	return pty.Spec{
 		Argv: append([]string{claude}, args...), Dir: worktree, Env: nil, Name: name,
 	}
 }
 
-// launchChecks refuses what must never reach a command, and answers the prompt and claude's
-// arguments.
 func launchChecks(deps LaunchDeps, opts LaunchOpts) (string, []string, error) {
 	if !IsSafeRef(opts.BaseRef) {
 		return "", nil, errUnsafeRef
@@ -665,8 +568,6 @@ func absolutePath(path string) bool {
 	return !strings.Contains(path, "\x00")
 }
 
-// checkOut puts the worktree on the base branch, detached: the folder that is there, or a new
-// worktree after forgetting one whose folder was deleted by hand.
 func checkOut(
 	ctx context.Context, deps LaunchDeps, opts LaunchOpts, worktree string, folder bool,
 ) error {

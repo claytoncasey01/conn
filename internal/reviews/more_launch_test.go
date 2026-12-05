@@ -15,9 +15,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
-// The launch of a review: every dependency is a fake that records its calls in order, and
-// nothing touches the disk.
-
 const (
 	dWorktree = "/data/conn/reviews/pr-412-acme--widget-app/widget-app"
 	dRepo     = "acme/widget-app"
@@ -36,7 +33,6 @@ type dGitCall struct {
 	dir  string
 }
 
-// dUnlinkCall is one unlink and how many writes had been made when it ran.
 type dUnlinkCall struct {
 	folder, name string
 	writesBefore int
@@ -51,8 +47,6 @@ type dWriteCall struct {
 	shared        bool
 }
 
-// dLaunchRig records every call Open makes. fail makes the git call whose joined args start with
-// it fail with failErr; origin is what the worktree's origin reads as.
 type dLaunchRig struct {
 	calls    []string
 	gits     []dGitCall
@@ -119,8 +113,6 @@ func (r *dLaunchRig) write(path, content string, shared bool) error {
 	return nil
 }
 
-// unlink removes the file from the rig's files, as UnlinkInOwnFolder does; a missing one is
-// nothing to do.
 func (r *dLaunchRig) unlink(folder, name string) error {
 	r.calls = append(r.calls, "unlink")
 	r.unlinks = append(r.unlinks, dUnlinkCall{
@@ -211,8 +203,6 @@ func dSameArgs(t *testing.T, label string, got dGitCall, want []string, dir stri
 	}
 }
 
-// TestDLaunchFetchesAddsWritesThenOpens: fetch, prune, worktree add, write the prompt, the exclude
-// lookup and its write, then open, with these arguments.
 func TestDLaunchFetchesAddsWritesThenOpens(t *testing.T) {
 	t.Parallel()
 
@@ -261,8 +251,6 @@ func TestDLaunchFetchesAddsWritesThenOpens(t *testing.T) {
 	}
 }
 
-// TestDLaunchExcludesConnOnce: .conn/ is added to the exclude file, keeping what is there, and
-// not twice; the prompt is private and the exclude file (the clone's own) is shared.
 func TestDLaunchExcludesConnOnce(t *testing.T) {
 	t.Parallel()
 
@@ -300,7 +288,6 @@ func TestDLaunchExcludesConnOnce(t *testing.T) {
 	}
 }
 
-// TestDLaunchUsesAnAbsoluteExcludePath: git's absolute answer is used as it is.
 func TestDLaunchUsesAnAbsoluteExcludePath(t *testing.T) {
 	t.Parallel()
 
@@ -313,8 +300,6 @@ func TestDLaunchUsesAnAbsoluteExcludePath(t *testing.T) {
 	}
 }
 
-// TestDLaunchMovesAnExistingWorktree: checkout in the worktree, no add and no prune, and the
-// re-review prompt and the launch's own name.
 func TestDLaunchMovesAnExistingWorktree(t *testing.T) {
 	t.Parallel()
 
@@ -355,8 +340,6 @@ func TestDLaunchMovesAnExistingWorktree(t *testing.T) {
 	}
 }
 
-// TestDLaunchRefusesAFolderItCannotReuse: a folder that is not a worktree, or a worktree of
-// another repo's clone or with no origin, is refused naming the path, and nothing is run.
 func TestDLaunchRefusesAFolderItCannotReuse(t *testing.T) {
 	t.Parallel()
 
@@ -401,8 +384,6 @@ func TestDLaunchRefusesAFolderItCannotReuse(t *testing.T) {
 	}
 }
 
-// TestDLaunchWriteFailureIsItsFirstLine: a failing write gives the first line of its message and
-// never opens cmux.
 func TestDLaunchWriteFailureIsItsFirstLine(t *testing.T) {
 	t.Parallel()
 
@@ -419,8 +400,6 @@ func TestDLaunchWriteFailureIsItsFirstLine(t *testing.T) {
 	}
 }
 
-// TestALaunchRemovesAStaleDraft: a draft a reused worktree still holds is not this launch's, so
-// it is gone before the prompt is written and the session starts.
 func TestALaunchRemovesAStaleDraft(t *testing.T) {
 	t.Parallel()
 
@@ -460,9 +439,6 @@ func TestALaunchRemovesAStaleDraft(t *testing.T) {
 	}
 }
 
-// TestAFailedUnlinkOfTheDraftOnlyStopsALaunchThatCannotTrustTheFolder: a worktree with no .conn
-// folder yet has no stale draft, but a folder that is not the person's own stops the launch
-// before anything is written.
 func TestAFailedUnlinkOfTheDraftOnlyStopsALaunchThatCannotTrustTheFolder(t *testing.T) {
 	t.Parallel()
 

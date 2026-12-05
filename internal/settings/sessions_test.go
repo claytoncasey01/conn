@@ -15,8 +15,6 @@ const appsTail = `,"terminalApp":"cmux","rexPlacement":"conn","rexSession":""}`
 
 const rexSessionID = "session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 
-// TestTheSessionsDefaultsOpenInsideAndResume: a fresh install starts sessions inside Conn and
-// resumes on launch.
 func TestTheSessionsDefaultsOpenInsideAndResume(t *testing.T) {
 	t.Parallel()
 
@@ -29,16 +27,12 @@ func TestTheSessionsDefaultsOpenInsideAndResume(t *testing.T) {
 	}
 }
 
-// TestASessionsSectionIsCheckedWhole: a PUT of the sessions section names every problem at once,
-// each saying what to set instead, and a good one comes back as it was sent. No key names a
-// program: a terminal command sent is not read.
 func TestASessionsSectionIsCheckedWhole(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		body string
-		// want is the value a good section comes back as; wantError the refusal of a bad one.
+		name      string
+		body      string
 		want      string
 		wantError string
 	}{
@@ -175,8 +169,6 @@ func TestASessionsSectionIsCheckedWhole(t *testing.T) {
 	}
 }
 
-// TestAHandEditedSessionsSectionDropsWhatIsBad: the file is read leniently, each bad field
-// falling back to its default with a note.
 func TestAHandEditedSessionsSectionDropsWhatIsBad(t *testing.T) {
 	t.Parallel()
 
@@ -275,8 +267,6 @@ func TestAHandEditedRexSessionIsKeptWhenItIsAnId(t *testing.T) {
 	}
 }
 
-// TestAnOldTerminalCommandIsNeverRead: a settings.json an earlier build wrote with a terminal
-// command is read without it, says so, and the next save writes the file without it.
 func TestAnOldTerminalCommandIsNeverRead(t *testing.T) {
 	t.Parallel()
 
@@ -310,8 +300,6 @@ func TestAnOldTerminalCommandIsNeverRead(t *testing.T) {
 	}
 }
 
-// TestAPutOfSessionsKeepsWhatItLeavesOut: a page that sends only where it wants sessions to open
-// keeps the resume switch and the advisor that were saved.
 func TestAPutOfSessionsKeepsWhatItLeavesOut(t *testing.T) {
 	t.Parallel()
 

@@ -21,7 +21,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/themes"
 )
 
-// lockedBuffer is a log destination the test reads while the library writes.
 type lockedBuffer struct {
 	guard  sync.Mutex
 	buffer bytes.Buffer
@@ -51,7 +50,6 @@ func (b *lockedBuffer) lines() []string {
 	return strings.Split(text, "\n")
 }
 
-// rig is a built-in folder holding only the real Default, and an empty user folder.
 type rig struct {
 	root, builtin, user string
 	logged              *lockedBuffer
@@ -122,7 +120,6 @@ func link(t *testing.T, target, name string) {
 	}
 }
 
-// manifest is Default with another id and name, and any fields replaced.
 func manifest(t *testing.T, themeID string, fields map[string]any) string {
 	t.Helper()
 
@@ -142,7 +139,6 @@ func manifest(t *testing.T, themeID string, fields map[string]any) string {
 	return js.Stringify(object)
 }
 
-// put writes a theme folder in dir: theme.json, and theme.css when css is not nil.
 func put(t *testing.T, dir, folder, json string, css *string) {
 	t.Helper()
 	write(t, filepath.Join(dir, folder, "theme.json"), json)
@@ -249,7 +245,7 @@ func TestUserThemes(t *testing.T) {
 		name    string
 		setUp   func(t *testing.T, bed *rig)
 		id      string
-		invalid string // a pattern, or "" for valid
+		invalid string
 		source  string
 	}{
 		{
@@ -687,7 +683,6 @@ func TestAStylesheetIsHashedAndServedForThatHashOnly(t *testing.T) {
 		t.Errorf("served %q", got)
 	}
 
-	// Edited after the list was read: the old hash no longer serves anything.
 	write(t, filepath.Join(bed.user, "styled", "theme.css"), "b{}")
 
 	_, served = bed.css("styled", entry.CSSSha256)
@@ -924,7 +919,6 @@ func TestRouteOf(t *testing.T) {
 	}
 }
 
-// brokenShelf is a user folder whose reads fail in a way nobody planned for.
 type brokenShelf struct{ themes.Shelf }
 
 func (brokenShelf) Read(string, string, int64) ([]byte, themes.Why) {

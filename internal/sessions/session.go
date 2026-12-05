@@ -15,21 +15,17 @@ import (
 )
 
 const (
-	// cmuxApp ends the path of the cmux app's own executable.
 	cmuxApp = "/cmux.app/Contents/MacOS/cmux"
 	rexApp  = "/Rex Server.app/Contents/MacOS/rex"
 
-	jsonlExt  = ".jsonl"
-	metaExt   = ".meta.json"
-	subagents = "subagents"
-	// nestedDepth is the depth a teammate's own subagent is placed at.
-	nestedDepth = 2
-	// teammateType is the agent type a teammate is listed with.
+	jsonlExt     = ".jsonl"
+	metaExt      = ".meta.json"
+	subagents    = "subagents"
+	nestedDepth  = 2
 	teammateType = "teammate"
 	background   = "background"
 )
 
-// cmuxID is the shape of a cmux id, the whole of an entry's value.
 var cmuxID = regexp.MustCompile(`^[0-9A-Fa-f-]{36}$`)
 
 func isRexBlock(value string) bool { return termapp.IsRexID(value, termapp.RexBlockPrefix) }
@@ -55,7 +51,6 @@ func terminalRules() []terminalRule {
 	}
 }
 
-// agentEntry is one subagent transcript being read.
 type agentEntry struct {
 	path  string
 	tail  *transcript.Tail
@@ -64,41 +59,30 @@ type agentEntry struct {
 
 // Session is one live session: its registry entry and its transcripts, read as they grow.
 type Session struct {
-	reg      Reg
-	lead     *transcript.LeadState
-	leadTail *transcript.Tail
-	leadPath string
-	// agents are the subagent transcripts in the order they were found.
-	agents []*agentEntry
-	known  map[string]bool
-	// firstAt is the time of the lead's first timestamped line (NaN when it did not parse).
-	firstAt float64
-	// terminal is nil until looked up; looked is set once it has been, a nil terminal then
-	// meaning the CLI does not run in a terminal of an app Conn knows.
-	terminal *termapp.Terminal
-	looked   bool
-	// finder looks for this lead's teammates; made when its transcript first names a team.
+	reg       Reg
+	lead      *transcript.LeadState
+	leadTail  *transcript.Tail
+	leadPath  string
+	agents    []*agentEntry
+	known     map[string]bool
+	firstAt   float64
+	terminal  *termapp.Terminal
+	looked    bool
 	finder    *Finder
 	scannedAt float64
-	// teammates are the teammate transcripts found for this lead, in the order found.
 	teammates []string
 	tagRead   *tagRead
 	claim     *teamClaim
-	// hosted is the id the host issued when this is a session Conn hosts, else "". It is set
-	// from the host's own record of the process, never from what the process prints or holds,
-	// and such a session is never looked up in a terminal app.
+	// It is set from the host's own record of the process, never from what the process prints.
 	hosted pty.ID
 }
 
-// tagRead is the team tag read from the head of this session's transcript, at what size, and
-// whether that is final.
 type tagRead struct {
 	size  int64
 	tag   *TeamTag
 	final bool
 }
 
-// teamClaim is this session's lead lookup, kept for 3 s.
 type teamClaim struct {
 	at    float64
 	value *snapshot.Team
@@ -112,7 +96,6 @@ func newSession(reg Reg) *Session {
 	}
 }
 
-// parts are the state objects the snapshot is built from, agents in the order they were found.
 func (s *Session) parts() snapshot.Parts {
 	agents := make([]*transcript.AgentState, 0, len(s.agents))
 	for _, entry := range s.agents {
@@ -122,7 +105,6 @@ func (s *Session) parts() snapshot.Parts {
 	return snapshot.Parts{Lead: s.lead, Agents: agents}
 }
 
-// poll pulls in whatever was appended, and is true when anything was.
 func (s *Session) poll(projects string, now float64, leads *Leads) bool {
 	changed := false
 
@@ -162,7 +144,7 @@ func (s *Session) poll(projects string, now float64, leads *Leads) bool {
 	return changed
 }
 
-// noteFirst keeps the time of the first line with a timestamp, as Date.parse reads it.
+// Timestamps are parsed as Date.parse reads them.
 func (s *Session) noteFirst(line any) {
 	if js.Truthy(s.firstAt) {
 		return
@@ -179,8 +161,6 @@ func (s *Session) noteFirst(line any) {
 	}
 }
 
-// addSubagents starts reading the subagent transcripts of parentPath (the lead's, or a
-// teammate's, whose id is parentID and which then owns them) that are not read yet.
 func (s *Session) addSubagents(parentPath, parentID string) {
 	for _, found := range subagentFiles(parentPath, parentID, s.known) {
 		s.known[found.path] = true
@@ -200,20 +180,15 @@ type subagentFile struct {
 // SubagentFile is one subagent transcript with what its meta file says.
 type SubagentFile = subagentFile
 
-// SubagentFiles are the subagent transcripts beside a transcript (in <name>/subagents), in name
-// order; for a teammate's own subagents (parentID set) the parent is the teammate.
+// SubagentFiles are the subagent transcripts beside a transcript, in name order.
 func SubagentFiles(parentPath, parentID string) []SubagentFile {
 	return subagentFiles(parentPath, parentID, map[string]bool{})
 }
 
-// Path, ID and Meta of a subagent file.
 func (f subagentFile) Path() string               { return f.path }
 func (f subagentFile) ID() string                 { return f.id }
 func (f subagentFile) Meta() transcript.AgentMeta { return f.meta }
 
-// subagentFiles are the subagent transcripts beside a transcript (in <name>/subagents), in name
-// order, each with what its meta file says; one already known is left out, its meta file not
-// read again.
 func subagentFiles(parentPath, parentID string, known map[string]bool) []subagentFile {
 	dir := filepath.Join(strings.TrimSuffix(parentPath, jsonlExt), subagents)
 	names := listDir(dir)
@@ -233,8 +208,6 @@ func subagentFiles(parentPath, parentID string, known map[string]bool) []subagen
 
 		meta := readMeta(strings.TrimSuffix(path, jsonlExt) + metaExt)
 
-		// Only a direct child of the teammate is placed under it; a deeper one (depth 2 or
-		// more) already names its own parent.
 		if parentID != "" {
 			if meta.SpawnDepth < nestedDepth {
 				id := parentID
@@ -252,7 +225,6 @@ func subagentFiles(parentPath, parentID string, known map[string]bool) []subagen
 	return found
 }
 
-// readMeta reads a subagent's meta file; one that cannot be read says nothing.
 func readMeta(path string) transcript.AgentMeta {
 	meta := transcript.AgentMeta{
 		AgentType: nil, Description: nil, ToolUseID: nil, SpawnDepth: 0, RequestShape: nil,
@@ -305,7 +277,6 @@ func nearestApp(
 			}
 		}
 
-		// What a hosted session started runs on Conn's terminal, whatever Conn runs under.
 		if _, isHosted := hosted[proc.PPID]; isHosted {
 			return terminalRule{}, false
 		}
@@ -320,12 +291,7 @@ func (s *store) terminalOf(session *Session) *termapp.Terminal {
 	return session.terminalOf(s.procs, s.deps.Env, s.hosts.byPID)
 }
 
-// terminalOf is the exact terminal this CLI was started in, from its own environment. Matching
-// a workspace by name is not safe: names collide, a workspace can hold several panes, and text
-// typed into the wrong pane can land in a shell. The environment alone is not enough either: a
-// background session started from a terminal inherits that terminal's ids but has no terminal of
-// its own, so the app must also be one of its ancestors, the nearest one deciding which app it
-// is. Looked up once; env reads `ps eww -p <pid>`.
+// Match the exact terminal, never a name: text typed into the wrong pane can land in a shell.
 func (s *Session) terminalOf(
 	procs map[float64]Proc, env func(pid float64) ([]string, error), hosted map[float64]pty.ID,
 ) *termapp.Terminal {
@@ -369,7 +335,6 @@ func (s *Session) terminalOf(
 	return s.terminal
 }
 
-// The environment entries that name a cmux pane.
 const (
 	workspaceName = "CMUX_WORKSPACE_ID"
 	surfaceName   = "CMUX_SURFACE_ID"
@@ -390,9 +355,7 @@ func idOf(environment []string, name string, isID func(value string) bool) (stri
 	return value, true
 }
 
-// findTeammates looks in the lead's project folder for the transcripts of the teams it spawned
-// into, at most every 3 s. A teammate runs on its own, so a parent that got a result back never
-// marks it done.
+// A teammate runs on its own, so a parent that got a result back never marks it done.
 func (s *Session) findTeammates(now float64, leads *Leads) {
 	if len(s.lead.Teams) == 0 {
 		return
@@ -434,8 +397,6 @@ func (s *Session) findTeammates(now float64, leads *Leads) {
 	}
 }
 
-// teamTag is the team tag at the head of this session's transcript, looked at again only while
-// the file grows and its head has not been read through its bound.
 func (s *Session) teamTag() *TeamTag {
 	var size int64
 	if s.leadTail != nil {
@@ -466,11 +427,7 @@ func (s *Session) tagStale(size int64) bool {
 	return s.tagRead.size != size
 }
 
-// team is set when this session is a teammate of a lead: a transcript in the same folder spawned
-// it (or, failing that, its team). Its cost and calls are the lead's; a lone teammate is an
-// ordinary session. The lookup is kept for 3 s, unless fresh (the archive, which also reads
-// without a cap: a final row must not rest on a lookup that ran out of reads). LeadID is left
-// for the caller.
+// The archive reads uncapped: a final row must not rest on a lookup that ran out of reads.
 func (s *Session) team(now float64, leads *Leads, fresh bool) *snapshot.Team {
 	if s.leadPath == "" {
 		return nil

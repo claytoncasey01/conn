@@ -18,7 +18,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/server"
 )
 
-// postInterrupt sends POST /api/term/<id>/interrupt as the page does, with change applied.
 func (rig *terminalRig) postInterrupt(t *testing.T, sessionText, body string,
 	change func(r *http.Request),
 ) (int, string) {
@@ -53,9 +52,6 @@ func (rig *terminalRig) postInterrupt(t *testing.T, sessionText, body string,
 	return response.StatusCode, strings.TrimSpace(string(text))
 }
 
-// TestInterruptTypesCtrlCIntoTheProgram: an interrupt types the one byte a keyboard's Ctrl-C
-// does, through the host's writer, with no viewer: a program whose viewers have all fallen
-// behind still gets it.
 func TestInterruptTypesCtrlCIntoTheProgram(t *testing.T) {
 	t.Parallel()
 
@@ -76,8 +72,6 @@ func TestInterruptTypesCtrlCIntoTheProgram(t *testing.T) {
 	})
 }
 
-// TestInterruptReachesAProgramWhoseViewerFellBehind: a viewer that stops reading while the
-// program floods output is dropped, and the interrupt still types ETX, needing no viewer.
 func TestInterruptReachesAProgramWhoseViewerFellBehind(t *testing.T) {
 	t.Parallel()
 
@@ -92,8 +86,6 @@ func TestInterruptReachesAProgramWhoseViewerFellBehind(t *testing.T) {
 		program.feed(t, chunk)
 	}
 
-	// The viewer is dropped, by its queue or by a write that waited too long: its keys have no
-	// way in now.
 	code, _ := closeReason(t, conn)
 	if code == websocket.StatusNormalClosure {
 		t.Fatal("the viewer was closed as if detached")
@@ -109,9 +101,6 @@ func TestInterruptReachesAProgramWhoseViewerFellBehind(t *testing.T) {
 	})
 }
 
-// TestInterruptIsRefusedUnlessThePageAsksForALiveSession: the secret, the page's Origin and its
-// header are needed, the session must be one the host holds running, nothing but an empty POST
-// is taken, and nothing is typed when any of that fails.
 func TestInterruptIsRefusedUnlessThePageAsksForALiveSession(t *testing.T) {
 	t.Parallel()
 
@@ -169,7 +158,6 @@ func TestInterruptIsRefusedUnlessThePageAsksForALiveSession(t *testing.T) {
 	}
 }
 
-// TestInterruptOfAnEndedSessionTypesNothing: a session whose program has ended says so.
 func TestInterruptOfAnEndedSessionTypesNothing(t *testing.T) {
 	t.Parallel()
 
@@ -195,10 +183,6 @@ func TestInterruptOfAnEndedSessionTypesNothing(t *testing.T) {
 	}
 }
 
-// TestInterruptsAreUnderTheSessionsInputCap: an interrupt spends one of the session's input
-// frames, which its viewers' input shares: once a viewer has spent the burst, with the clock
-// stopped, the interrupt is refused and types nothing; and since it typed nothing, it does not
-// count as sent, so one once the budget has refilled is typed, well inside the repeat window.
 func TestInterruptsAreUnderTheSessionsInputCap(t *testing.T) {
 	t.Parallel()
 
@@ -238,20 +222,14 @@ func TestInterruptsAreUnderTheSessionsInputCap(t *testing.T) {
 	})
 }
 
-// interruptRefill is long enough for the input budget to refill a frame, and far shorter than
-// the repeat window.
 const interruptRefill = 10 * time.Millisecond
 
-// movableClock is a clock a test moves on.
 type movableClock struct{ at atomic.Int64 }
 
 func (c *movableClock) now() time.Time { return time.Unix(0, c.at.Load()) }
 
 func (c *movableClock) add(by time.Duration) { c.at.Add(int64(by)) }
 
-// TestASecondInterruptSoonAfterIsNotSent: two presses close together send one Ctrl-C, since a
-// second one would make claude quit; the second is answered that an interrupt was just sent or
-// is being sent, and one after the window is sent.
 func TestASecondInterruptSoonAfterIsNotSent(t *testing.T) {
 	t.Parallel()
 
@@ -289,8 +267,6 @@ func TestASecondInterruptSoonAfterIsNotSent(t *testing.T) {
 	})
 }
 
-// TestAnInterruptForAnUnknownSessionKeepsNothing: an id the host does not hold is refused before
-// any budget or record is made for it.
 func TestAnInterruptForAnUnknownSessionKeepsNothing(t *testing.T) {
 	t.Parallel()
 
@@ -310,12 +286,9 @@ func TestAnInterruptForAnUnknownSessionKeepsNothing(t *testing.T) {
 	}
 }
 
-// TestAnInterruptThatFailedIsNotCountedAsSent: an interrupt the program did not take (its write
-// failed) typed nothing, so a press straight after it, inside the repeat window, is typed.
 func TestAnInterruptThatFailedIsNotCountedAsSent(t *testing.T) {
 	t.Parallel()
 
-	// The program refuses the first write and takes the second.
 	replies := make(chan error, 2)
 	for _, reply := range []error{fmt.Errorf("write: %w", os.ErrDeadlineExceeded), nil} {
 		replies <- reply

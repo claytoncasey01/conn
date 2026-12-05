@@ -5,7 +5,6 @@
   import { kindLabel } from '../lib/kindLabel.ts'
   import type { SessionSource } from '../lib/source.svelte.ts'
 
-  /** The top of a History entry's Overview: what the session was, its At a Glance summary, and the two things to do with it. */
   let { source }: { source: SessionSource } = $props()
 
   const entry = $derived(source.entry())
@@ -15,9 +14,6 @@
   const generating = $derived(sumState === 'queued' || sumState === 'running')
   const transcriptGone = $derived(entry ? entry.detail.archived?.transcriptAvailable !== true : false)
 
-  // The server starts a summary when an entry with none is opened, so there is nothing to POST on open. While it queues
-  // or runs, look again every 3 s; for an entry that reads 'none' look once more, since the request that started it has
-  // already answered. Re-run (and so stop the old timer) when the entry or its state changes, and on unmount.
   $effect(() => {
     const src = source
     const st = sumState
@@ -31,7 +27,6 @@
     }
   })
 
-  // What was asked for ('retry': the server's default model), while the request is out
   let asking = $state<'haiku' | 'sonnet' | 'retry' | null>(null)
   let summaryNote = $state('')
   async function regenerate(model?: 'haiku' | 'sonnet') {
@@ -63,7 +58,6 @@
       resuming = false
     }
   }
-  // The entry changed under this component: drop what was said about the last one
   $effect(() => {
     source.id
     asking = null
@@ -81,7 +75,7 @@
       await navigator.clipboard.writeText(text)
       copied = true
     } catch {
-      // No clipboard access (an insecure origin, or the browser said no): leave the command selected to copy by hand
+      // Without clipboard access (an insecure origin) leave the command selected to copy by hand
       copied = false
       copyFailed = true
       if (from) getSelection()?.selectAllChildren(from)
@@ -116,7 +110,6 @@
       {#if row.branch}<span style="overflow-wrap: anywhere">⎇ {row.branch}</span>{/if}
     </div>
 
-    <!-- At a Glance -->
     <div role="region" aria-label="At a Glance" style="display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px var(--border-style) color-mix(in oklch, var(--role-advisor) 22%, transparent); border-radius: var(--radius); background: color-mix(in oklch, var(--sunk) 28%, transparent)">
       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px">
         <span class="hud cap" style="font-size: 11px; letter-spacing: calc(var(--tracking) * 1.4286); color: color-mix(in oklab, var(--role-advisor) 55%, var(--mu))">At a glance</span>
@@ -147,7 +140,6 @@
       </div>
     </div>
 
-    <!-- Resume -->
     <div style="display: flex; flex-direction: column; gap: 10px">
       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px">
         <button

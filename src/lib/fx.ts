@@ -1,31 +1,16 @@
 import { cubicOut } from 'svelte/easing'
 
-/** The one reading of prefers-reduced-motion: the transitions here and the theme effects both go by it */
 export const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
 
-/**
- * Moving to another session, agent or page is instant: for this long after a navigation every transition here is skipped, the
- * outgoing page's too. What still animates is a live change on a page that stays (an agent appearing, a row arriving).
- */
 export const NAV_QUIET_MS = 1000
 let navAt = -Infinity
-/** The router calls this before it changes the route: a listener of its own here would run after the page had already rendered. */
 export const noteNavigation = (at: number = Date.now()) => { navAt = at }
 const still = () => reduced() || Date.now() - navAt < NAV_QUIET_MS
 
-/**
- * The theme's `motion` token, as <html data-motion>: `power` is Neon's line, flash and flicker; anything else
- * (Default's `calm`, a missing or unknown value) is a plain fade, the side with less motion. Read per transition, so a
- * theme switch applies to the next one.
- */
 const powered = () => typeof document !== 'undefined' && document.documentElement?.dataset?.motion === 'power'
 const fade = (duration: number, delay = 0) => ({ delay, duration, css: (t: number) => `opacity: ${t};` })
 
-/**
- * Boot-up and power-down for a session (power motion): a thin line of light draws across, then the panel opens
- * from it (and the same in reverse on the way out) under a brightness flash and a few scan flickers.
- */
 function power(opts: { duration: number; delay?: number; pad?: number }) {
   if (still()) return { duration: 0 }
   const { duration, delay = 0, pad = 0 } = opts
@@ -55,7 +40,6 @@ export const bootIn = (_: Element, o: { index?: number; skip?: boolean } = {}) =
 }
 export const bootOut = (_: Element) => (still() ? { duration: 0 } : powered() ? power({ duration: 480 }) : fade(180))
 
-/** A row in a list: a bright wipe sweeps in from the left; on the way out it sweeps back. */
 function sweep(duration: number) {
   if (still()) return { duration: 0 }
   return {
@@ -74,7 +58,6 @@ function sweep(duration: number) {
 export const rowIn = (_: Element, o: { skip?: boolean } = {}) => (o.skip || still() ? { duration: 0 } : powered() ? sweep(380) : fade(200))
 export const rowOut = (_: Element) => (still() ? { duration: 0 } : powered() ? sweep(260) : fade(160))
 
-/** Wiring and other thin graphics: they light up and fade, no clipping. */
 function glow(duration: number) {
   if (still()) return { duration: 0 }
   return {

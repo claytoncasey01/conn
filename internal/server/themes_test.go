@@ -22,8 +22,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/themes"
 )
 
-// themeRig is a server over the built-in themes and a user theme folder in a temp data folder,
-// with the gallery off (CONN_THEME_INDEX=off), so nothing can reach the network.
 func themeRig(t *testing.T) *rig {
 	t.Helper()
 
@@ -47,8 +45,6 @@ func themeRig(t *testing.T) *rig {
 	}
 }
 
-// fixture is a synthetic theme that passes the gate against Default's missing slots; change
-// edits it before it is written.
 func fixture(themeID string, change func(light *js.Object)) string {
 	light := js.NewObject()
 	for _, pair := range [][2]string{
@@ -102,7 +98,6 @@ func fixture(themeID string, change func(light *js.Object)) string {
 	return js.Stringify(object)
 }
 
-// putTheme writes a folder under the user themes: theme.json (unless json is "") and any files.
 func putTheme(t *testing.T, data, folder, json string, files map[string]string) string {
 	t.Helper()
 
@@ -198,7 +193,6 @@ func invalid(entry listed) string {
 	return *entry.Invalid
 }
 
-// statusBody is an answer's status and body, to compare as one.
 func statusBody(got answer) string { return strconv.Itoa(got.status) + " " + got.body }
 
 func hash(text string) string {
@@ -229,7 +223,6 @@ func notFoundJSON(t *testing.T, got answer) {
 	}
 }
 
-// seedUserThemes writes one user theme folder for each case the list judges.
 func seedUserThemes(t *testing.T, data, css string) {
 	t.Helper()
 
@@ -241,7 +234,6 @@ func seedUserThemes(t *testing.T, data, css string) {
 	putTheme(t, data, "bigcss", fixture("bigcss", nil),
 		map[string]string{"theme.css": "/*" + strings.Repeat("a", 256*1024) + "*/"})
 	putTheme(t, data, "neon", fixture("neon", nil), nil)
-	// tx equals panel, so the pair is 1:1.
 	putTheme(t, data, "lowcontrast", fixture("lowcontrast", func(light *js.Object) {
 		light.Set("tx", "#fffdf9")
 	}), nil)
@@ -293,7 +285,6 @@ func TestEveryUserThemeCaseThroughTheRoute(t *testing.T) {
 
 	checkStylesheets(t, held, all, css)
 
-	// Built-ins first, then the user's; both neons are listed, the built-in first.
 	sources := make([]string, 0, len(all))
 	for _, entry := range all {
 		sources = append(sources, entry.Source+":"+entry.ID)
@@ -305,8 +296,6 @@ func TestEveryUserThemeCaseThroughTheRoute(t *testing.T) {
 	}
 }
 
-// checkStylesheets: a stylesheet is served only against the hash the list showed, and never
-// from a gallery folder or a link.
 func checkStylesheets(t *testing.T, held *rig, all []listed, css string) {
 	t.Helper()
 

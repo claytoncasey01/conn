@@ -1,5 +1,4 @@
-// Hand-written fakes for the terminal's tests: a WebSocket, animation frames and timers that run when the test says, and
-// the element the terminal is drawn in. Named .test.ts so the source scans skip it, as they skip every test.
+// Named .test.ts so the source scans skip these fakes, as they skip every test.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { TERMINAL_PROTOCOL, type Socket } from './terminal.ts'
@@ -36,13 +35,11 @@ export class FakeSocket implements Socket {
   end(code: number, reason = '') {
     this.onclose?.call(this.socket, { code, reason } as CloseEvent)
   }
-  /** What the input frames typed, joined. */
   typed(): string {
     return this.sent.map(text => JSON.parse(text) as { t: string; d?: string }).filter(f => f.t === 'input').map(f => f.d).join('')
   }
 }
 
-/** Animation frames that run when the test calls run. */
 export class FakeFrames {
   waiting: (() => void)[] = []
   frame = (run: () => void) => {
@@ -53,7 +50,6 @@ export class FakeFrames {
   }
 }
 
-/** Timers that run when the test calls run, each at most once. */
 export class FakeTimers {
   waiting = new Map<number, () => void>()
   next = 0
@@ -71,10 +67,8 @@ export class FakeTimers {
 
 type Registered = { type: string; run: (event: Event) => void; capture: boolean }
 
-/** The element the terminal is drawn in: it keeps its listeners, and dispatches events the test makes. */
 export class FakeHost {
   listeners: Registered[] = []
-  /** What the size watcher calls when the element's size changes. */
   resized?: () => void
   addEventListener(type: string, run: (event: Event) => void, options?: boolean | AddEventListenerOptions) {
     this.listeners.push({ type, run, capture: typeof options === 'object' ? !!options.capture : !!options })
@@ -83,7 +77,6 @@ export class FakeHost {
     const capture = typeof options === 'object' ? !!options.capture : !!options
     this.listeners = this.listeners.filter(each => !(each.type === type && each.run === run && each.capture === capture))
   }
-  /** Dispatches an event to the listeners for its type, as the capture phase at this element does. */
   dispatch(type: string, fields: Record<string, unknown> = {}): FakeEvent {
     const event = new FakeEvent(type, fields)
     for (const each of this.listeners.filter(l => l.type === type)) {

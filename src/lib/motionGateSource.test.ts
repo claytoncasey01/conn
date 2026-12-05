@@ -1,7 +1,3 @@
-// The Effects switch reaches every theme's motion: a keyframe animation runs only on a root marked data-fx="on" (Effects on, or
-// auto without the OS asking for less motion) and only while the OS does not ask for less motion, so an explicit "on" never
-// overrides a reduced-motion user for the CSS either. What travels the agent tree's wires is hidden, not paused, outside that gate:
-// a dot frozen halfway down a wire reads as a glitch. The sources are every theme.css, the look (lookCss.ts) and app.css.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -15,7 +11,6 @@ const PACKETS = ['.pk', '.blk', '.pulse', '.orbit-pk', '.gly']
 
 type Rule = { media: string[]; selectors: string[]; body: string }
 
-/** Every style rule with the @media conditions it sits in (comments dropped, @keyframes skipped) */
 export function rulesOf(css: string): Rule[] {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, '')
   const out: Rule[] = []
@@ -28,7 +23,6 @@ export function rulesOf(css: string): Rule[] {
       const h = head.trim()
       head = ''
       if (h.startsWith('@keyframes') || h.startsWith('@property') || h.startsWith('@font-face')) {
-        // skip the whole block
         let depth = 1
         i++
         while (i < text.length && depth > 0) {
@@ -63,7 +57,6 @@ export function rulesOf(css: string): Rule[] {
 const animates = (body: string) => /(?:^|;)\s*animation(?:-name)?\s*:\s*(?!none\s*(?:;|$))/.test(body)
 const gated = (r: Rule) => r.media.some((m) => m.replace(/\s+/g, ' ').includes(GATE_MEDIA)) && r.selectors.every((s) => s.includes(GATE_ATTR))
 
-/** Rules that run a keyframe animation outside the gate, named by source and selector */
 export function ungatedMotion(name: string, css: string): string[] {
   return rulesOf(css).filter((r) => animates(r.body) && !gated(r)).map((r) => `${name}: ${r.selectors.join(', ')}`)
 }

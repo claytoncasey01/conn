@@ -18,7 +18,7 @@ const (
 	MaxCells            = maxCells
 )
 
-// DeniedNames and DeniedPrefixes are the deny tables, so a test can try every entry.
+// DeniedNames is deniedNames.
 func DeniedNames() []string { return deniedNames() }
 
 // DeniedPrefixes is deniedPrefixes.

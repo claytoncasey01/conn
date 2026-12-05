@@ -1,4 +1,3 @@
-// CRT's own rules: the spec's green values, the amber and white variants held to the same bar, and what the tube effects do to contrast.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -24,7 +23,6 @@ const variants = (): { name: string; tokens: TokenSet }[] => {
   assert.ok(typeof a === 'object', 'accent is { variants }')
   return a.variants
 }
-// the base tokens with a variant's applied over them, as the page paints it
 const tokensOf = (name: string): TokenSet => {
   const v = variants().find((w) => w.name === name)
   assert.ok(v, `variant ${name}`)
@@ -47,7 +45,6 @@ test('CRT is dark only, three phosphor variants, the whole tube as effects, mono
   assert.deepEqual(m.modes, ['dark'])
   assert.deepEqual(variants().map((v) => v.name), NAMES)
   assert.deepEqual(m.effects.map((e) => e.name), ['scanlines', 'vignette', 'flicker', 'roll', 'grain'])
-  // options come back as null-prototype objects, so they are read key by key
   assert.deepEqual(Object.entries(m.effects[0].options ?? {}), [['opacity', 0.16], ['crawl', 3], ['grille', true]])
   assert.deepEqual(Object.entries(m.effects[1].options ?? {}), [['strength', 0.55], ['glass', true]])
   assert.deepEqual(Object.entries(m.effects[2].options ?? {}), [['amount', 0.03], ['hz', 4]])
@@ -84,13 +81,6 @@ test('tx and mu on bg keep the spec\'s ratios: Green 16.4 and 5.7, Amber and Whi
   }
 })
 
-// The tube effects draw over the page and darken it. At their option caps (scanlines .2, vignette .6, flicker .06) the worst pixel loses .70 of its light
-// (.62 at the defaults), but no color can read through that: pure white on black is 3.39:1 at .62 and 2.48:1 at .70.
-// What each variant can bear, tx held to 4.5 and mu to 3 (the figures this test's .30 is picked from): Green tx .49 mu .33, Amber tx .40 mu .34, White tx .48 mu .32.
-// A scanline row (OPACITY_MAX, .2) and the flicker veil (AMOUNT_MAX, .06) are over every pixel: 1 - .8 * .94 = .25, so .30 leaves room for a little vignette.
-// The vignette's own cap (STRENGTH_MAX, .6) is what the outer ring takes at its very corner; it is read here only to say what the corner costs.
-// The vignette's outer ring (it clears only to about 55% of the way out, so a header row, a footer and a right column are in it) is knowingly dimmer,
-// like the edge of a real tube; the screenshots of every route are where that is judged.
 const TUBE = 0.3
 test('tx stays 4.5:1 and mu 3:1 on bg when both are darkened .30 toward black (the scanline and flicker caps, with room for the vignette\'s start)', () => {
   assert.ok(1 - (1 - OPACITY_MAX) * (1 - AMOUNT_MAX) <= TUBE, 'the caps of the scanline and flicker effects fit under the figure held')
@@ -131,15 +121,12 @@ test('the block cursor and the phosphor glow on text are tokens; theme.css only 
   assert.ok(/\.cursor\s*\{/.test(c), 'a .cursor rule')
   assert.ok(!/text-shadow|width|height|background/.test(c), 'nothing but the blink: the rest is tokens')
   assert.ok(!/url\(|@import/i.test(c), 'no url( or @import')
-  // every `animation` sits inside the no-preference block, and none outside it
   const inside = /@media \(prefers-reduced-motion: no-preference\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(c)
   assert.ok(inside, 'a no-preference block')
   assert.ok(/animation/.test(inside[1]), 'the blink is in it')
   assert.ok(!/animation/.test(c.replace(inside[0], '')), 'no animation outside it')
 })
 
-// Status colors must not be the phosphor in another coat. Hue is compared in OKLCH when both colors carry a hue (chroma >= .05),
-// otherwise (a near-gray phosphor has none) by the distance in OKLab.
 function oklab(c: Rgba): { L: number; a: number; b: number } {
   const lin = (v: number) => ((v / 255) <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)
   const [r, g, b] = [lin(c.r), lin(c.g), lin(c.b)]
@@ -161,7 +148,7 @@ function apart(x: Rgba, y: Rgba): boolean {
   }
   const p = oklab(x)
   const q = oklab(y)
-  return Math.hypot(p.L - q.L, p.a - q.a, p.b - q.b) >= 0.1 // the old Amber warn on its tx was .073, a yellow on near-white White is .115
+  return Math.hypot(p.L - q.L, p.a - q.a, p.b - q.b) >= 0.1
 }
 
 test('in every variant warn, k-epic and role-advisor are told apart from tx, and stall from teammate', () => {

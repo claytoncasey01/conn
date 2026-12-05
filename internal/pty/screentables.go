@@ -3,29 +3,20 @@ package pty
 import "slices"
 
 const (
-	// wideWidth is the cells a wide character takes.
-	wideWidth = 2
-	// asciiDelete is DEL, after the printable ASCII characters; c1End is the first character
-	// after the C1 controls; combiningStart is the first combining mark, below which every
-	// character from c1End is one cell.
+	wideWidth      = 2
 	asciiDelete    = 0x7f
 	c1End          = 0xa0
 	combiningStart = 0x300
-	// graphicsFirst is the first character DEC line drawing replaces, and graphicsCount how
-	// many it replaces (_ to ~).
-	graphicsFirst = '_'
-	graphicsCount = 32
-	// boundsPerRange is a range's first and last character.
+	graphicsFirst  = '_'
+	graphicsCount  = 32
 	boundsPerRange = 2
 )
 
-// runeRange is the characters from first to last, inclusive.
 type runeRange struct {
 	first rune
 	last  rune
 }
 
-// compareRange orders a range against a character, for a binary search.
 func compareRange(span runeRange, char rune) int {
 	if span.last < char {
 		return -1
@@ -38,13 +29,8 @@ func compareRange(span runeRange, char rune) int {
 	return 0
 }
 
-// wideRanges are the characters drawn two cells wide, in order: East Asian wide and fullwidth
-// characters and the emoji drawn as pictures by default. Box drawing, arrows, ❯, ⏺, ☐ and the
-// other symbols Claude Code draws its frames with are one cell, as in xterm.js. It is short on
-// purpose: a character it gets wrong shifts the rest of its line until the program next places
-// the cursor, which Claude Code does for every word.
+// wideRanges are the characters drawn two cells wide; box drawing is one, as in xterm.js.
 func wideRanges() []runeRange {
-	// First and last of each range, in pairs.
 	bounds := []rune{
 		0x1100, 0x115f, 0x231a, 0x231b, 0x2329, 0x232a, 0x23e9, 0x23ec,
 		0x23f0, 0x23f0, 0x23f3, 0x23f3, 0x25fd, 0x25fe, 0x2614, 0x2615,
@@ -80,7 +66,6 @@ func wideRanges() []runeRange {
 	return ranges
 }
 
-// lineDrawing is the DEC special graphics set: what _ to ~ draw while it is in use.
 func lineDrawing() [graphicsCount]rune {
 	return [graphicsCount]rune{
 		' ', '◆', '▒', '␉', '␌', '␍', '␊', '°', '±', '␤', '␋', '┘', '┐', '┌', '└', '┼',

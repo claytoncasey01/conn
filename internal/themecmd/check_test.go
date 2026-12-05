@@ -46,7 +46,6 @@ func TestRefusalsNameTheirField(t *testing.T) {
 	box := newSandbox(t)
 	crt := parseFile(t, "../../themes/crt/theme.json")
 
-	// The first accent variant's onac is its ac, which fails the gate.
 	accent, _ := crt.Get("accent")
 	accentObject, _ := accent.(*js.Object)
 	variantsRaw, _ := accentObject.Get("variants")

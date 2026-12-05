@@ -56,7 +56,6 @@ func TestHowARunEnds(t *testing.T) {
 			wantErr: "stdout maxBuffer length exceeded",
 		},
 		{
-			// The program exits 0 by itself before the stop signal can land: still a failure.
 			name: "output cap then a clean exit", program: "sh",
 			args: []string{"-c", "head -c 5000 /dev/zero | tr '\\0' z; exit 0"},
 			opts: run.Opts{MaxOutputBytes: 100},
@@ -76,8 +75,6 @@ func TestHowARunEnds(t *testing.T) {
 			wantErr: "stderr maxBuffer length exceeded",
 		},
 		{
-			// A background job keeps the output open after the shell exits 0: what was printed
-			// is kept, and the run says the output was left open.
 			name: "output left open by a background job", program: "sh",
 			args: []string{"-c", "sleep 5 & printf done"},
 			want: run.Result{

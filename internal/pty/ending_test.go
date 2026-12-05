@@ -13,12 +13,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// errSomethingElse is a write failure the host does not know.
 var errSomethingElse = errors.New("something else")
 
-// A viewer's Output closes for one of two reasons, and the viewer says which, as the host knew it
-// when it closed the Output: the program ended (with its code), or the viewer fell behind. A
-// viewer dropped just before the program ends stays dropped.
 func TestAViewerSaysWhyItsOutputClosed(t *testing.T) {
 	t.Parallel()
 
@@ -60,8 +56,6 @@ func TestAViewerSaysWhyItsOutputClosed(t *testing.T) {
 	}
 }
 
-// endWith ends the program with code while a viewer watches, and returns the viewer once its
-// Output has closed.
 func endWith(code int) func(*testing.T, *pty.Host, pty.ID, *fakeProcess) pty.Viewer {
 	return func(t *testing.T, host *pty.Host, sessionID pty.ID, process *fakeProcess) pty.Viewer {
 		t.Helper()
@@ -79,8 +73,6 @@ func endWith(code int) func(*testing.T, *pty.Host, pty.ID, *fakeProcess) pty.Vie
 	}
 }
 
-// fallBehind feeds twice a viewer's queue to a viewer that never reads, and returns it once the
-// host has dropped it.
 func fallBehind(t *testing.T, host *pty.Host, sessionID pty.ID, process *fakeProcess) pty.Viewer {
 	t.Helper()
 
@@ -129,7 +121,6 @@ func subscribeAfterEnd(
 	return viewer
 }
 
-// A Viewer made by hand, with no host behind it, says nothing about why it closed.
 func TestAViewerWithNoHostSaysNothing(t *testing.T) {
 	t.Parallel()
 
@@ -140,10 +131,6 @@ func TestAViewerWithNoHostSaysNothing(t *testing.T) {
 	}
 }
 
-// What the terminal says when a Write fails is turned into what it means for a viewer: the
-// program has gone (EIO once nothing holds the terminal's other side, or the terminal closed as
-// the session ends), or it is not taking input (the write deadline). Anything else is the
-// host's own failure and is neither.
 func TestAFailedWriteSaysWhatItMeans(t *testing.T) {
 	t.Parallel()
 
@@ -197,8 +184,6 @@ func TestAFailedWriteSaysWhatItMeans(t *testing.T) {
 	}
 }
 
-// Once the program has exited, input and resizes are refused as ended at once, though the
-// session is recorded as ended only after its group is stopped and its output drained.
 func TestInputAfterTheProgramExitsIsEnded(t *testing.T) {
 	t.Parallel()
 
@@ -211,7 +196,6 @@ func TestInputAfterTheProgramExitsIsEnded(t *testing.T) {
 
 	process := spawner.last(t)
 
-	// The program exits, but its output stays open: the host waits for it to drain.
 	process.exit(0)
 
 	deadline := time.Now().Add(testtime.Scaled(waitLimit))
@@ -224,8 +208,6 @@ func TestInputAfterTheProgramExitsIsEnded(t *testing.T) {
 		time.Sleep(waitPoll)
 	}
 
-	// The host drains the output for a second before it records the end; the refusal comes
-	// within that window.
 	if entry, _ := info(t, host, sessionID); entry.ExitCode != nil {
 		t.Fatal("input was refused as ended only once the end was recorded")
 	}

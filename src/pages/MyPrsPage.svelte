@@ -15,14 +15,12 @@
   import { clock } from '../lib/myPrsDraftView.ts'
 
   const view = $derived(live.snap?.myPrs)
-  // Sorted to the viewer's choice, remembered in this browser; without storage it still applies to this visit
   let by = $state<MyPrsSort>(loadSort())
   function pick(next: MyPrsSort) {
     by = next
     saveSort(next)
   }
   const allRows = $derived(sortRows(view?.rows ?? [], by))
-  // The repo filter: chips are the repos of the list, none for one repo or none; the whole list is here, so it filters on the client
   const groups = $derived(repoGroups(allRows, myPrsFilter.selection))
   const rows = $derived(allRows.filter(r => matches(r, groups, myPrsFilter.selection)))
   const bar = $derived(barGroups(allRows, groups, myPrsFilter.selection))
@@ -33,13 +31,10 @@
     filterBar?.focusFirst()
   }
   const shown = $derived(view ? listState(view) : 'loading')
-  // From the whole list, not the filtered rows: a filter that hides every row must not hide that the list is the last good one
   const errorLine = $derived(view ? errorText(view) : null)
 
-  // REFRESH polls GitHub now; the new rows arrive on the next snapshot. The button stays disabled until the
-  // server says that poll has finished: `posting` is the HTTP round trip, `waitingFor` the press number the server answered.
   const WAIT_LIMIT_MS = 180_000
-  // The POST answer usually arrives before the frame (sent every 600 ms) that shows the press: a snapshot older than the press is taken as busy for this long
+  // The POST answer beats the frame showing the press: an older snapshot counts as busy this long
   const STALE_FRAME_MS = 2500
   let posting = $state(false)
   let waitingFor = $state<number | null>(null)
@@ -53,7 +48,6 @@
     waitTimer = undefined
     waitingFor = null
   }
-  // The wait ends when the server reports it done (or has restarted and forgotten it); the timer is the page's own way out
   $effect(() => {
     if (waitingFor !== null && !refreshBusy(view?.refresh, waitingFor, staleOk)) stopWaiting()
   })

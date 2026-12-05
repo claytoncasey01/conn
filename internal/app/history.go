@@ -26,15 +26,12 @@ import (
 )
 
 const (
-	// reasonUnits is how much of an error a banner shows.
 	reasonUnits = 160
 	// privateMask makes the archive owner-only whatever the process umask.
-	privateMask = 0o077
-	// backfillDelay lets the first paint come before the backfill.
+	privateMask   = 0o077
 	backfillDelay = 2 * time.Second
 )
 
-// historyParts are History's pieces, or only why it is off.
 type historyParts struct {
 	db         *history.DB
 	summarizer *archive.Summarizer
@@ -42,12 +39,10 @@ type historyParts struct {
 	leads      *sessions.Leads
 	env        archive.Env
 	gate       *archive.Gate
-	// offReason says why History is off ("" when it is on).
-	offReason string
-	mutex     sync.Mutex
-	// backfill is the running pass's progress; nil when none is running.
-	backfill *backfillState
-	logged   string
+	offReason  string
+	mutex      sync.Mutex
+	backfill   *backfillState
+	logged     string
 }
 
 type backfillState struct {
@@ -55,7 +50,6 @@ type backfillState struct {
 	Done  int `json:"done"`
 }
 
-// reason is the first line of an error, capped: what a banner can show.
 func reason(err error) string {
 	line, _, _ := strings.Cut(err.Error(), "\n")
 
@@ -67,9 +61,6 @@ func reason(err error) string {
 	return line
 }
 
-// openHistory opens the archive without letting it take the dashboard down: a file that is not a
-// database, a newer one, or a folder that cannot be written leaves History off, with a reason, and
-// the file where it is.
 func openHistory(ctx context.Context, cfg config.Config, store *settings.Store,
 	reader *origin.Reader, stderr io.Writer,
 ) *historyParts {
@@ -87,7 +78,6 @@ func openHistory(ctx context.Context, cfg config.Config, store *settings.Store,
 		return reader.Of(folder)
 	}
 
-	// Private from the first byte; put back at once, so nothing started later inherits it.
 	mask := syscall.Umask(privateMask)
 	opened, err := history.Open(ctx, path, history.Options{OriginOf: repoOf, Now: nowMs})
 
@@ -112,7 +102,6 @@ func openHistory(ctx context.Context, cfg config.Config, store *settings.Store,
 			cfg.SummaryTimeout), parts.gate, cfg.SummaryModel,
 		func() context.Context { return context.WithoutCancel(ctx) })
 
-	// The queue lives in memory: a summary a dead process left queued or running stays that way.
 	_, err = opened.ResetInterruptedSummaries(ctx)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "conn: could not reset interrupted summaries: %v\n", err)
@@ -128,7 +117,6 @@ func openHistory(ctx context.Context, cfg config.Config, store *settings.Store,
 
 func nowMs() float64 { return float64(time.Now().UnixMilli()) }
 
-// ticketKey is the ticket a session's name is, while Open work is on.
 func ticketKey(store *settings.Store) func(name string) string {
 	return func(name string) string { return jira.KeyOf(store.Get(), name) }
 }
@@ -139,8 +127,6 @@ type historyFooterOn struct {
 	Error    *string        `json:"error"`
 }
 
-// status is what the snapshot says about History. A read that fails at run time is reported here,
-// and logged once per distinct message. The read is never cut short by ctx ending.
 func (h *historyParts) status(ctx context.Context, stderr io.Writer) func() any {
 	detached := context.WithoutCancel(ctx)
 
@@ -175,9 +161,6 @@ func (h *historyParts) status(ctx context.Context, stderr io.Writer) func() any 
 	}
 }
 
-// startBackfill runs the startup backfill a little after the server starts, and again whenever
-// the allowlist changes (the first one ends setup; a repo added later brings in its sessions). A
-// pass is never cut short by ctx ending.
 func (h *historyParts) startBackfill(ctx context.Context, cfg config.Config,
 	store *settings.Store, live *sessions.Loop, liveIDs func() map[string]bool,
 ) {
@@ -223,8 +206,6 @@ func (h *historyParts) startBackfill(ctx context.Context, cfg config.Config,
 	})
 }
 
-// repos are every repo History holds, hidden ones too: the Settings page must be able to offer one
-// that was removed, so it can be added back.
 func (h *historyParts) repos(ctx context.Context) func() []string {
 	return func() []string {
 		if h.db == nil {
@@ -240,7 +221,6 @@ func (h *historyParts) repos(ctx context.Context) func() []string {
 	}
 }
 
-// newAPI is the History API, nil while History is off.
 func (h *historyParts) newAPI(cfg config.Config, store *settings.Store,
 	liveIDs func(ctx context.Context) map[string]bool, open launch.Opener,
 	repoOf func(folder string) string,

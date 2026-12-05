@@ -8,9 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/openwork"
 )
 
-// TestTheBriefIsWrittenOnlyIntoAConnFolderOfOurOwn: a worktree whose .conn is a link writes no
-// brief, and nothing where the link points; a brief.md that is a link is replaced, never written
-// through.
 func TestTheBriefIsWrittenOnlyIntoAConnFolderOfOurOwn(t *testing.T) {
 	t.Parallel()
 
@@ -67,10 +64,6 @@ func TestTheBriefIsWrittenOnlyIntoAConnFolderOfOurOwn(t *testing.T) {
 	}
 }
 
-// TestTheBriefClearsWhatTheRepositoryLeftForTheSession: a .conn/pr-body.md or .conn/replies.json
-// already in the worktree (a repository can commit them, as links to a secret) is removed when the
-// run's brief is written, so the session writes files of its own and nothing it did not write is
-// ever taken as its own.
 func TestTheBriefClearsWhatTheRepositoryLeftForTheSession(t *testing.T) {
 	t.Parallel()
 

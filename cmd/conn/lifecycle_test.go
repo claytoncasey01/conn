@@ -14,37 +14,25 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// A signal to `conn serve` is a full quit: the session it resumed at launch, a real program on a
-// real terminal, is stopped, and the record still names it for the next launch.
-
 const (
 	signalSessionID = "0f8fad5b-d9cb-469f-a165-70867728950e"
-	// lastLaunchID is the host's id of the session in the last launch's record.
-	lastLaunchID = "000000000000000000000000000000aa"
-	// standInClaude is the claude a child serve runs: it waits to be stopped.
-	standInClaude = "#!/bin/sh\nexec sleep 60\n"
-	// childExitWait bounds the wait for a signalled child to exit.
-	childExitWait = 15 * time.Second
-	scriptMode    = 0o700
-	privateFile   = 0o600
+	lastLaunchID    = "000000000000000000000000000000aa"
+	standInClaude   = "#!/bin/sh\nexec sleep 60\n"
+	childExitWait   = 15 * time.Second
+	scriptMode      = 0o700
+	privateFile     = 0o600
 )
 
-// signalWorld is a data folder whose History holds one ended session in a folder of an allowed
-// repository, recorded as running at the last quit, and the environment a child serve over it
-// needs: its own home and a claude that waits.
 func signalWorld(t *testing.T) (string, []string) {
 	t.Helper()
 
 	dataDir := t.TempDir()
-	// By its real path, as claude records its folder: History resumes only in a folder reached
-	// through no link.
+
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// Private whatever the umask, as Conn's own folders are: a test folder another user could
-	// write would rightly be refused.
 	err = os.Chmod(base, 0o700)
 	if err != nil {
 		t.Fatal(err)
@@ -146,8 +134,6 @@ func TestASignalStopsTheSessionsAndKeepsTheirRecord(t *testing.T) {
 	}
 }
 
-// resumedRecord waits, within lockWait, for the record the child writes of the session it
-// resumed at launch, in place of the last launch's.
 func resumedRecord(t *testing.T, dataDir string) hosted.Record {
 	t.Helper()
 
@@ -173,7 +159,6 @@ func resumedRecord(t *testing.T, dataDir string) hosted.Record {
 	return hosted.Record{}
 }
 
-// waitExit waits for a signalled child to exit cleanly, within childExitWait.
 func waitExit(t *testing.T, wait func() error) {
 	t.Helper()
 
@@ -192,19 +177,11 @@ func waitExit(t *testing.T, wait func() error) {
 }
 
 const (
-	// stubbornClaude is a claude that ignores the polite stop, so a quit waits out the grace for
-	// it before the kill. It makes the file named like itself with ".ready" once it ignores it,
-	// and with ".stopping" when the polite stop comes.
 	stubbornClaude = "#!/bin/sh\ntrap ': > \"$0.stopping\"' TERM\n: > \"$0.ready\"\n" +
 		"while :; do sleep 1; done\n"
-	// hurriedExitWait bounds a hurried child's exit: well under the stop grace (5 s) a quit
-	// would wait out for stubbornClaude.
 	hurriedExitWait = 3 * time.Second
 )
 
-// A second signal hurries `conn serve` out of its quit: it exits at once, with an error, once the
-// record is written, though a session ignores the polite stop the quit would wait out; the record
-// still names that session for the next launch.
 func TestASecondSignalHurriesTheQuit(t *testing.T) {
 	t.Parallel()
 
@@ -215,8 +192,6 @@ func TestASecondSignalHurriesTheQuit(t *testing.T) {
 	resumed := resumedRecord(t, dataDir)
 	waitFile(t, claude+".ready")
 
-	// The second signal comes once the quit is waiting out the stop's grace: two signals sent
-	// together may be delivered as one.
 	sigterm(t, child)
 	waitFile(t, claude+".stopping")
 	sigterm(t, child)
@@ -251,7 +226,6 @@ func TestASecondSignalHurriesTheQuit(t *testing.T) {
 	}
 }
 
-// waitFile waits, within lockWait, until a file is at path.
 func waitFile(t *testing.T, path string) {
 	t.Helper()
 
@@ -269,7 +243,6 @@ func waitFile(t *testing.T, path string) {
 	t.Fatalf("%s never appeared", filepath.Base(path))
 }
 
-// sigterm sends the child SIGTERM.
 func sigterm(t *testing.T, child *exec.Cmd) {
 	t.Helper()
 

@@ -12,7 +12,6 @@ import (
 )
 
 const (
-	// twoDigitYears are the years JavaScript's Date(y, m, d) reads as 19yy.
 	twoDigitYears = 100
 	weekDays      = 7
 	monthDays     = 30
@@ -35,8 +34,6 @@ func list(params url.Values, key string) []string {
 	return out[:min(len(out), maxList)]
 }
 
-// number is a finite number from a non-blank parameter, else nil: Number(”) is 0 and must not
-// pass for one.
 func number(params url.Values, key string) *float64 {
 	raw, present := params[key]
 	if !present {
@@ -59,12 +56,8 @@ func number(params url.Values, key string) *float64 {
 	return &value
 }
 
-// local is the machine's own zone, as JavaScript's Date reads a day.
 func local() *time.Location { return time.Now().Location() }
 
-// dateParam is a date from the range picker. A bare YYYY-MM-DD is a day on this machine's clock
-// (as today is), and as to it runs to that day's last millisecond so the day is included;
-// anything else goes to Date.parse. Invalid is nil.
 func dateParam(params url.Values, key string, endOfDay bool) *float64 {
 	raw := js.Trim(params.Get(key))
 	if raw == "" {
@@ -85,7 +78,6 @@ func dateParam(params url.Values, key string, endOfDay bool) *float64 {
 	month, _ := strconv.Atoi(match[2])
 	day, _ := strconv.Atoi(match[3])
 
-	// Date(y, m, d) reads a year under 100 as 19yy, which then fails the check below.
 	if year < twoDigitYears {
 		return nil
 	}
@@ -131,7 +123,6 @@ func ParseQuery(params url.Values, now time.Time) history.Query {
 	return query
 }
 
-// dateRange is when the listed sessions started: from, to, either nil for no bound.
 func dateRange(params url.Values, now time.Time) (*float64, *float64) {
 	nowMs := float64(now.UnixMilli())
 
@@ -156,8 +147,6 @@ func dateRange(params url.Values, now time.Time) (*float64, *float64) {
 	return nil, nil
 }
 
-// reposParam is repos as the spec names it; repo too, the way the other groups are spelled.
-// Lowercase; nil for none.
 func reposParam(params url.Values) []string {
 	named := list(params, "repos")
 	if len(named) == 0 {

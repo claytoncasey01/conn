@@ -16,7 +16,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// askingProgram is a hosted fake that prints what a test feeds it and keeps what is typed.
 type askingProgram struct {
 	output chan []byte
 	closed chan struct{}
@@ -88,8 +87,6 @@ func (p *askingProgram) typed() []byte {
 	return bytes.Clone(p.written)
 }
 
-// TestAPagesLightThemeReachesTheHostsAnswer: the page says its terminal is drawn on a light
-// background, and a program that then asks for the background (OSC 11) is answered with it.
 func TestAPagesLightThemeReachesTheHostsAnswer(t *testing.T) {
 	t.Parallel()
 
@@ -110,8 +107,6 @@ func TestAPagesLightThemeReachesTheHostsAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The server writes its record as it resumes and as it quits: it is let go before the
-	// test's folders are removed.
 	t.Cleanup(func() {
 		cancel()
 		<-server.Done()
@@ -140,7 +135,6 @@ func TestAPagesLightThemeReachesTheHostsAnswer(t *testing.T) {
 	}
 }
 
-// putBackground sends the page's terminal background as the page does.
 func putBackground(t *testing.T, server *app.Server, body string) {
 	t.Helper()
 

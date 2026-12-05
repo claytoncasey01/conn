@@ -31,7 +31,7 @@
   }
   const isLead = (a: Agent) => a.id === 'lead'
   const statusDot = (a: Agent) => agentDot(a, source.archived)
-  // The lead never finishes, nor does a live session's teammate: between messages they wait, they are not done.
+  // The lead and a live session's teammate wait between messages; they are not done.
   const statusText = (a: Agent) => (a.status === 'running' ? 'RUNNING' : agentWaits(a, source.archived) ? 'IDLE' : a.status === 'done' ? 'DONE ✓' : 'STALLED')
   const pad = (x: number) => String(x).padStart(2, '0')
   const clock = (at: number) => {
@@ -42,7 +42,6 @@
 
   const session = $derived(source.session())
   const agents = $derived(session?.agents ?? [])
-  // The lead is agent-shaped and goes first in the switcher; N-01 … count only the real agents.
   const roster = $derived(session?.lead ? [session.lead, ...agents] : agents)
   const labels = $derived(agentLabels(agents))
   const labelOf = (a: Agent) => (isLead(a) ? 'LEAD' : (labels.get(a.id) ?? ''))
@@ -58,15 +57,11 @@
   const agent = $derived(roster.find(a => a.id === selectedId))
   const lead = $derived(agent ? isLead(agent) : false)
   const running = $derived(agent?.status === 'running')
-  // Whose terminal holds this agent's question; an archive has none
   const waiting = $derived(!source.archived && session ? waitingAgents(session, live.snap?.sessions ?? []) : new Set<string>())
   const owner = $derived(!source.archived && session && agent ? askOwner(session, agent.id, live.snap?.sessions ?? []) : null)
-  // A subagent's page points to the page with the answer: the lead's, or its teammate's
   const via = $derived(owner?.via && session ? { name: viaName(session, owner.via), href: source.href.agent(owner.via) } : null)
-  // While the lead waits, its panel is where it is answered: the footer offers no second reply box
   const panelAnswers = $derived(!!owner && !owner.viaLead && owner.session.id === session?.id && owner.session.status === 'waiting')
 
-  // ---- tool calls: fetched on selection, refetched (throttled) while the agent runs ----
   let detail = $state<AgentDetail | null>(null)
   let loaded = $state(false)
   let pickedCall = $state<string | null>(null)
@@ -91,7 +86,6 @@
   $effect(() => {
     const src = source
     const a = selectedId
-    // An archive never moves, so it is fetched once per agent and never polled
     const at = src.archived ? null : live.snap?.at
     const isRunning = !src.archived && running
     void at
@@ -125,7 +119,6 @@
   const newest = $derived(rows.slice(-LIST_CAP).reverse())
   const cur = $derived(rows.find(r => r.c.id === pickedCall) ?? rows[rows.length - 1])
 
-  // ---- timeline ----
   const t0 = $derived(agent?.startedAt ?? 0)
   const t1 = $derived(agent ? (agent.endedAt ?? source.now()) : 0)
   const total = $derived(Math.max(t1 - t0, 1))
@@ -142,7 +135,6 @@
   })
   const TICKS = [0, 25, 50, 75, 100]
 
-  // ---- right column ----
   const avgMs = $derived.by(() => {
     const ms = rows.map(r => r.c.ms).filter((m): m is number => m !== null)
     return ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : null
@@ -166,7 +158,6 @@
 
   <div class="page-scan" aria-hidden="true" style="position: absolute; inset: 0; z-index: 5; pointer-events: none"></div>
 
-  <!-- top bar -->
   <header class="page-head" style="position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; padding: 14px 32px; background: color-mix(in oklch, var(--panel) var(--look-head-fill, 72%), transparent); border-bottom: 1px var(--border-style) color-mix(in oklch, var(--edge) 16%, transparent)">
     <div class="glint" style="position: absolute; left: 0; right: 0; bottom: -1px; height: 1px"></div>
     <Brand />
@@ -238,7 +229,6 @@
       {/key}
     {/if}
 
-    <!-- hero -->
     <section aria-label="Agent summary" class="surf brk" style="--c: color-mix(in oklch, var(--edge) 75%, transparent); position: relative; display: flex; flex-wrap: wrap; gap: 20px 40px; align-items: center; justify-content: space-between; --wash: linear-gradient(120deg, color-mix(in oklch, var(--edge) 13%, transparent), color-mix(in oklch, var(--panel) 85%, transparent) 55%); --rim: color-mix(in oklch, var(--edge) 24%, transparent); --r: var(--radius); padding: 22px 28px; backdrop-filter: var(--look-surf-blur, blur(6px)); --halo: inset 0 1px 0 color-mix(in oklch, var(--bright) 6%, transparent)">
       <div class="beam" aria-hidden="true"></div>
       <div style="flex: 1 1 380px; min-width: 0">
@@ -260,7 +250,6 @@
 
     <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
 
-      <!-- left: timeline, stream, call detail -->
       <div style="flex: 1 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
 
         <section aria-label="Activity timeline" class="surf brk" style="--c: color-mix(in oklch, var(--edge) 50%, transparent); --wash: color-mix(in oklch, var(--panel) 80%, transparent); --rim: color-mix(in oklch, var(--edge) 18%, transparent); --r: var(--radius); padding: 18px 22px 16px; backdrop-filter: var(--look-surf-blur, blur(6px))">
@@ -338,7 +327,6 @@
         </section>
       </div>
 
-      <!-- right: stats -->
       <aside aria-label="Agent stats" style="flex: 0 1 360px; min-width: min(280px, 100%); display: flex; flex-direction: column; gap: 20px">
 
         <section class="surf brk" style="--c: var(--edge); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; --wash: linear-gradient(180deg, color-mix(in oklch, var(--edge) 10%, transparent), color-mix(in oklch, var(--panel) 88%, transparent) 30%); --rim: color-mix(in oklch, var(--edge) 26%, transparent); --r: var(--radius); padding: 18px; backdrop-filter: var(--look-surf-blur, blur(6px))">

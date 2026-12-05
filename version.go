@@ -1,14 +1,10 @@
 package conn
 
 import (
-	_ "embed" // for the version file below
+	_ "embed"
 	"strings"
 )
 
-// The version this binary was built as. VERSION says "dev" in the repository; a release build
-// writes the release's tag into it first (see scripts/build-release.sh), so the version is a fact
-// of the build, not a variable the linker sets.
-//
 //go:embed VERSION
 var version string
 

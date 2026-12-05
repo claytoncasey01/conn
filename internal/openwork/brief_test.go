@@ -9,11 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/openwork"
 )
 
-// The build session's brief, in golden files under testdata/: a one-repository run's is the text
-// it always was, byte for byte; a run in several repositories lists them all, in the shared
-// layout as one session's brief and in the split layout as one brief per session.
-
-// briefRun is a run's record with fixed folders, so its brief can be a golden file.
 func briefRun(repos, layout string) string {
 	return `{"key":"PROJ-7","title":"Export keeps the range","model":"haiku","state":"asking",` +
 		`"stage":"ask","startedAt":1,"updatedAt":1,"jiraStatus":"In Progress","agents":[],` +
@@ -37,7 +32,6 @@ const (
 		`"cleaned":null}`
 )
 
-// golden is the text of a golden file, rewritten from got first under CONN_UPDATE_GOLDEN=1.
 func golden(t *testing.T, name, got string) string {
 	t.Helper()
 
@@ -78,10 +72,8 @@ func TestTheBriefOfARunInSeveralRepositoriesNamesThemAll(t *testing.T) {
 
 	rows := []struct {
 		name, layout, file string
-		// leg is the leg whose session the brief is for, -1 for the shared session.
-		leg int
-		// says are what the brief must say, besides its golden file.
-		says []string
+		leg                int
+		says               []string
 	}{
 		{
 			"shared", "shared", "brief-shared.md", -1, []string{

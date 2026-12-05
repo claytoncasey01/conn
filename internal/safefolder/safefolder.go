@@ -1,19 +1,5 @@
-// Package safefolder says whether a session may start in a folder by its path: no other user can
-// change which folder the path names between the check and the start.
+// Package safefolder checks that no other user can change which folder a path names.
 package safefolder
-
-// A folder a session starts in by its path, checked so that no other user can change which
-// folder the path names between the check and the start. The folder must be a real folder of
-// the person's own that no one else may write, and every folder above it, up to /, a real folder
-// (not a link) of theirs or root's that no one else may write. Two exceptions, each because no
-// other user gains anything by them: a folder whose group may write it passes when that group is
-// the person's private group (a user-private group, as Debian, Ubuntu and Fedora make, with a
-// umask of 002: the group named for the person, their own group id, and no other member); and a
-// folder above that others may write passes when it is sticky (as /tmp is), since there no one
-// may rename or remove an entry that is not their own.
-//
-// This holds the path, not what is in the folder, and only as far as owners and mode bits tell:
-// it does not see macOS ACLs, a volume mounted to ignore ownership, or a network file system.
 
 import (
 	"errors"
@@ -25,34 +11,27 @@ import (
 )
 
 const (
-	// groupWriteBit and otherWriteBit let a folder's group, and anyone, write it.
 	groupWriteBit = 0o020
 	otherWriteBit = 0o002
-	// rootUID is the user id of root, who may own the folders above a person's own.
-	rootUID = 0
-	// maxPathParts bounds the walk from a folder up to /: a path is at most PATH_MAX (4096)
-	// bytes, so it has at most 2048 parts.
+	rootUID       = 0
+	// A path is at most PATH_MAX (4096) bytes, so it has at most 2048 parts.
 	maxPathParts = 2048
 )
 
 // ErrUnsafe is a folder a session may not start in by its path; each problem wraps it.
 var ErrUnsafe = errors.New("unsafe folder")
 
-// pathFacts are what decides whether one folder on a path is safe.
 type pathFacts struct {
-	exists bool
-	link   bool
-	folder bool
-	owner  uint32
-	group  uint32
-	// groupWrite and otherWrite are whether the folder's group, and anyone, may write it.
+	exists     bool
+	link       bool
+	folder     bool
+	owner      uint32
+	group      uint32
 	groupWrite bool
 	otherWrite bool
 	sticky     bool
 }
 
-// writeProblem is what is wrong with who may write folder, or nil. anyoneMay is whether a sticky
-// folder may be written by anyone (a folder above the one a session starts in).
 func writeProblem(folder string, facts pathFacts, who Person, anyoneMay bool) error {
 	if facts.otherWrite {
 		if !anyoneMay {
@@ -85,8 +64,6 @@ func writeProblem(folder string, facts pathFacts, who Person, anyoneMay bool) er
 		facts.group)
 }
 
-// leafProblem is what is wrong with the folder a session starts in, or nil: it must be a real
-// folder the person owns that no one else may write.
 func leafProblem(folder string, facts pathFacts, who Person) error {
 	problem := shapeProblem(folder, facts)
 	if problem != nil {
@@ -100,8 +77,6 @@ func leafProblem(folder string, facts pathFacts, who Person) error {
 	return writeProblem(folder, facts, who, false)
 }
 
-// ancestorProblem is what is wrong with a folder above the one a session starts in, or nil: it
-// must be a real folder the person or root owns that no one else may write, unless it is sticky.
 func ancestorProblem(folder string, facts pathFacts, who Person) error {
 	problem := shapeProblem(folder, facts)
 	if problem != nil {
@@ -117,7 +92,6 @@ func ancestorProblem(folder string, facts pathFacts, who Person) error {
 	return writeProblem(folder, facts, who, true)
 }
 
-// shapeProblem is a path part that is missing, a link or not a folder, or nil.
 func shapeProblem(folder string, facts pathFacts) error {
 	if !facts.exists {
 		return fmt.Errorf("%w: %s does not exist", ErrUnsafe, folder)
@@ -135,7 +109,6 @@ func shapeProblem(folder string, facts pathFacts) error {
 	return nil
 }
 
-// factsOf are the facts of path, looked at with no link followed.
 func factsOf(path string) (pathFacts, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -161,11 +134,7 @@ func factsOf(path string) (pathFacts, error) {
 	}, nil
 }
 
-// Check returns every problem with starting a session in folder by its path, each
-// wrapping ErrUnsafe, or nil (see the top of this file). folder must be absolute and
-// clean: one that is not is refused, never cleaned, so the path checked is the path used. It reads
-// who runs Conn (WhoRuns) for this one check; a caller that checks several folders for one
-// request reads it once and calls CheckFor.
+// Check returns every problem with starting a session in folder by its path, or nil.
 func Check(folder string) error {
 	return CheckFor(WhoRuns(), folder)
 }
@@ -175,7 +144,6 @@ func CheckFor(who Person, folder string) error {
 	return checkSafeFolder(folder, who, factsOf)
 }
 
-// checkSafeFolder is Check for who, with the facts of each path from look.
 func checkSafeFolder(folder string, who Person, look func(string) (pathFacts, error)) error {
 	if !filepath.IsAbs(folder) {
 		return fmt.Errorf("%w: %s is not an absolute path", ErrUnsafe, folder)

@@ -1,10 +1,5 @@
 package myprs
 
-// The pure rules behind the My PRs rows: what counts as an open finding, whether a bot has
-// looked at the current head, when the Greptile ask is due and when a PR is ready for its Slack
-// draft. No I/O and no clock, so every rule is tested with plain values; the poller supplies the
-// facts (the sessions, the replies file, the time).
-
 import (
 	"cmp"
 	"math"
@@ -15,28 +10,18 @@ import (
 )
 
 const (
-	// MaxRowThreads is the most threads that go to the page for one PR (GitHub's page of
-	// threads is the same size).
+	// MaxRowThreads is the most threads that go to the page for one PR.
 	MaxRowThreads = 100
-	// maxErrorUnits is where a stored error is cut when shown.
 	maxErrorUnits = 300
-	// AskGapMs is the least time between two asks (a failed one included), and how long the
-	// session must have been quiet.
+	// AskGapMs is the least time between two asks and how long a session must be quiet.
 	AskGapMs = 60_000
-	// MaxAskTries is the most Greptile asks per head, the first included. gh gives up on a
-	// comment after 30 s whether or not GitHub took it, so a try is never known to have failed:
-	// a later list that has a comment of mine made since the try (less AskSkewMs, for the
-	// clocks) counts as the ask, and once the tries are used nothing more is posted for that
-	// head.
+	// MaxAskTries is the most Greptile asks per head, the first included.
 	MaxAskTries = 3
-	// AskSkewMs is how far a comment's time may be off the try's, the two clocks apart.
+	// AskSkewMs is how far a comment's time may be off the try's.
 	AskSkewMs = 2 * 60_000
-	// DraftRetryMs is how soon a failed Slack draft is tried again for the same head (a new head
-	// is drafted at once).
+	// DraftRetryMs is how soon a failed Slack draft is tried again for the same head.
 	DraftRetryMs = 15 * 60_000
-	// MaxDraftTries is the most attempts per head, the first included. A run can report a
-	// failure after the draft was in fact saved, so a retry may duplicate a draft: it is
-	// bounded, and the row keeps the text to copy once the attempts are used.
+	// MaxDraftTries is the most draft attempts per head, the first included.
 	MaxDraftTries = 3
 )
 
@@ -58,11 +43,7 @@ type RowThread struct {
 	Proposal *RowProposal `json:"proposal"`
 }
 
-// RowThreads are the unresolved threads of a PR, joined with the reply proposed for each: the
-// open ones first, then the outdated ones (a later commit changed their line, the usual sign a
-// finding was fixed, so they still want a reply and a resolve), each oldest first, so an
-// outdated one never pushes an open one past the cap. A proposal for a resolved or unlisted
-// thread is not shown. Every string is cleaned again here, the reply with its line breaks kept.
+// RowThreads are the unresolved threads of a PR with the reply proposed for each.
 func RowThreads(pull *PR, proposals []*Proposal) []RowThread {
 	byID := map[string]*Proposal{}
 	for _, proposal := range proposals {
@@ -138,16 +119,14 @@ func rowThread(thread Thread, proposal *Proposal) RowThread {
 	return row
 }
 
-// Counts are a PR's unresolved threads: open ones by who started them, and the outdated ones
-// (shown, not counted as open).
+// Counts are a PR's unresolved threads: open ones by who started them, and outdated.
 type Counts struct {
 	OpenBot   int `json:"openBot"`
 	OpenHuman int `json:"openHuman"`
 	Outdated  int `json:"outdated"`
 }
 
-// ThreadCounts are the open threads split by who started them; Outdated is the unresolved ones
-// whose line a later commit changed.
+// ThreadCounts are the open threads split by who started them.
 func ThreadCounts(pull *PR, bots []string) Counts {
 	out := Counts{OpenBot: 0, OpenHuman: 0, Outdated: 0}
 
@@ -166,10 +145,7 @@ func ThreadCounts(pull *PR, bots []string) Counts {
 	return out
 }
 
-// BotReviewed is whether bot has reviewed the current head: a review of that commit, or an
-// issue comment made or edited at or after since (when Conn asked). A bot may edit its one
-// summary comment in place and a commit's date is not its push time, so time is measured from
-// the ask, not from the commit.
+// BotReviewed is whether bot reviewed the head: time counts from the ask, not the commit.
 func BotReviewed(pull *PR, bot string, since float64) bool {
 	for _, review := range pull.Reviews {
 		if review.By == bot {
@@ -197,10 +173,7 @@ func BotReviewed(pull *PR, bot string, since float64) bool {
 	return false
 }
 
-// ProtectedHead is why the PR's branch is not one a Self-Review may push to, or "" when it may:
-// the repo's default branch, or a name in heads (a trailing `*` matches by prefix: `release/*`).
-// Branch names are compared exactly, as git does. The names in the reason are GitHub's: clean
-// them before showing it.
+// ProtectedHead is why the PR's branch is protected, or "" when a round may push to it.
 func ProtectedHead(pull *PR, heads []string) string {
 	ref := pull.HeadRef
 	why := "a self-review pushes its fixes straight onto the PR's branch, so it only runs on a " +
@@ -229,8 +202,7 @@ func headMatches(ref, head string) bool {
 	return ref == head
 }
 
-// RoundFacts are what the poller knows of a launch's session: whether it is gone, idle, waiting
-// for input, how long it has been quiet, and the replies file's mtime (nil when absent).
+// RoundFacts are what the poller knows of a launch's session.
 type RoundFacts struct {
 	Launch         *Launch
 	SessionGone    bool
@@ -240,11 +212,7 @@ type RoundFacts struct {
 	RepliesAt      *float64
 }
 
-// RoundOver is whether the round of a launch is over: its session is gone, or
-// `.conn/replies.json` was written after the launch (the session's last step), the session is
-// idle and not waiting for input, and it has been quiet for a minute. A session stopped on a
-// permission prompt or a question looks idle too, which is why the file, not the idleness, is
-// the signal.
+// RoundOver is whether a launch's round is over; the replies file is the signal.
 func RoundOver(facts RoundFacts) bool {
 	if facts.SessionGone {
 		return true
@@ -275,9 +243,7 @@ type AskFacts struct {
 	Now       float64
 }
 
-// AskDue is whether the Greptile review is to be asked for now. Only for a launch still armed,
-// on an open PR that is not a draft, whose head is neither the one the round started from
-// (nothing was pushed in it) nor the one already asked for, and only once the round is over.
+// AskDue is whether the Greptile review is to be asked for now.
 func AskDue(facts AskFacts) bool {
 	launch := facts.Launch
 	pull := facts.PR
@@ -307,10 +273,7 @@ func AskDue(facts AskFacts) bool {
 	return RoundOver(facts.RoundFacts)
 }
 
-// AskedLaunch is the launch whose ask decides the status and the draft for head: the newest one
-// that asked Greptile for it, past any later round that ended with nothing pushed and nothing
-// asked. Nil while the newest round is still armed: it may yet push. An older round still armed
-// is never asked for, so it does not block.
+// AskedLaunch is the launch whose ask decides the status and the draft for head.
 func AskedLaunch(launches []*Launch, head string) *Launch {
 	for index, launch := range slices.Backward(launches) {
 		if launch.AskedSha != nil {
@@ -331,10 +294,7 @@ func AskedLaunch(launches []*Launch, head string) *Launch {
 	return nil
 }
 
-// ReadyFor is whether the PR is ready for a Slack draft: this launch asked for the current head,
-// the PR is not a draft and its threads were all read, greptile has reviewed the head, and no
-// open thread of a bot in bots remains (a human's does not block). An outdated thread is not
-// counted as open.
+// ReadyFor is whether the PR is ready for a Slack draft.
 func ReadyFor(pull *PR, launch *Launch, bots []string, greptile string) bool {
 	if launch == nil {
 		return false

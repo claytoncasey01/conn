@@ -16,11 +16,9 @@ const (
 	conversationID = "0b6c4f7e-2d1a-4c3b-9e8f-112233445566"
 	claudeProgram  = "/opt/claude/bin/claude"
 	cloneFolder    = "/work/widgets"
-	// idsTried is how many fresh ids TestNewIDIsAFreshUUID draws.
-	idsTried = 100
+	idsTried       = 100
 )
 
-// object is a JSON object's text read as a request body.
 func object(t *testing.T, text string) *js.Object {
 	t.Helper()
 
@@ -147,8 +145,6 @@ func TestSafeNameIsLaunchsRuleThenTheSafeAlphabet(t *testing.T) {
 	}
 }
 
-// TestSpecIsExactlyClaudeOnTheChosenConversation: the argv is the program, --session-id and the
-// id, and --name with the safe name only when one was given; nothing else.
 func TestSpecIsExactlyClaudeOnTheChosenConversation(t *testing.T) {
 	t.Parallel()
 

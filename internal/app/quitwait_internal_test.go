@@ -9,9 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/server"
 )
 
-// The quit stops the sessions only once the launch's resume has ended: a session the resume
-// started after the stop would outlive the quit. synctest.Wait returns once every goroutine of
-// the test is blocked, so a quit that would stop without waiting has stopped by then.
 func TestTheQuitStopsTheSessionsOnlyOnceTheResumeHasEnded(t *testing.T) {
 	t.Parallel()
 
@@ -22,7 +19,6 @@ func TestTheQuitStopsTheSessionsOnlyOnceTheResumeHasEnded(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
-		// The resume, which the test alone ends.
 		go func() {
 			<-ctx.Done()
 			<-hold
@@ -67,8 +63,6 @@ func TestTheQuitStopsTheSessionsOnlyOnceTheResumeHasEnded(t *testing.T) {
 	})
 }
 
-// Whatever waits for a quit (conn stop, the desktop app) waits as long as every step of it may
-// take.
 func TestQuitTimeoutCoversEveryStep(t *testing.T) {
 	t.Parallel()
 

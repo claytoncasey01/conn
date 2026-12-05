@@ -42,7 +42,6 @@ func TestQuitRecordsThenClosesTerminalsThenStopsSessionsThenLetsTheFolderGo(t *t
 	}
 }
 
-// resumeRecord is a record any check of resumeChecks vouches for.
 func resumeRecord() hosted.Record {
 	return hosted.Record{
 		ID: "000000000000000000000000000000aa", Owner: hosted.OwnerReviews, Name: "pr-1",
@@ -61,14 +60,11 @@ func resumeChecks() hosted.Checks {
 	}
 }
 
-// Limits handed to the code under test, not waits the test makes: one is never reached and the
-// other always at once, so neither is scaled by testtime.Scaled, which would change neither.
 const (
 	neverTimesOut  = time.Hour
 	timesOutAtOnce = time.Nanosecond
 )
 
-// ticked is a session list that has ticked.
 func ticked(context.Context) error { return nil }
 
 func TestResumeAtLaunchFollowsTheSettings(t *testing.T) {
@@ -168,8 +164,6 @@ func TestLinkedIDsAreOnlyHostedSessions(t *testing.T) {
 	}
 }
 
-// The quit's record step freezes the record: a session its stop ends stays recorded, however
-// the record is synced after.
 func TestTheQuitsRecordStaysAsItWasAtTheQuit(t *testing.T) {
 	t.Parallel()
 
@@ -218,8 +212,6 @@ func TestTheQuitsRecordStaysAsItWasAtTheQuit(t *testing.T) {
 	}
 }
 
-// The owners' checks read the session list: none runs before its first tick has been published,
-// or a session the person runs in that folder would be missed.
 func TestResumeAtLaunchChecksNothingBeforeTheSessionListTicked(t *testing.T) {
 	t.Parallel()
 
@@ -252,7 +244,6 @@ func TestResumeAtLaunchChecksNothingBeforeTheSessionListTicked(t *testing.T) {
 	}
 }
 
-// A session list that never ticks resumes nothing, and the record keeps every record.
 func TestResumeAtLaunchResumesNothingWhenTheSessionListNeverTicked(t *testing.T) {
 	t.Parallel()
 
@@ -278,8 +269,6 @@ func TestResumeAtLaunchResumesNothingWhenTheSessionListNeverTicked(t *testing.T)
 		t.Errorf("started %d before the session list ticked", started)
 	}
 
-	// Reviews closes a review whose session has not come back once the launch settles: only
-	// the others are kept, and that is said.
 	if !slices.Equal(outcome.Unreached, []hosted.Record{kept}) {
 		t.Errorf("unreached %+v, want every record but the review kept", outcome.Unreached)
 	}
@@ -291,7 +280,6 @@ func TestResumeAtLaunchResumesNothingWhenTheSessionListNeverTicked(t *testing.T)
 	}
 }
 
-// historyRecord is a record of a History session.
 func historyRecord() hosted.Record {
 	return hosted.Record{
 		ID: "000000000000000000000000000000ab", Owner: hosted.OwnerHistory, Name: "fix widget",
@@ -299,7 +287,6 @@ func historyRecord() hosted.Record {
 	}
 }
 
-// reviewsNotKept is what a launch says of the review records it does not keep.
 const reviewsNotKept = "1 reviews not kept: Reviews closes a review whose session has not " +
 	"come back"
 
@@ -340,8 +327,6 @@ func TestWaitForTheFirstTick(t *testing.T) {
 	}
 }
 
-// The snapshot's version moves once the resumed sessions are set, so a snapshot cached before
-// is not shown without them.
 func TestResumeRecordedMovesTheSnapshotsVersion(t *testing.T) {
 	t.Parallel()
 
@@ -349,7 +334,6 @@ func TestResumeRecordedMovesTheSnapshotsVersion(t *testing.T) {
 	tickedChannel := make(chan struct{})
 	close(tickedChannel)
 
-	// No record: the host never spawns.
 	host := pty.NewHost(pty.Config{
 		Spawner: func(pty.Spec) (pty.Process, error) { return nil, errNeverSpawns },
 		Limits:  pty.DefaultLimits(), Answers: pty.Answers{}, TurnWaited: nil,
@@ -371,8 +355,6 @@ func TestResumeRecordedMovesTheSnapshotsVersion(t *testing.T) {
 	}
 }
 
-// A launch whose session list has not ticked runs no owner's check: it waits, and then resumes
-// nothing.
 func TestResumeRecordedWaitsForTheSessionList(t *testing.T) {
 	t.Parallel()
 
@@ -405,8 +387,6 @@ func TestResumeRecordedWaitsForTheSessionList(t *testing.T) {
 	}
 }
 
-// Reviews and My PRs judge no session gone until the launch has settled: resumeRecorded settles
-// it once the resume is done, and not before.
 func TestResumeRecordedSettlesTheLaunchWhenTheResumeIsDone(t *testing.T) {
 	t.Parallel()
 
@@ -441,7 +421,6 @@ func TestResumeRecordedSettlesTheLaunchWhenTheResumeIsDone(t *testing.T) {
 		ready: nil, stderr: &bytes.Buffer{},
 	})
 
-	// The session list has ticked: the check runs.
 	if checked != 1 {
 		t.Fatalf("ran %d checks, want the record's", checked)
 	}

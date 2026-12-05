@@ -1,5 +1,3 @@
-// Test-only: what the server answers for the repo-pattern and settings checks, read from testdata/answers/. The Go server's tests
-// hold it to the same files, so the page and the server agree on every case. A call that is not in a file throws: add the case there.
 import repomatch from '../../testdata/answers/repomatch.json'
 import settings from '../../testdata/answers/settings.json'
 

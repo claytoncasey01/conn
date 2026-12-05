@@ -13,9 +13,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/themes"
 )
 
-// An installed theme gets the modes a hand-made one gets: a folder and files made as mkdir and a
-// plain write make them, the umask taking its share, not a private 0700 temp folder renamed into
-// place.
+// An installed theme gets the modes a hand-made one gets, not a private 0700 temp folder's.
 const (
 	handMadeFolderMode = 0o777
 	handMadeFileMode   = 0o666
@@ -26,14 +24,10 @@ const (
 
 // Files are the folder changes an install and an uninstall make, so a test can fail one.
 type Files interface {
-	// MkdirAll makes a folder and any missing above it.
 	MkdirAll(path string) error
-	// MkdirTemp makes a new folder named prefix and random hex; a taken name fails.
 	MkdirTemp(prefix string) (string, error)
-	// WriteNew writes a file that must not exist yet.
 	WriteNew(path, text string) error
 	Rename(from, to string) error
-	// RemoveAll removes a folder and everything in it; a missing one is no error.
 	RemoveAll(path string) error
 	Lstat(path string) (fs.FileInfo, error)
 }
@@ -124,7 +118,6 @@ func randomHex(size int) string {
 	return hex.EncodeToString(random)
 }
 
-// source is the .source.json an install writes beside theme.json.
 func source(repo, commit string, installedAt int64, sha string) string {
 	files := js.NewObject()
 	files.Set(themes.ManifestFile, sha)
@@ -138,9 +131,6 @@ func source(repo, commit string, installedAt int64, sha string) string {
 	return js.StringifyIndent(object, "  ") + "\n"
 }
 
-// write puts the theme in place: a temp folder holding theme.json and .source.json, renamed in.
-// An update moves the old version aside first, so it comes back if the new one cannot be put in
-// place.
 func (g *Gallery) write(target string, entry Entry, text string, updating bool) Result {
 	files := g.deps.Files
 	themeID := entry.ID

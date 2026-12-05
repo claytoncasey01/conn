@@ -8,12 +8,10 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// aRequestedPR is PR 7 of acme/widgets, requesting me.
 func aRequestedPR() *reviews.PR {
 	return prOf(func(pr *reviews.PR) { pr.Requested = []string{worldMe} })
 }
 
-// A press starts the review on the advisor it chose, else on the one Settings saved.
 func TestAPressStartsTheAdvisorItChoseElseTheSaved(t *testing.T) {
 	t.Parallel()
 
@@ -55,7 +53,6 @@ func TestAPressStartsTheAdvisorItChoseElseTheSaved(t *testing.T) {
 	}
 }
 
-// A press whose advisor is not a choice is refused before anything is launched.
 func TestAPressWithAnAdvisorThatIsNoChoiceIsRefused(t *testing.T) {
 	t.Parallel()
 
@@ -74,7 +71,6 @@ func TestAPressWithAnAdvisorThatIsNoChoiceIsRefused(t *testing.T) {
 	}
 }
 
-// A press with a bad model and a bad advisor is told of both at once.
 func TestAPressWithABadModelAndAdvisorIsToldOfBoth(t *testing.T) {
 	t.Parallel()
 
@@ -91,8 +87,6 @@ func TestAPressWithABadModelAndAdvisorIsToldOfBoth(t *testing.T) {
 	aEqual(t, "launches", aLaunchCount(fakes), 0)
 }
 
-// The advisor's settings go after the model and before --, so the prompt is still the only
-// argument after it.
 func TestTheReviewArgumentsCarryTheAdvisor(t *testing.T) {
 	t.Parallel()
 

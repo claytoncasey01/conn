@@ -9,8 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/advisor"
 )
 
-// shared is testdata/advisor-choices.json, which the page's tests read too, so the page offers
-// only the choices the server takes.
 type shared struct {
 	Default string              `json:"default"`
 	Choices []string            `json:"choices"`

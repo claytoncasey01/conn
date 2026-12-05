@@ -16,37 +16,24 @@ import (
 	"github.com/claytoncasey01/conn/internal/transcript"
 )
 
-// A teammate is a claude of its own: it writes an ordinary transcript (its own session id) in
-// the lead's project folder, and every line of it carries teamName and agentName. Transcript text
-// is untrusted: nothing here fails loudly, and a team or agent name is only ever compared, never
-// used as a path.
+// Transcript text is untrusted: a team or agent name is only ever compared, never used as a path.
 
 const (
-	// headBytes and headLines bound how much of a transcript's head is read to find its tag: the
-	// real first tagged line is within the first 6 lines, and one of them is 80 KB long.
-	headBytes = 8 << 20
-	headLines = 100
-	// maxCandidates is how many new files one lookup or scan reads.
+	// The real first tagged line is within the first 6 lines, and one of them is 80 KB long.
+	headBytes     = 8 << 20
+	headLines     = 100
 	maxCandidates = 200
 	spawnChunk    = 1 << 20
 	headChunk     = 64 << 10
-	// maxLineBytes is the longest line read; a longer one is dropped unread.
 	maxLineBytes  = 4 << 20
 	sessionPrefix = "session-"
-	// slackMs is how far a teammate's start may run ahead of its spawn: a minute for the clocks.
-	slackMs = 60_000
-	// maxSpawns is how many spawn results one transcript keeps.
-	maxSpawns = 500
-	// maxIndexes is how many folders' spawn indexes are kept.
-	maxIndexes = 64
-	// teamScanMs is how often a lead's folder is searched for new teammates, and how long a
-	// teammate's lead lookup is kept.
-	teamScanMs = 3000
-	// teamLead is the agent name a team's lead carries on its own lines.
-	teamLead = "team-lead"
+	slackMs       = 60_000
+	maxSpawns     = 500
+	maxIndexes    = 64
+	teamScanMs    = 3000
+	teamLead      = "team-lead"
 )
 
-// teamSuffix is the id prefix a session-<id> team name carries.
 var teamSuffix = regexp.MustCompile(`^[0-9a-fA-F]{8}$`)
 
 // TeamTag is a teammate transcript's team and its own name.
@@ -55,17 +42,14 @@ type TeamTag struct {
 	Name string
 }
 
-// TeamHead is what the head of a transcript says: its tag (nil for none), the time of its first
-// timestamped line (0 for none), and whether looking at the file again could change that (a tag
-// was found, or the bound was reached).
+// TeamHead is what a transcript's head says: its tag, first time, and whether it is final.
 type TeamHead struct {
 	Tag     *TeamTag
 	FirstAt float64
 	Decided bool
 }
 
-// headReader reads whole lines from a transcript's head, a line over maxLineBytes skipped
-// unread, so a hostile line cannot make it hold more than a chunk and a line.
+// A line over maxLineBytes is skipped unread, so a hostile line cannot make it hold more.
 type headReader struct {
 	head     TeamHead
 	lines    int
@@ -90,9 +74,7 @@ func (h *headReader) done() bool {
 	return h.found()
 }
 
-// ReadTeamHead reads the head of a transcript: the team and name of the first line that carries
-// both as non-empty strings, and the time of its first timestamped line, until both are found,
-// the file ends, or headLines lines or headBytes bytes are read.
+// ReadTeamHead reads a transcript's head, bounded by headLines lines and headBytes bytes.
 func ReadTeamHead(path string) TeamHead {
 	return readTeamHead(path, headBytes, headLines)
 }
@@ -175,7 +157,6 @@ func (h *headReader) chunk(read []byte, maxLines int) {
 	}
 }
 
-// line reads one whole line: its time while none is known, its tag when it may hold one.
 func (h *headReader) line(line []byte) {
 	if len(line) > maxLineBytes {
 		return
@@ -209,7 +190,6 @@ func (h *headReader) line(line []byte) {
 	}
 }
 
-// tagOf is a line's team and agent name when both are non-empty strings.
 func tagOf(object *js.Object) *TeamTag {
 	team, _ := object.Get("teamName")
 	name, _ := object.Get("agentName")
@@ -227,7 +207,6 @@ func tagOf(object *js.Object) *TeamTag {
 	return &TeamTag{Team: teamText, Name: nameText}
 }
 
-// orZero is value || 0: NaN as 0.
 func orZero(value float64) float64 {
 	if math.IsNaN(value) {
 		return 0
@@ -236,7 +215,6 @@ func orZero(value float64) float64 {
 	return value
 }
 
-// spawnRead is one transcript read for its spawn results, from where the last read ended.
 type spawnRead struct {
 	offset   int64
 	carry    []byte
@@ -244,14 +222,11 @@ type spawnRead struct {
 	spawns   []transcript.Spawn
 }
 
-// spawnIndex is the teammate_spawned results in the transcripts of one folder, each file read
-// once and then only from where it grew.
 type spawnIndex struct {
 	dir   string
 	files map[string]*spawnRead
 }
 
-// spawned is the spawn results a transcript holds so far.
 func (x *spawnIndex) spawned(path string) []transcript.Spawn {
 	entry, found := x.files[path]
 	if !found {
@@ -348,7 +323,6 @@ func (e *spawnRead) spawn(line []byte) {
 	}
 }
 
-// isRead is whether the file has been read to its current end, so looking at it costs nothing.
 func (x *spawnIndex) isRead(path string, size int64) bool {
 	entry, found := x.files[path]
 	if !found {
@@ -358,27 +332,22 @@ func (x *spawnIndex) isRead(path string, size int64) bool {
 	return entry.offset >= size
 }
 
-// candidate is a transcript in the folder that may be a lead.
 type candidate struct {
 	path    string
 	mtimeMs float64
 	size    int64
 }
 
-// mtimeMs is a file's modification time in ms, as Node's stat gives it.
 func mtimeMs(info os.FileInfo) float64 {
 	return float64(info.ModTime().UnixNano()) / float64(time.Millisecond)
 }
 
-// How likely a candidate is to be the lead: read first, named like the team, any other.
 const (
 	rankFirst = iota
 	rankNamed
 	rankOther
 )
 
-// transcripts are the .jsonl files of a folder touched since sinceMs, other than skip (a name),
-// in the folder's own order.
 func transcripts(dir, skip string, sinceMs float64) ([]candidate, []string, bool) {
 	names := listDir(dir)
 	if names == nil {
@@ -420,15 +389,12 @@ func transcripts(dir, skip string, sinceMs float64) ([]candidate, []string, bool
 	return found, present, true
 }
 
-// hit is a file whose spawn names a teammate.
 type hit struct {
 	path    string
 	at      float64
 	mtimeMs float64
 }
 
-// leadQuery is one lookup: the teammate's team and name, its own file, the time window, the read
-// budget, its first line's time and the lead read first ("" for none).
 type leadQuery struct {
 	team, name, own string
 	sinceMs         float64
@@ -437,20 +403,14 @@ type leadQuery struct {
 	first           string
 }
 
-// lead is the transcript in this folder that spawned this teammate, other than its own. Only
-// files touched since sinceMs count. Of the files whose spawn names this teammate, those whose
-// spawn is not later than the teammate's own start are candidates and the nearest spawn before
-// it wins (then the older file, then its name); when none names it the file that spawned into the
-// team is the answer only if it is the only one. limit caps only the files that have to be read,
-// never which are considered.
+// The nearest spawn not later than the teammate's start wins; limit caps reads, not candidates.
 func (x *spawnIndex) lead(query leadQuery) string {
 	found, present, readable := transcripts(x.dir, filepath.Base(query.own), query.sinceMs)
 	if !readable {
 		return ""
 	}
 
-	// A file rewritten in place keeps the spawns it was first read with; transcripts are only
-	// ever appended to.
+	// Transcripts are only ever appended to, so a file keeps the spawns it was first read with.
 	for path := range x.files {
 		if !slices.Contains(present, path) {
 			delete(x.files, path)
@@ -476,8 +436,7 @@ func (x *spawnIndex) lead(query leadQuery) string {
 		return nearest(exact, query.firstAt)
 	}
 
-	// Nothing names this teammate: only a team with one spawner can be told apart without a
-	// name.
+	// Nothing names this teammate: only a team with one spawner can be told apart without a name.
 	if spawners == 1 {
 		return only
 	}
@@ -485,8 +444,6 @@ func (x *spawnIndex) lead(query leadQuery) string {
 	return ""
 }
 
-// ranker puts the lead's own file (when the caller is that lead's scan) and the file named like
-// the team first, so the read budget reaches them before the rest.
 func (x *spawnIndex) ranker(query leadQuery) func(candidate) float64 {
 	suffix := ""
 	if rest, found := strings.CutPrefix(query.team, sessionPrefix); found {
@@ -511,8 +468,6 @@ func (x *spawnIndex) ranker(query leadQuery) func(candidate) float64 {
 	}
 }
 
-// spawners reads the candidates' spawns: the hits naming this teammate, how many files spawned
-// into its team, and the last of them.
 func (x *spawnIndex) spawners(found []candidate, query leadQuery) ([]hit, int, string) {
 	exact := []hit{}
 	spawners := map[string]bool{}
@@ -545,9 +500,7 @@ func (x *spawnIndex) spawners(found []candidate, query leadQuery) ([]hit, int, s
 	return exact, len(spawners), only
 }
 
-// nearest is the spawner of a teammate: a spawn recorded after the teammate began cannot be its
-// spawner, so of the rest the nearest before it wins (a time-less spawn ranks last); when every
-// spawn is later than the start (clocks that disagree), the earliest.
+// When every spawn is later than the start (clocks that disagree), the earliest wins.
 func nearest(exact []hit, firstAt float64) string {
 	tie := func(left, right hit) float64 {
 		if order := left.mtimeMs - right.mtimeMs; order != 0 {
@@ -600,8 +553,7 @@ func nearest(exact []hit, firstAt float64) string {
 	return exact[0].path
 }
 
-// Leads finds the lead of a teammate transcript, keeping one spawn index per folder (the oldest
-// dropped past maxIndexes). It is safe to use from several goroutines.
+// Leads finds the lead of a teammate transcript, keeping one spawn index per folder.
 type Leads struct {
 	mutex   sync.Mutex
 	indexes map[string]*spawnIndex
@@ -613,20 +565,14 @@ func NewLeads() *Leads {
 	return &Leads{mutex: sync.Mutex{}, indexes: map[string]*spawnIndex{}, order: nil}
 }
 
-// LeadOpts tune a lookup: Limit caps the new files read (0 for the default 200, a negative
-// number for no cap), FirstAt is the teammate's first line when the caller has read it (nil to
-// read it now), First is the lead whose scan this is, read first.
+// LeadOpts tune a lookup: the cap on new files read, and what the caller has already read.
 type LeadOpts struct {
 	Limit   int
 	FirstAt *float64
 	First   string
 }
 
-// Path is the lead of a teammate transcript: another transcript in the same folder that spawned
-// this teammate (a teammate_spawned result with its team name and its name), else one that
-// spawned into its team. Not decided by file names: a resumed lead has a new id, and a later
-// session may spawn into the same team. "" for team-lead, when there is no such file, and for the
-// transcript itself; "" too when the limit of new reads ran out first.
+// Path is the lead of a teammate transcript: the one in its folder that spawned it.
 func (l *Leads) Path(path string, tag TeamTag, opts LeadOpts) string {
 	if tag.Name == teamLead {
 		return ""
@@ -676,8 +622,6 @@ func (l *Leads) Path(path string, tag TeamTag, opts LeadOpts) string {
 	})
 }
 
-// decidedFile is what a finder knows of one file: its tag (nil: none yet), whether that is final,
-// the size it was read at and its first line's time.
 type decidedFile struct {
 	size    int64
 	tag     *TeamTag
@@ -685,11 +629,7 @@ type decidedFile struct {
 	firstAt float64
 }
 
-// Finder looks through a lead's project folder for the transcripts of its teams. Cheap by
-// construction: only files touched since the lead started, each decided once (a file without a
-// tag is looked at again only after it grew), and at most 200 files read per scan. A tagged file
-// is the lead's only when Leads.Path names this lead for it, the same test that claims a
-// teammate for its lead, so the two cannot disagree.
+// Finder looks through a lead's project folder for the transcripts of its teams.
 type Finder struct {
 	leads    *Leads
 	dir      string
@@ -699,9 +639,7 @@ type Finder struct {
 	decided  map[string]decidedFile
 }
 
-// NewFinder looks in the folder of leadPath for files touched since sinceMs, reading at most
-// limit new files per scan (0 for the default 200, a negative number for no cap: a replay is one
-// look and may write a final row).
+// NewFinder looks in leadPath's folder for files touched since sinceMs, up to limit new files.
 func NewFinder(leads *Leads, leadPath string, sinceMs float64, limit int) *Finder {
 	switch {
 	case limit == 0:
@@ -722,9 +660,7 @@ type Teammate struct {
 	Name string
 }
 
-// Find is the files tagged with one of teams that this lead holds (never team-lead, never the
-// lead's own file), oldest first: a teammate starts soon after its lead, so it is among the first
-// files touched since; the cap leaves the rest for the next scan.
+// Find is the teammate files of teams that this lead holds, oldest first.
 func (f *Finder) Find(teams []string) []Teammate {
 	found, _, readable := transcripts(f.dir, filepath.Base(f.leadPath), f.sinceMs)
 	if !readable {
@@ -768,8 +704,6 @@ func (f *Finder) Find(teams []string) []Teammate {
 	return out
 }
 
-// stale is whether a file has to be read: never read, or read without a tag before it grew and
-// before its head was read through the bound.
 func (f *Finder) stale(known decidedFile, seen bool, size int64) bool {
 	if !seen {
 		return true

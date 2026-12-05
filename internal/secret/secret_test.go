@@ -143,8 +143,6 @@ func assertRefused(t *testing.T, err, want error, text string) {
 	}
 }
 
-// The secret only leaves as itself through String: every way a value is printed or logged shows
-// a mark instead.
 func TestPrintingDoesNotShowIt(t *testing.T) {
 	t.Parallel()
 
@@ -215,9 +213,6 @@ func TestAuthorization(t *testing.T) {
 	}
 }
 
-// fmt cannot call Format on a field it cannot export, so a Secret held in an unexported field
-// prints as itself. This is the limit of the mark: keep a Secret out of any value that is printed
-// whole, or hold it in an exported field.
 func TestAnUnexportedFieldIsPrintedAsItself(t *testing.T) {
 	t.Parallel()
 

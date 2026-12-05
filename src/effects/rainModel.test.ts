@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createColumns, GLYPHS, stepColumns } from './rainModel.ts'
 
-// mulberry32: the same sequence every run
 function seeded(seed: number) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0

@@ -20,8 +20,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// childServe makes this test binary a `conn serve` when it is started as a child: the only way to
-// test `conn stop`, which sends the server a signal.
 const childServe = "CONN_TEST_CHILD_SERVE"
 
 func TestMain(m *testing.M) {
@@ -32,8 +30,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// startChild runs `conn serve` on dataDir in a child process, with extra over its environment,
-// and waits until it says where it listens.
 func startChild(t *testing.T, dataDir string, extra ...string) (*exec.Cmd, string) {
 	t.Helper()
 
@@ -57,7 +53,6 @@ func startChild(t *testing.T, dataDir string, extra ...string) (*exec.Cmd, strin
 	return child, childURL(t, dataDir)
 }
 
-// childURL waits until the child holds dataDir and has said where it listens.
 func childURL(t *testing.T, dataDir string) string {
 	t.Helper()
 
@@ -75,15 +70,11 @@ func childURL(t *testing.T, dataDir string) string {
 	return holder.URL
 }
 
-// lockWait bounds how long a test waits for a data folder's lock to show what it expects, and
-// lockPoll is how often it looks.
 const (
 	lockWait = 5 * time.Second
 	lockPoll = 10 * time.Millisecond
 )
 
-// waitHolder looks at dataDir's lock until done accepts what it sees or lockWait passes. It
-// returns the last holder it saw, and whether done accepted it.
 func waitHolder(
 	t *testing.T, dataDir string, done func(holder instance.Holder, running bool) bool,
 ) (instance.Holder, bool) {
@@ -263,10 +254,6 @@ func TestServeSaysWhatSettingsJSONDroppedAndServesTheSettings(t *testing.T) {
 	folderReleased(t, dataDir)
 }
 
-// folderReleased fails the test unless dataDir is free within lockWait. A lock lasts until
-// every copy of its file descriptor is closed, and a process another parallel test is starting
-// holds a copy between fork and exec, so the folder can read as held for a moment after the
-// server that held it has closed its file.
 func folderReleased(t *testing.T, dataDir string) {
 	t.Helper()
 

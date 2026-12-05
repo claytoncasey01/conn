@@ -1,8 +1,6 @@
 //go:build unix
 
-// Package leaktest_test checks that hosting sessions on real terminals leaves no descriptor and no
-// goroutine behind. It is its own package so that its one test has the test binary to itself:
-// any other test running beside it would open descriptors and start goroutines of its own.
+// Package leaktest_test checks that hosted sessions leave no descriptor or goroutine behind.
 package leaktest_test
 
 import (
@@ -18,27 +16,21 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// rounds is how many times the test fills the host and empties it again.
 const rounds = 3
 
-// settleLimit bounds how long the counts may take to come back, and settlePoll is how often they
-// are looked at.
 const (
 	settleLimit = 5 * time.Second
 	settlePoll  = 10 * time.Millisecond
 )
 
-// maxDescriptorsScan is how many descriptors the count looks at.
 const maxDescriptorsScan = 4096
 
-// stopGrace is short: the programs here all obey a polite stop.
 const stopGrace = 200 * time.Millisecond
 
 func TestStartingAndStoppingLeavesNothingBehind(t *testing.T) {
 	t.Parallel()
 
-	// An *os.File left open is closed by its finalizer at some garbage collection, which would
-	// hide the leak; with collection off, a leaked descriptor stays open to be counted.
+	// A finalizer would close a leaked *os.File and hide the leak, so collection stays off.
 	previous := debug.SetGCPercent(-1)
 	defer debug.SetGCPercent(previous)
 
@@ -48,7 +40,6 @@ func TestStartingAndStoppingLeavesNothingBehind(t *testing.T) {
 	host := pty.NewHost(pty.Config{Spawner: pty.Spawn, Limits: limits})
 	dir := t.TempDir()
 
-	// A first round opens what the runtime opens once (its poller), so it is not counted.
 	fillAndEmpty(t, host, dir, limits.MaxSessions)
 
 	descriptors := descriptorsOpen(t)
@@ -62,7 +53,6 @@ func TestStartingAndStoppingLeavesNothingBehind(t *testing.T) {
 	waitSettled(t, "goroutines", goroutines, runtime.NumGoroutine)
 }
 
-// fillAndEmpty starts count sessions, half of which end by themselves, and stops the rest.
 func fillAndEmpty(t *testing.T, host *pty.Host, dir string, count int) {
 	t.Helper()
 
@@ -96,9 +86,7 @@ func fillAndEmpty(t *testing.T, host *pty.Host, dir string, count int) {
 	}
 }
 
-// descriptorsOpen is how many of this process's first maxDescriptorsScan descriptors are open.
-// It asks each one, rather than listing /dev/fd, since macOS leaves a revoked terminal out of
-// that listing while the descriptor is still open.
+// It asks each descriptor, as macOS leaves a revoked terminal out of the /dev/fd listing.
 func descriptorsOpen(t *testing.T) int {
 	t.Helper()
 
@@ -114,7 +102,6 @@ func descriptorsOpen(t *testing.T) int {
 	return count
 }
 
-// waitSettled waits until count() is back to baseline or below.
 func waitSettled(t *testing.T, what string, baseline int, count func() int) {
 	t.Helper()
 

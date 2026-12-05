@@ -1,11 +1,5 @@
 package reviews
 
-// The DM scan: a short helper run searches the 1:1 Slack direct messages sent to the reviewer by
-// people and reports the ones that link a pull request of an allowed repo, so a request made in a
-// DM instead of a channel is listed too. A PR it names is only a lead: the caller reads it from
-// GitHub before it counts. The text of a DM never leaves the helper: only a message timestamp,
-// its link and the PR it names come back, and only those are kept.
-
 import (
 	"context"
 	"math"
@@ -15,11 +9,9 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// skewMs is a little clock slack: a message later than now plus this is not from Slack.
 const skewMs = 5 * 60_000
 
-// DMPrompt is the DM scan's prompt. Only the allowed repos, a timestamp and fixed rules go in: no
-// PR title, name or any other text from outside.
+// DMPrompt is the DM scan's prompt.
 func DMPrompt(allow []string, sinceTS string) string {
 	unix := js.Number(math.Floor(TSMs(sinceTS) / secondMs))
 
@@ -52,9 +44,7 @@ type DMFind struct {
 	LastTS    string `json:"lastTs"`
 }
 
-// AcceptDMPosts are the DMs to trust: per PR of an allowed repo, the earliest one (ts and link)
-// and the latest one (ts). A message later than now plus a little slack is refused; one about
-// any other repo is dropped and never fetched.
+// AcceptDMPosts are the DMs to trust, per PR of an allowed repo.
 func AcceptDMPosts(raw any, allow []string, nowMs float64) []DMFind {
 	byKey := js.NewMap[*DMFind]()
 
@@ -68,8 +58,6 @@ func AcceptDMPosts(raw any, allow []string, nowMs float64) []DMFind {
 			continue
 		}
 
-		// Only a DM sent to the reviewer counts; anything but an exact false (a message the
-		// reviewer wrote, or no answer) is dropped.
 		if memberOf(post, "fromMe") != false {
 			continue
 		}
@@ -112,14 +100,12 @@ func AcceptDMPosts(raw any, allow []string, nowMs float64) []DMFind {
 	return out
 }
 
-// dmSchema is the answer a DM scan must give, as JSON text.
 const dmSchema = `{"type":"object","properties":{"posts":{"type":"array","items":{"type":` +
 	`"object","properties":{"ts":{"type":"string"},"permalink":{"type":"string"},"prUrl":` +
 	`{"type":"string"},"fromMe":{"type":"boolean"}},"required":["ts","permalink","prUrl",` +
 	`"fromMe"]}}},"required":["posts"]}`
 
-// RunDMScan is one DM scan. A failed run is a *ScanError; so is a run that found Slack signed
-// out and had nothing to report, which is not a run that read the DMs.
+// RunDMScan is one DM scan.
 func RunDMScan(ctx context.Context, allow []string, sinceTS string, run Run, cfg ScanConfig,
 	now float64,
 ) ([]DMFind, error) {

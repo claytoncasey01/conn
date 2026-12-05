@@ -7,9 +7,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/cmux"
 )
 
-// TestNoLineToPasteHoldsAControlCharacter: when cmux fails for a folder or a command holding a
-// control character, there is no line to paste: a line editor would act on it before any quote
-// is read.
 func TestNoLineToPasteHoldsAControlCharacter(t *testing.T) {
 	t.Parallel()
 
@@ -37,7 +34,6 @@ func TestNoLineToPasteHoldsAControlCharacter(t *testing.T) {
 				t.Errorf("a line to paste: %q", failed.ManualCommand)
 			}
 
-			// Whether cmux was refused the command or failed, the reason names the rule.
 			if !strings.Contains(failed.Error, "printable ASCII") {
 				t.Errorf("error %q", failed.Error)
 			}

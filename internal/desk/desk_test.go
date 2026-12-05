@@ -20,13 +20,10 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// runWait bounds a Run in a test: one that does not return in this long has looped or hung.
 const runWait = 10 * time.Second
 
-// deadURL is where a holder says it listens when nothing does.
 const deadURL = "http://127.0.0.1:1"
 
-// startedURL stands in a wanted list for the address of the server the test's Start started.
 const startedURL = "<started>"
 
 var (
@@ -37,7 +34,6 @@ var (
 	errServing              = errors.New("accept tcp 127.0.0.1:7777: the listener failed")
 )
 
-// errHeldMeanwhile is what Start gives when another Conn took the folder after Run looked.
 func errHeldMeanwhile() error {
 	return fmt.Errorf("taking the folder: %w", instance.ErrHeld)
 }
@@ -67,7 +63,6 @@ func TestDecide(t *testing.T) {
 	}
 }
 
-// TestAddressWait is the wait for an address: whole polls, and never shorter than the limit.
 func TestAddressWait(t *testing.T) {
 	t.Parallel()
 
@@ -81,7 +76,6 @@ func TestAddressWait(t *testing.T) {
 	}
 }
 
-// reply is what a fake Holder answers once.
 type reply struct {
 	holder  instance.Holder
 	running bool
@@ -90,7 +84,6 @@ type reply struct {
 
 func free() reply { return reply{holder: instance.Holder{}, running: false, err: nil} }
 
-// heldKey is the secret a fake holder publishes.
 func heldKey() secret.Secret {
 	key, err := secret.Parse(strings.Repeat("k", 43))
 	if err != nil {
@@ -110,17 +103,10 @@ func holderFails(err error) reply {
 	return reply{holder: instance.Holder{}, running: false, err: err}
 }
 
-// scenario is one Run's world: the answers its fakes give, and what they were asked.
 type scenario struct {
-	replies []reply
-	// probes and startErrs are answered in order, and the last one answers every call after.
-	// A nil error is an answer too: the probe was answered, or Start really starts a server.
-	probes    []error
-	startErrs []error
-	// cancelAfterOpens and cancelAfterProbes end the context once Open, or Probe, has been called
-	// this many times. endServerAfterOpens ends the server Start gave last, from outside Run,
-	// once Open has been called this many times. cancelOnWait ends the context when Run first
-	// waits for a moment to pass, and then lets that moment never come.
+	replies             []reply
+	probes              []error
+	startErrs           []error
 	cancelAfterOpens    int
 	cancelAfterProbes   int
 	endServerAfterOpens int
@@ -134,9 +120,7 @@ type scenario struct {
 	starts    int
 	endServer context.CancelFunc
 	opened    []string
-	// pages is what Open was given: the address with the secret in its fragment.
-	pages []string
-	// probeKeys is the secret each probe was given.
+	pages     []string
 	probeKeys []secret.Secret
 	started   []*app.Server
 	startDone <-chan struct{}
@@ -178,7 +162,6 @@ func (s *scenario) open(page string) {
 
 func (s *scenario) fail(message string) { s.failed = append(s.failed, message) }
 
-// startEnded is a server that has already ended with the scenario's error.
 func (s *scenario) startEnded() (*app.Server, error) {
 	server := app.Ended(deadURL, s.startEndedWith)
 	s.started = append(s.started, server)
@@ -186,8 +169,6 @@ func (s *scenario) startEnded() (*app.Server, error) {
 	return server, nil
 }
 
-// start is app.Start on a data folder of its own, so the server it gives is a real one, unless
-// the scenario says Start fails.
 func (s *scenario) start(ctx context.Context) (*app.Server, error) {
 	s.startDone = ctx.Done()
 
@@ -204,7 +185,6 @@ func (s *scenario) start(ctx context.Context) (*app.Server, error) {
 		}
 	}
 
-	// The server gets a context of its own, so a scenario can end it while Run's context lives.
 	serverCtx, endServer := context.WithCancel(ctx)
 	s.endServer = endServer
 
@@ -218,7 +198,6 @@ func (s *scenario) start(ctx context.Context) (*app.Server, error) {
 	return server, nil
 }
 
-// instantly is an After whose time has always already passed, so no test sleeps.
 func instantly(time.Duration) <-chan time.Time {
 	fired := make(chan time.Time, 1)
 	fired <- time.Time{}
@@ -237,7 +216,6 @@ func (s *scenario) deps() desk.Deps {
 	}
 }
 
-// after is instantly, or a moment that never comes once the scenario has ended the context.
 func (s *scenario) after(wait time.Duration) <-chan time.Time {
 	if s.cancelOnWait {
 		s.cancel()
@@ -391,9 +369,6 @@ func TestRun(t *testing.T) {
 	}
 }
 
-// slowClock is the time a Run would have taken on a real clock: each wait and each probe adds
-// the time it bounds, as on a server that hangs, without sleeping. Only Run's goroutine touches
-// it.
 type slowClock struct {
 	elapsed time.Duration
 }
@@ -404,16 +379,12 @@ func (c *slowClock) after(wait time.Duration) <-chan time.Time {
 	return instantly(wait)
 }
 
-// TestRunGivesUpOnAServerThatHangs is a holder whose every probe runs to its time limit: a Conn
-// that holds the folder and accepts connections but never answers. Run must give up after the
-// restarts allowed in a row, however long each one took, rather than reload the window for ever.
 func TestRunGivesUpOnAServerThatHangs(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	// Three times the opens a give-up allows: a Run that is still opening then never gives up.
 	maxOpens := 3 * (desk.MaxRestarts + 1)
 	world := &scenario{
 		replies: []reply{held(deadURL)}, probes: []error{errNoAnswer}, startErrs: nil,
@@ -439,15 +410,11 @@ func TestRunGivesUpOnAServerThatHangs(t *testing.T) {
 
 	checkWorld(t, world, repeatedURLs(deadURL, desk.MaxRestarts+1), 0, 1, []string{deadURL})
 
-	// A minute is the window the count once used; restarts this slow never filled it.
 	if clock.elapsed <= time.Minute {
 		t.Errorf("the restarts took %s on the clock, want more than a minute", clock.elapsed)
 	}
 }
 
-// runBounded is Run in a goroutine, and a failed test when it has not returned within runWait,
-// so a Run that loops or ignores its context fails with a message instead of hanging the test
-// binary. On the timeout it ends the context first, so the goroutine can end.
 func runBounded(
 	ctx context.Context, t *testing.T, cancel context.CancelFunc, deps desk.Deps,
 ) error {
@@ -505,9 +472,6 @@ func checkWorld(
 	checkTheSecretStaysInTheWindow(t, world)
 }
 
-// checkTheSecretStaysInTheWindow fails the test unless each page opened carries its server's
-// secret in its fragment, each probe was given the holder's secret, and no message shown names
-// a secret or a page address.
 func checkTheSecretStaysInTheWindow(t *testing.T, world *scenario) {
 	t.Helper()
 
@@ -554,7 +518,6 @@ func TestPageURL(t *testing.T) {
 		want string
 	}{
 		{"with a secret", heldKey(), "http://127.0.0.1:7777/#k=" + heldKey().String()},
-		// A Conn from before the secret publishes none and asks for none.
 		{"without one", secret.Secret{}, "http://127.0.0.1:7777"},
 	}
 	for _, tt := range tests {
@@ -568,8 +531,6 @@ func TestPageURL(t *testing.T) {
 	}
 }
 
-// checkOpened fails the test unless the windows opened on wantOpened, in order, each startedURL
-// standing for the next server Start started.
 func checkOpened(t *testing.T, world *scenario, wantOpened []string) {
 	t.Helper()
 
@@ -598,7 +559,6 @@ func checkOpened(t *testing.T, world *scenario, wantOpened []string) {
 	}
 }
 
-// countStartedURLs is how many of urls are the address of a server the test's Start started.
 func countStartedURLs(urls []string) int {
 	count := 0
 
@@ -611,8 +571,6 @@ func countStartedURLs(urls []string) int {
 	return count
 }
 
-// checkStopped fails the test unless the end of Run's context ended the servers Run started, and
-// they have let their folder go.
 func checkStopped(t *testing.T, world *scenario) {
 	t.Helper()
 
@@ -631,8 +589,6 @@ func checkStopped(t *testing.T, world *scenario) {
 	}
 }
 
-// TestRunAttachesToARealServer is the one test with real servers: a second window on a folder a
-// Conn already serves opens on it and checks it, and leaves it running when the window goes.
 func TestRunAttachesToARealServer(t *testing.T) {
 	t.Parallel()
 
@@ -711,7 +667,6 @@ func TestRunAttachesToARealServer(t *testing.T) {
 	}
 }
 
-// get is one GET, with key when it is not zero, that succeeds on a 200.
 func get(ctx context.Context, url string, key secret.Secret) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -736,8 +691,6 @@ func get(ctx context.Context, url string, key secret.Secret) error {
 	return nil
 }
 
-// environment is one Conn's: its own data folder, home and page bundle, on a port the system
-// picks.
 func environment(t *testing.T) map[string]string {
 	t.Helper()
 

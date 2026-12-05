@@ -1,6 +1,3 @@
-// Falling glyph columns on one canvas behind the page: far columns are smaller, dimmer and slower, near ones larger
-// and brighter. The canvas is never cleared, only faded at a constant alpha, which is what leaves the trails.
-// Options: density (0 to 1, .6), speed (a multiplier, 1), color (the name of the token the trails use, `ac`).
 import { createLoop } from './lib/frame.ts'
 import type { Mount } from './lib/types.ts'
 import { createColumns, stepColumns } from './rainModel.ts'
@@ -13,18 +10,16 @@ const FAMILY = 'Conn Matrix Code'
 // Vite bundles a file named this way and gives back its hashed URL; Bun resolves it as a path
 const FONT_URL = new URL('./fonts/matrix-code/ConnMatrixCode.woff2', import.meta.url).href
 
-// The one color that is not a token: the bright head of a column, nearly white with a green cast
-const HEAD = 'rgb(220 255 230)'
+// The one color that is not a token: the bright head of a column
+export const HEAD = 'rgb(220 255 230)'
 const FPS = 30
 const FADE = 0.09
 const SIZE = { 0: 12, 1: 16 } as const
-const ALPHA = { 0: 0.5, 1: 0.9 } as const
+export const ALPHA = { 0: 0.5, 1: 0.9 } as const
 const DPR_MAX = 2
 const RESIZE_MS = 150
-// The still frame for reduced motion is this many steps of the real animation, drawn and wrapped like any other
 const PREFILL_STEPS = 120
 const PREFILL_DT_MS = 33
-// A fast column (speed 5, or a long frame) moves several rows in one step; every row it passed is drawn, up to this many
 const MAX_ROWS_PER_STEP = 24
 
 function number(o: unknown, fallback: number, lo: number, hi: number, what: string): number {
@@ -33,8 +28,7 @@ function number(o: unknown, fallback: number, lo: number, hi: number, what: stri
   return Math.min(hi, Math.max(lo, o))
 }
 
-// Only when both the API and a document exist (the unit tests have neither); a failed load keeps the fallback font.
-// `loaded` runs once the face is ready: a canvas only draws a face that is loaded, so a frame painted before that is in the fallback
+// Only when the API and a document exist; a canvas draws a face only once it is loaded.
 function addFont(loaded: () => void): () => void {
   const FontFace = (globalThis as { FontFace?: typeof globalThis.FontFace }).FontFace
   const fonts = (globalThis as { document?: Document }).document?.fonts
@@ -44,7 +38,6 @@ function addFont(loaded: () => void): () => void {
     try {
       if (face) fonts.delete(face)
     } catch {
-      // the font going away is not worth a failed unmount
     }
   }
   try {
@@ -53,7 +46,6 @@ function addFont(loaded: () => void): () => void {
     face.load().then(loaded).catch(() => {})
     return remove
   } catch {
-    // a throw after the add must not leave the face in the document
     remove()
     return () => {}
   }
@@ -77,7 +69,6 @@ export const mount: Mount = (root, options, tokens, env) => {
   let w = 0
   let h = 0
   let cols: Column[] = []
-  // the row each column's head was last drawn at, so a step that moved several rows leaves no gap in the trail
   let lastRow = new WeakMap<Column, number>()
   let mounted = true
   const rng = Math.random
@@ -91,7 +82,6 @@ export const mount: Mount = (root, options, tokens, env) => {
     ctx!.textAlign = 'center'
     let sized = -1
     for (const c of cols) {
-      // still above the top
       if (c.y < 0) {
         lastRow.delete(c)
         continue
@@ -104,7 +94,6 @@ export const mount: Mount = (root, options, tokens, env) => {
       const row = Math.floor(c.y / size)
       const glyph = (r: number) => c.glyphs[((r % c.glyphs.length) + c.glyphs.length) % c.glyphs.length]
       ctx!.globalAlpha = ALPHA[c.depth]
-      // the cells the head just left turn to the trail color; the fade does the rest
       const last = lastRow.get(c)
       const from = Math.max(0, row - MAX_ROWS_PER_STEP, Math.min(last === undefined || last > row ? row - 1 : last, row - 1))
       ctx!.fillStyle = trail as string
@@ -115,7 +104,6 @@ export const mount: Mount = (root, options, tokens, env) => {
     }
   }
 
-  // sizes the canvas (which also clears it), makes new columns, and for reduced motion paints the one still frame
   function build() {
     w = root.clientWidth || globalThis.innerWidth || 1280
     h = root.clientHeight || globalThis.innerHeight || 720
@@ -128,7 +116,6 @@ export const mount: Mount = (root, options, tokens, env) => {
     if (env.reduced) for (let i = 0; i < PREFILL_STEPS; i++) draw(PREFILL_DT_MS)
   }
 
-  // the font goes in before the first frame; reduced motion paints one still frame only, so it is painted again when the font is in
   const removeFont = addFont(() => {
     if (mounted && env.reduced) build()
   })
@@ -155,7 +142,6 @@ export const mount: Mount = (root, options, tokens, env) => {
     loop?.start()
     window.addEventListener('resize', onResize)
   } catch (e) {
-    // a failed build must not leave the font in the document or the canvas on the page
     teardown()
     throw e
   }

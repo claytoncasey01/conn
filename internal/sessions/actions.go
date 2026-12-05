@@ -19,8 +19,7 @@ import (
 
 const (
 	maxReplyUnits = 4000
-	// replyLines is how much of the screen is read to see the input box.
-	replyLines = 40
+	replyLines    = 40
 
 	textNoSession     = "no such live session"
 	textSending       = "another message to this session is still being sent"
@@ -34,13 +33,10 @@ const (
 )
 
 var (
-	// keyPattern is the only thing an answer ever presses for a choice: one digit, 1 to 9.
-	keyPattern = regexp.MustCompile(`^[1-9]$`)
-	// controlChars are what a reply never types.
+	keyPattern   = regexp.MustCompile(`^[1-9]$`)
 	controlChars = regexp.MustCompile(`[\x00-\x09\x0b-\x1f\x7f]`)
 )
 
-// terminalOnly are what a session can be stopped on that only the terminal itself can answer.
 func terminalOnly(waiting *string) bool {
 	if waiting == nil {
 		return false
@@ -64,7 +60,6 @@ func failure(code int, message string) Reply {
 	return Reply{Code: code, Body: body}
 }
 
-// conflictAsk is a refusal that carries the ask as it is now (the one the snapshot would show).
 func conflictAsk(message string, found *ask.Ask) Reply {
 	reply := failure(http.StatusConflict, message)
 	if found == nil {
@@ -83,8 +78,6 @@ func done() Reply {
 	return Reply{Code: http.StatusOK, Body: body}
 }
 
-// replyText is the message a reply would type, or why it is refused: the checks a reply and a
-// text answer share.
 func replyText(text any) (string, *Reply) {
 	raw, isText := text.(string)
 	if !isText {
@@ -114,8 +107,7 @@ func replyText(text any) (string, *Reply) {
 	return "", &refused
 }
 
-// untypable is why a message cannot be typed into what a screen shows, or nil when the input box
-// is visibly empty. cmux does not reliably refuse to type over a half-written prompt.
+// cmux does not reliably refuse to type over a half-written prompt.
 func untypable(screen string) *Reply {
 	var refused Reply
 
@@ -133,8 +125,6 @@ func untypable(screen string) *Reply {
 	return &refused
 }
 
-// stop sends SIGTERM to a session the registry knows about. One that is working or waiting on a
-// prompt, as the page shows it, needs force: the page asks for it from the status it shows.
 func (s *store) stop(pid string, force bool, now float64) Reply {
 	session, shown := s.shown(pid)
 	if !shown {
@@ -165,8 +155,7 @@ func (s *store) stop(pid string, force bool, now float64) Reply {
 	return reply
 }
 
-// killMessage is process.kill's message for a failed signal:
-// "kill() failed: ESRCH: No such process".
+// killMessage is what process.kill says: "kill() failed: ESRCH: No such process".
 func killMessage(err error) string {
 	var errno syscall.Errno
 	if !errors.As(err, &errno) {
@@ -194,12 +183,9 @@ type sendPlan struct {
 	stamp    float64
 	shared   bool
 	hosted   pty.ID
-	// inputs is the hosted session's input count at the screen read the send was decided from:
-	// a hosted ask's id holds the count it was read at (see withInputs).
-	inputs uint64
+	inputs   uint64
 }
 
-// replyStart makes a reply's checks on the loop and marks the session as sending.
 func (s *store) replyStart(pid string, text any) (sendPlan, *Reply) {
 	session, shown := s.shown(pid)
 	if !shown {
@@ -229,8 +215,7 @@ func (s *store) replyStart(pid string, text any) (sendPlan, *Reply) {
 		}
 	}
 
-	// The screen check and the send are separate terminal calls: a second message checked in
-	// between would see a prompt that is still empty, so one send per session at a time.
+	// The screen check and the send are separate terminal calls, so one send per session at a time.
 	if s.sending[pid] {
 		refused := failure(http.StatusConflict, textSending)
 
@@ -258,8 +243,6 @@ func (s *store) typeText(
 	return ops.Enter(ctx, terminal)
 }
 
-// ownedScreen reads a screen once the CLI is known to own its terminal. A refusal comes back as
-// a reply; a failed program as its result.
 func (s *store) ownedScreen(ctx context.Context, plan sendPlan, lines int) (
 	string, *Reply, *run.Result,
 ) {
@@ -288,7 +271,6 @@ func (s *store) ownedScreen(ctx context.Context, plan sendPlan, lines int) (
 	return read.Stdout, nil, nil
 }
 
-// statResult is statOf with the failed run kept, for its message.
 func (s *store) statResult(ctx context.Context, pid float64) (string, bool, *run.Result) {
 	result := s.deps.Stat(ctx, pid)
 	if result.Err == nil {
@@ -304,8 +286,7 @@ func (s *store) statResult(ctx context.Context, pid float64) (string, bool, *run
 	return "", false, &result
 }
 
-// failedSend is the answer to a send whose program failed: a CLI that exited mid-way makes ps or
-// the terminal app fail, which is the session ending, not the app refusing.
+// A CLI that exited mid-way makes ps or the terminal app fail: the session is ending.
 func (s *store) failedSend(ctx context.Context, plan sendPlan, result run.Result) Reply {
 	_, ended, _ := s.statOf(ctx, plan.pid)
 	if ended {

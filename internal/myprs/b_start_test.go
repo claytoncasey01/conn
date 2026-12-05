@@ -1,8 +1,5 @@
 package myprs_test
 
-// SELF-REVIEW and RE-REVIEW presses: names that read alike, the same number in two repos, a
-// launch that failed, a session of the PR's folder, and CONN_MYPRS_DRY.
-
 import (
 	"os"
 	"path/filepath"
@@ -15,11 +12,9 @@ import (
 
 const bPaste = "cd /wt && claude"
 
-// Session names that read the same for two PRs never block each other.
 func TestBNamesThatReadAlikeNeverBlock(t *testing.T) {
 	t.Parallel()
 
-	// repo web PR 12 round 3 and repo web-12 PR 3 round 1 are both self-web-12-3.
 	world, tab, _ := bPolled(t,
 		map[string]string{"org/web": "/clone/web", "org/web-12": "/clone/web-12"},
 		pr(func(p *myprs.PR) { p.Repo, p.Number = "org/web", 12 }),
@@ -30,15 +25,12 @@ func TestBNamesThatReadAlikeNeverBlock(t *testing.T) {
 	bEqual(t, "web-12", bStart(t, tab, "org/web-12", 3, bSonnet).Code, 200)
 	bEqual(t, "name", bLaunched(world)[0].Name, "self-web-12-3")
 	bSessions(world, bLive("self-web-12-3", "/wt/self-web-12-3", "busy"))
-	// org/web#12 has no launch of its own: the other repo's live session is not its session.
 	bEqual(t, "web", bStart(t, tab, "org/web", 12, bSonnet).Code, 200)
 	bEqual(t, "launched", len(bLaunched(world)), 2)
-	// And the live session shows as running on its own row only.
 	bEqual(t, "web-12 status", bRowOf(t, tab, "org/web-12").Status, "running")
 	bEqual(t, "web status", bRowOf(t, tab, "org/web").Status, "idle")
 }
 
-// The same number in two repos launches separately, within the same 30 s.
 func TestBSameNumberInTwoReposLaunchesSeparately(t *testing.T) {
 	t.Parallel()
 
@@ -67,8 +59,6 @@ func TestBSameNumberInTwoReposLaunchesSeparately(t *testing.T) {
 	bEqual(t, "b saved", len(bLaunches(file, "org/b", 5)), 1)
 }
 
-// A cmux failure records the round for the session pasted by hand (armed, at the
-// worktree's commit, marked manual) and still answers the command.
 func TestBCmuxFailureRecordsAManualRound(t *testing.T) {
 	t.Parallel()
 
@@ -89,8 +79,6 @@ func TestBCmuxFailureRecordsAManualRound(t *testing.T) {
 
 	row := bRow(t, tab)
 	bEqual(t, "label", []any{row.Label, row.Round}, []any{"Re-review", 1.0})
-	// The pasted session is this round's: the row shows it running, and a press is refused
-	// while it is live.
 	world.Advance(10 * bMin)
 	bSessions(world, bLive("self-repo-7", "/wt/self-repo-7", "busy"))
 	bEqual(t, "status", bRow(t, tab).Status, "running")
@@ -101,8 +89,6 @@ func TestBCmuxFailureRecordsAManualRound(t *testing.T) {
 	bEqual(t, "launched", len(bLaunched(world)), 1)
 }
 
-// A round to paste that is not live yet holds a press for the usual 5 minutes, and the
-// refusal says to paste the command.
 func TestBRoundToPasteHoldsAPressFiveMinutes(t *testing.T) {
 	t.Parallel()
 
@@ -145,8 +131,6 @@ func TestBAStartAnswersTheNoteOfWhereItOpened(t *testing.T) {
 	}
 }
 
-// A launch failure with no command to paste (git, the prompt write) records nothing, and
-// the next press launches at once.
 func TestBLaunchFailureWithoutACommandRecordsNothing(t *testing.T) {
 	t.Parallel()
 
@@ -158,7 +142,6 @@ func TestBLaunchFailureWithoutACommandRecordsNothing(t *testing.T) {
 		`{"ok":false,"error":"git said no"}`)
 	bEqual(t, "launches", len(bLaunches(file, bRepo, 7)), 0)
 	bEqual(t, "label", bRow(t, tab).Label, "Self-review")
-	// A command without the worktree it runs in is not a round conn can follow either.
 	bAnswer(world, myprs.LaunchResult{
 		OK: false, Error: "cmux is not running", ManualCommand: bPaste, Worktree: "",
 		HeadSha: "",
@@ -175,8 +158,6 @@ func TestBLaunchFailureWithoutACommandRecordsNothing(t *testing.T) {
 	bEqual(t, "round", launched[2].Round, 1.0)
 }
 
-// A live session named like one of this PR's rounds, working in its folder (links
-// resolved), refuses a press whatever the records say.
 func TestBSessionOfARoundInItsFolderRefusesAPress(t *testing.T) {
 	t.Parallel()
 
@@ -187,7 +168,6 @@ func TestBSessionOfARoundInItsFolderRefusesAPress(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// No launch recorded at all (a record lost, or a round started by hand).
 	bSessions(world, bLive("self-repo-7-3", folder+"/clone", "busy"))
 
 	reply := bStart(t, tab, bRepo, 7, bSonnet)
@@ -198,8 +178,6 @@ func TestBSessionOfARoundInItsFolderRefusesAPress(t *testing.T) {
 	row := bRow(t, tab)
 	bEqual(t, "row", []any{row.Status, row.CanStart}, []any{"running", false})
 
-	// A name that is not one of this PR's rounds, or this PR's name in another folder, is not
-	// this PR's session.
 	others := []struct{ name, cwd string }{
 		{"self-repo-70", folder + "/clone"},
 		{"self-repo-7-x", folder + "/clone"},
@@ -215,7 +193,6 @@ func TestBSessionOfARoundInItsFolderRefusesAPress(t *testing.T) {
 	bEqual(t, "free", bStart(t, tab, bRepo, 7, bSonnet).Code, 200)
 }
 
-// A session in the PR's folder is found when the data folder is reached through a link.
 func TestBSessionInTheFolderFoundThroughALinkedDataFolder(t *testing.T) {
 	t.Parallel()
 
@@ -243,14 +220,11 @@ func TestBSessionInTheFolderFoundThroughALinkedDataFolder(t *testing.T) {
 	deps.DataDir = linked
 	tab := bNew(deps)
 	tick(tab)
-	// The registry reports the folder as the session sees it: resolved.
 	bSessions(world, bLive("self-repo-7", filepath.Join(folder, "clone"), "busy"))
 	bEqual(t, "code", bStart(t, tab, bRepo, 7, bSonnet).Code, 409)
 	bEqual(t, "launched", len(bLaunched(world)), 0)
 }
 
-// A failed launch is an error reply, records nothing and frees the PR. The launch has no error
-// return: a failure is a failed result with no command to paste.
 func TestBLaunchErrorRepliesAndFreesThePR(t *testing.T) {
 	t.Parallel()
 
@@ -270,8 +244,6 @@ func TestBLaunchErrorRepliesAndFreesThePR(t *testing.T) {
 	bEqual(t, "next", bStart(t, tab, bRepo, 7, bSonnet).Code, 200)
 }
 
-// The label flips to Re-review after a launch, and the row is running while its session
-// is live.
 func TestBLabelFlipsAndRowRunsWhileItsSessionIsLive(t *testing.T) {
 	t.Parallel()
 
@@ -289,8 +261,6 @@ func TestBLabelFlipsAndRowRunsWhileItsSessionIsLive(t *testing.T) {
 	bContains(t, "reason", reason, "running")
 }
 
-// A press that is a no-op under CONN_MYPRS_DRY still checks its input and never
-// launches.
 func TestBDryPressChecksItsInputAndNeverLaunches(t *testing.T) {
 	t.Parallel()
 

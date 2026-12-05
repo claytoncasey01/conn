@@ -51,13 +51,11 @@ func TestRouteOf(t *testing.T) {
 	}
 }
 
-// fakeClock is the API's clock, in Unix ms, moved by the test.
 type fakeClock struct{ at atomic.Int64 }
 
 func (c *fakeClock) now() int64            { return c.at.Load() }
 func (c *fakeClock) tick(by time.Duration) { c.at.Add(by.Milliseconds()) }
 
-// counted makes the host's index answer count its reads.
 func counted(env *world, next func(read int) answer) *atomic.Int64 {
 	reads := &atomic.Int64{}
 	env.host.index = func(request *http.Request) (*http.Response, error) {

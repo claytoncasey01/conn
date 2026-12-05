@@ -14,11 +14,10 @@
   import type { AdvisorPick as Pick } from './advisor.ts'
   import type { MyPrRow, MyPrStatus } from './types.ts'
 
-  // Everything in `row` came from GitHub: it is only ever shown as text, and a link is used only when it is https.
+  // Text from GitHub is shown only as text, and a link only when it is https.
   let { row, now, channel }: { row: MyPrRow; now: number; channel: string | null } = $props()
 
   const key = $derived(`${row.repo}#${row.number}`)
-  // A link to this row (#/myprs/<repo#number>, an alert's) scrolls it into view when the page opens and on every hash change.
   $effect(() => {
     void router.route
     untrack(() => {
@@ -37,31 +36,24 @@
     'draft-failed': { fg: 'color-mix(in oklab, var(--bad) 70%, var(--bright))', line: 'color-mix(in oklch, var(--bad) 50%, transparent)' },
     idle: { fg: 'color-mix(in oklab, var(--ac) 60%, var(--bright))', line: 'color-mix(in oklch, var(--ac) 40%, transparent)' },
   }
-  // A status this build does not know (a newer server) must not take the whole list down
   const tone = $derived(STATUS[row.status] ?? STATUS.idle)
   const statusLine = $derived(statusText(row))
   const dv = $derived(draftView(row))
-  // Where this draft was saved (the channel it was saved in; the setting may have changed since), else the channel now; none is left out
   const draftIn = $derived(row.slackDraft?.channel ?? channel)
   const github = $derived(safeUrl(row.url))
   const ignored = $derived(ignoredNote(row.ignoredReplies))
   const uid = $props.id()
-  // The replies panel: opened from the row, closed again by the same button
   let threadsOpen = $state(false)
-  // The round's summary: folded until opened
   let summaryOpen = $state(false)
 
-  // The same remembered SONNET | OPUS choice as the REVIEW button on the Reviews tab
   let model = $state<'sonnet' | 'opus'>(loadModel())
   function pick(m: 'sonnet' | 'opus') {
     model = m
     saveModel(m)
   }
-  // The advisor for this one round: Settings' unless picked here, and not remembered
   let advisor = $state<Pick>('')
 
   let busy = $state(false)
-  // What the row looked like when a press started a round: the note goes once the row no longer looks so
   let started = $state<StartedAt | null>(null)
   let startedNote = $state('')
   $effect(() => {
@@ -70,7 +62,6 @@
       if (next !== started) started = next
     }
   })
-  // The server's refusal or failure, and the command to paste when the session did not start (or opens as a command): shown as text only
   let failure = $state<{ error: string; manualCommand?: string } | null>(null)
   let copied = $state(false)
   let copyFailed = $state(false)
@@ -92,7 +83,6 @@
   }
 
   let cmd: HTMLElement | undefined = $state()
-  // The failed Slack draft's text: a read-only box, selected for a hand copy when the clipboard is refused
   let draftBox: HTMLTextAreaElement | undefined = $state()
   let draftCopied = $state(false)
   let draftCopyFailed = $state(false)
@@ -113,7 +103,7 @@
       await navigator.clipboard.writeText(text)
       copied = true
     } catch {
-      // No clipboard access (an insecure origin, or the browser said no): leave the command selected to copy by hand
+      // Without clipboard access the command stays selected to copy by hand.
       copied = false
       copyFailed = true
       if (cmd) getSelection()?.selectAllChildren(cmd)
@@ -173,11 +163,9 @@
     <div>
       <button type="button" class="rb cap" onclick={() => (threadsOpen = !threadsOpen)} aria-expanded={threadsOpen} aria-controls="{uid}-threads" style="{btn}; font-size: 11px; cursor: pointer">{threadsOpen ? 'Hide' : 'Show'} {row.threads.length} unresolved {row.threads.length === 1 ? 'thread' : 'threads'}</button>
     </div>
-    <!-- Hidden, not unmounted: HIDE must not drop an unsent edit, a request still out or a SKIP -->
     <div id="{uid}-threads" hidden={!threadsOpen}><ThreadPanel {row} /></div>
   {/if}
   {#if row.roundSummary}
-    <!-- Model text, private to this page: shown as plain text with its lines kept, with nothing to post it -->
     <div>
       <button type="button" class="rb cap" onclick={() => (summaryOpen = !summaryOpen)} aria-expanded={summaryOpen} aria-controls="{uid}-summary" style="{btn}; font-size: 11px; cursor: pointer">{summaryOpen ? '▾' : '▸'} What round {row.roundSummary.round} fixed</button>
     </div>

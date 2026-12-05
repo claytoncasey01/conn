@@ -1,8 +1,5 @@
 package reviews_test
 
-// A reviews.json that could not be opened for writing: REVIEW and Place wait with the reason, and
-// fixing it needs no restart.
-
 import (
 	"regexp"
 	"testing"
@@ -26,7 +23,6 @@ func TestOrchCFileThatCouldNotBeOpenedForWritingHoldsReviewAndPlace(t *testing.T
 
 	tab, fakes := setup(t, setupOpts{settings: cSetupSettings()})
 	cWriteV1(t, fakes.file, cOldLegacy)
-	// The data folder is read-only: no copy can be made, so nothing is migrated or written.
 	cChmod(t, cDataDir(fakes), 0o500, 0o700)
 	cChanged(tab, fakes, settingsOpts{})
 	tickAndSettle(tab)
@@ -41,13 +37,11 @@ func TestOrchCFileThatCouldNotBeOpenedForWritingHoldsReviewAndPlace(t *testing.T
 	cIs(t, "nothing launched", len(cLaunches(fakes)), 0)
 	cIs(t, "Place", cPlace(t, tab, "all", worldRepo).Code, 409)
 
-	// A press that changes nothing on disk opens it again and stays as it was.
 	cRefresh(t, tab)
 	cIs(t, "storeError after a press", view(t, tab).StoreError != nil, true)
 
 	cChmod(t, cDataDir(fakes), 0o700, 0o700)
 
-	// The cause is gone: REFRESH opens it again, migrates, and REVIEW is remembered on disk.
 	cRefresh(t, tab)
 	cIs(t, "storeError", cText(view(t, tab).StoreError), "<null>")
 	cIs(t, "version", reviews.LoadFile(fakes.file).Version, 2)

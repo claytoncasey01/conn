@@ -112,7 +112,6 @@ func TestLeadPathFollowsTheSpawn(t *testing.T) {
 		t.Error("a lone teammate has a lead")
 	}
 
-	// A file named like the team that never spawned it is not its lead.
 	named := filepath.Join(dir, leadID+".jsonl")
 	writeLines(t, named, `{"type":"user","timestamp":"`+at(0)+`","message":{"content":"hi"}}`)
 
@@ -120,7 +119,6 @@ func TestLeadPathFollowsTheSpawn(t *testing.T) {
 		t.Error("a file named like the team is its lead")
 	}
 
-	// A lead whose id shares nothing with the team is found by its spawn result.
 	other := filepath.Join(dir, otherID+".jsonl")
 	writeLines(t, other, spawnLine(5, "dev", team))
 

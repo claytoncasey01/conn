@@ -32,17 +32,12 @@ const (
 
 	indexFile = "index.json"
 
-	// The modes a folder and a file get when made as mkdir and a plain write make them.
 	handMadeFolderMode = 0o777
 	handMadeFileMode   = 0o666
 )
 
-// commitForm is the shape the app's reader accepts, so an index built here is never dropped
-// there.
 var commitForm = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// built is a source folder judged: the index, the errors that kept a folder out of it, and each
-// theme's bytes as hashed, by id in index order.
 type built struct {
 	entries []gallery.Entry
 	errors  []string
@@ -54,8 +49,6 @@ type themeFile struct {
 	bytes []byte
 }
 
-// serialized is index.json: compact, since the app refuses one over 512 KB and every entry
-// carries its whole manifest, and one newline at the end.
 func serialized(repo string, entries []gallery.Entry) string {
 	themesList := make([]any, 0, len(entries))
 	for _, entry := range entries {
@@ -70,9 +63,6 @@ func serialized(repo string, entries []gallery.Entry) string {
 	return js.Stringify(object) + "\n"
 }
 
-// build judges every theme folder in src. Only `<id>/theme.json` folders are themes: a loose
-// file at the root and a dot folder are the repo's own business, never read. Each theme is
-// judged exactly as the app judges an install.
 func build(src, repo, commit string, builtin themes.Shelf) built {
 	result := built{entries: []gallery.Entry{}, errors: nil, files: nil}
 
@@ -122,8 +112,6 @@ func build(src, repo, commit string, builtin themes.Shelf) built {
 	return limits(result, repo)
 }
 
-// sourceFolders are src's folders and links to them, dot folders skipped, sorted as JavaScript
-// sorts strings.
 func sourceFolders(src string) ([]string, error) {
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -153,7 +141,6 @@ func sourceFolders(src string) ([]string, error) {
 	return names, nil
 }
 
-// limits refuses an index the app would not read whole.
 func limits(result built, repo string) built {
 	if len(result.entries) > gallery.MaxIndexEntries {
 		result.errors = append(result.errors, "the index would list "+
@@ -171,7 +158,6 @@ func limits(result built, repo string) built {
 	return result
 }
 
-// options reads `--name value` pairs: each of the four once, nothing else.
 func options(args []string) (map[string]string, string) {
 	known := []string{optionSrc, optionOut, optionCommit, optionRepo}
 	values := map[string]string{}
@@ -218,8 +204,7 @@ func options(args []string) (map[string]string, string) {
 	return values, ""
 }
 
-// Index runs `conn theme index` and returns the exit code: 0 written, 1 refused (nothing
-// written), 2 bad usage.
+// Index runs `conn theme index` and returns the exit code: 0 written, 1 refused, 2 bad usage.
 func Index(args []string, streams IO) int {
 	values, problem := options(args)
 	if problem != "" {
@@ -256,9 +241,6 @@ func Index(args []string, streams IO) int {
 	return streams.writeIndex(out, values[optionRepo], values[optionCommit], result)
 }
 
-// placeProblems are why the result may not be written: a source with no theme folder is a typo
-// or the wrong folder (and an empty index copied over main would empty the gallery), and the
-// out folder must be new or empty and not inside the source.
 func placeProblems(result built, src, out string) []string {
 	problems := []string{}
 
@@ -303,8 +285,6 @@ func placeProblems(result built, src, out string) []string {
 	return problems
 }
 
-// realNear is path with every link resolved as far as it exists, and the rest appended: a link
-// anywhere above a folder that is not made yet still counts.
 func realNear(path string) string {
 	rest := []string{}
 	current := path
@@ -327,9 +307,6 @@ func realNear(path string) string {
 	}
 }
 
-// writeIndex writes <out>/<id>/theme.json for each theme and index.json. On a failure only what
-// this run made is undone: the folders it created, or, in an empty folder that was already
-// there, its own entries.
 func (o IO) writeIndex(out, repo, commit string, result built) int {
 	made := []string{}
 
@@ -412,7 +389,6 @@ func (o IO) write(path string, data []byte) error {
 	return nil
 }
 
-// firstMissing is the topmost folder of path that MkdirAll would make, or "" when path exists.
 func firstMissing(path string) (string, error) {
 	first := ""
 	current := path
@@ -438,8 +414,6 @@ func firstMissing(path string) (string, error) {
 	}
 }
 
-// errnoName is an error's errno as node names it (ENOSPC, EACCES), or "unknown error": the
-// message itself can carry a path.
 func errnoName(err error) string {
 	var errno syscall.Errno
 	if !errors.As(err, &errno) {

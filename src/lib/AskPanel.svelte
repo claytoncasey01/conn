@@ -7,29 +7,22 @@
   import { showTerminal } from './terminalPanel.svelte.ts'
   import type { Ask, SessionDetail } from './types.ts'
 
-  /** `session` is the one whose terminal holds the question; `via` is set on a subagent's page, which has no terminal of its own: the page that has the answer. */
   let { session, via, agentName }: { session: SessionDetail; via: { name: string; href: string } | null; agentName: string } = $props()
   const uid = $props.id()
 
-  // The delays run on the monotonic clock: the wall clock can be set back
+  // The wall clock can be set back.
   const mono = () => performance.now()
 
-  // All the state that decides what is shown and what a click may do is in ask.ts's PanelState
   let st = $state.raw(newPanel(mono()))
   let sending = $state(false)
-  // Moves when the arming delay of the shown prompt, or the wait after a 200, has run, so the view re-reads its state
   let tick = $state(mono())
-  // A permission's command box: the lines still below its view, and the prompt whose command has been seen to its end
   let more = $state({ id: '', n: 0 })
   let readTo = $state('')
 
-  // `ask` can be missing on a row from older history, so only ever test it for truthiness
   const current = $derived(session.ask ?? null)
   const waiting = $derived(session.status === 'waiting')
-  // Each snapshot ends a 409's override: it says what the screen shows now
   const snapAt = $derived(live.snap?.at ?? 0)
   const ask = $derived(shownAsk(st, current, waiting))
-  // The parser gives `since` 0; the Store fills it in. Without one, the wait began when the session last moved.
   const withSince = $derived<Ask | null>(ask && !ask.since ? { ...ask, since: session.updatedAt } : ask)
   const view = $derived(panelView(session, !!via, ask))
   const locked = $derived(isLocked(st, ask?.id ?? ''))
@@ -39,15 +32,12 @@
   const status = $derived(statusLine(st, sending, locked))
   const unread = $derived(view.view === 'permission' && !!ask && mustScrollFirst(readTo, ask))
   const moreLines = $derived(ask && more.id === ask.id ? more.n : 0)
-  // Out of the keyed block and kept through a gap in the read, so a draft survives a failed read
   const replying = $derived(view.view === 'text' || (view.view === 'pending' && pending === 'reply'))
 
-  // Before the DOM is drawn, so a new prompt is never on screen with the old one's state
   $effect.pre(() => {
     const next = sync(untrack(() => st), current, waiting, mono(), snapAt)
     if (next !== untrack(() => st)) st = next
   })
-  // The buttons arm ARM_MS after the shown prompt first appeared
   $effect(() => {
     const at = st.shownAt
     const t = setTimeout(() => (tick = Math.max(mono(), at + ARM_MS)), Math.max(0, at + ARM_MS - mono()) + 20)
@@ -60,7 +50,6 @@
     return () => clearTimeout(t)
   })
 
-  /** Measures a permission's command box when it is drawn, scrolled or resized: what is below the view, and whether it has been read to the end. */
   function measure(node: HTMLElement, askId: string) {
     let id = askId
     const run = () => {
@@ -84,7 +73,6 @@
     }
   }
 
-  // Sends the prompt on show only if it is still the one armed when the click lands; ALLOW ONCE also needs its command read
   async function answer(key: string, allow = false) {
     const id = pressable(st, ask, sending, mono())
     if (!id || (allow && unread)) return
@@ -97,7 +85,6 @@
 
   async function terminal() {
     if (sending) return
-    // A hosted session's terminal is Conn's own: its panel opens on this page, and nothing is asked of the server
     if (session.hosted) {
       showTerminal(session.id)
       return
@@ -124,12 +111,10 @@
       <div class="line">Waiting through {via.name}. The answer goes on that page.</div>
       <a class="btn link" href={via.href}><span>OPEN {via.name.toUpperCase()} <span class="g-fwd" aria-hidden="true"></span></span></a>
     {:else}
-      <!-- A new prompt is new DOM: no button, focus or text of the old one carries over -->
       {#key ask?.id ?? ''}
         {#if ask && view.view !== 'text' && view.view !== 'pending'}
           {#if ask.title}<div class="title">{plainText(ask.title)}</div>{/if}
           {#if ask.text && view.view === 'permission'}
-            <!-- the whole command, up to half the window, then a scroll; focusable so the keyboard can scroll it -->
             <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
             <pre class="text full" use:measure={ask.id} role="region" tabindex="0" aria-label="The command to allow or deny">{plainText(ask.text)}</pre>
           {:else if ask.text}
@@ -168,7 +153,6 @@
       {/if}
 
       {#if view.view === 'unknown' || (view.view === 'pending' && (pending === 'unread' || pending === 'reread'))}
-        <!-- outside the keyed block: it presses nothing, so a screen that keeps changing must not re-arm it or move its focus -->
         <div class="row">
           <button type="button" class="btn opt cap" disabled={sending} onclick={terminal}>Open terminal</button>
         </div>
@@ -179,7 +163,6 @@
         </div>
       {/if}
 
-      <!-- always there, so a screen reader says each change of it once -->
       <div role="status" class="status" class:warn={locked && st.sent && !st.sent.sure}>{status}</div>
     {/if}
 

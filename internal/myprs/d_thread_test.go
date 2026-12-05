@@ -19,28 +19,20 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// The thread click (reply, then resolve) through the real
-// myprs.Gh and myprs.Writes over a fake gh that records every call, so what is checked is the
-// exact command line. Nothing here reaches the real gh, cmux, git or ~/.config/conn.
-
 const (
-	dTID   = "PRRT_kwDOabc123"
-	dOther = "PRRT_kwDOother99"
-	dKey   = "org/repo#7"
-	// dGuardPastMs moves the clock past the 5 s click guard.
+	dTID         = "PRRT_kwDOabc123"
+	dOther       = "PRRT_kwDOother99"
+	dKey         = "org/repo#7"
 	dGuardPastMs = 6000
 	dMinuteMs    = 60_000
 	dWaitLimit   = 10 * time.Second
 	dNoProposal  = "<none>"
 )
 
-// dVariable is what every argument after the query is: a name=value variable.
 var dVariable = regexp.MustCompile(`^(id|threadId|body)=`)
 
-// dForbidden is the 403 with its bidi control dropped (one or two spaces left where it was).
 var dForbidden = regexp.MustCompile(`HTTP 403 {1,2}forbidden`)
 
-// dThreadOpts are what a thread rig starts from.
 type dThreadOpts struct {
 	file      string
 	prs       []*myprs.PR
@@ -49,31 +41,25 @@ type dThreadOpts struct {
 	dry       bool
 }
 
-// dThreadRig is My PRs over the world, with the real gh client and writes over a
-// fake gh. Its fields after mu are guarded by mu: the fake runs on My PRs' goroutines.
 type dThreadRig struct {
 	t     *testing.T
 	world *World
 	m     *myprs.MyPrs
 	file  string
 
-	mu    sync.Mutex
-	calls [][]string
-	prs   []*myprs.PR
-	// info is the thread as the fake GitHub has it.
+	mu          sync.Mutex
+	calls       [][]string
+	prs         []*myprs.PR
 	info        map[string]any
 	failInfo    error
 	failReply   error
 	landOnFail  bool
 	failResolve error
-	// hold holds the reply back until it is closed; entered says the reply is held.
-	hold    chan struct{}
-	entered chan struct{}
-	// atResolve is what the file said of the proposal each time the resolve was asked.
-	atResolve []string
+	hold        chan struct{}
+	entered     chan struct{}
+	atResolve   []string
 }
 
-// dThreadGh is the real thread read, with the login and the list a fake.
 type dThreadGh struct {
 	gh  myprs.Gh
 	rig *dThreadRig
@@ -164,7 +150,6 @@ func dResolveArgs(id string) []string {
 	return []string{"api", "graphql", "-f", "query=" + myprs.ResolveQuery, "-f", "threadId=" + id}
 }
 
-// dJSON is value as JSON, for comparing.
 func dJSON(t *testing.T, value any) string {
 	t.Helper()
 
@@ -176,7 +161,6 @@ func dJSON(t *testing.T, value any) string {
 	return string(data)
 }
 
-// dSame fails unless got and want are the same as JSON.
 func dSame(t *testing.T, what string, got, want any) {
 	t.Helper()
 
@@ -185,7 +169,6 @@ func dSame(t *testing.T, what string, got, want any) {
 	}
 }
 
-// dBody is the reply's body as JSON.stringify writes it.
 func dBody(res reviews.Reply) string { return js.Stringify(res.Body) }
 
 func dField(res reviews.Reply, key string) any {
@@ -251,7 +234,6 @@ func newDThreadRig(t *testing.T, opts dThreadOpts) *dThreadRig {
 	return rig
 }
 
-// rigged is a rig after one poll.
 func rigged(t *testing.T, opts dThreadOpts) *dThreadRig {
 	t.Helper()
 
@@ -324,7 +306,6 @@ func (r *dThreadRig) answerReply(args []string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	// GitHub adds the reply as the thread's newest comment, at the time of the write.
 	land := func() {
 		nodes := dNodesOf(r.info)
 		r.info["comments"] = map[string]any{
@@ -375,8 +356,6 @@ func (r *dThreadRig) answerResolve() (string, error) {
 		`","isResolved":true}}}}`, nil
 }
 
-// checkCalls is the closing check, for every rig: every gh call was the thread read, the reply
-// or the resolve, as a constant query with name=value variables, and nothing else.
 func (r *dThreadRig) checkCalls() {
 	queries := []string{
 		"query=" + myprs.ThreadQuery, "query=" + myprs.ReplyQuery, "query=" + myprs.ResolveQuery,
@@ -423,8 +402,6 @@ func (r *dThreadRig) checkCalls() {
 	}
 }
 
-// checkNothingElse checks the fakes that fail: neither the click nor the poll behind it checks a
-// clone's origin, runs git, launches a round or drafts in Slack.
 func (r *dThreadRig) checkNothingElse() {
 	r.world.Change(func(w *World) {
 		dSame(r.t, "origin checks", w.Matched, nil)
@@ -441,7 +418,6 @@ func (r *dThreadRig) allCalls() [][]string {
 	return append([][]string{}, r.calls...)
 }
 
-// writes are the mutations only (the thread read is not a write).
 func (r *dThreadRig) writes() [][]string {
 	out := [][]string{}
 
@@ -491,10 +467,8 @@ func (r *dThreadRig) clickOn(id string, body any) reviews.Reply {
 	return r.m.Thread(context.Background(), "org/repo", 7.0, id, body)
 }
 
-// wait moves the clock past the 5 s click guard.
 func (r *dThreadRig) wait() { r.world.Advance(dGuardPastMs) }
 
-// lastBy makes the thread's comments one by login, or none for a nil body.
 func (r *dThreadRig) lastBy(login string, body *string) {
 	r.change(func(fake *dThreadRig) {
 		nodes := []any{}
@@ -506,8 +480,6 @@ func (r *dThreadRig) lastBy(login string, body *string) {
 	})
 }
 
-// held holds the reply: the click runs on its own goroutine, and held answers once the reply is
-// waiting. release lets it go and answers the click's reply.
 func (r *dThreadRig) held(body string) func() reviews.Reply {
 	hold := make(chan struct{})
 
@@ -552,7 +524,6 @@ func TestDThreadRepliesThenResolves(t *testing.T) {
 		dReplyArgs("Fixed in abc.\n\nSee the new test."), dResolveArgs(dTID),
 	})
 
-	// The read of the thread comes before both writes.
 	calls := rig.allCalls()
 
 	queries := make([]string, 0, len(calls))
@@ -682,7 +653,6 @@ func TestDThreadRestartDoesNotPostAgain(t *testing.T) {
 	first.click("The reply.")
 	dSame(t, "first writes", len(first.writes()), 2)
 
-	// The process is gone: a new one reads what the first saved.
 	second := rigged(t, dThreadOpts{file: file})
 	dSame(t, "state read", second.state(), myprs.StateReplied)
 
@@ -697,8 +667,7 @@ func TestDThreadStoredRepliedBeforeTheResolve(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range []struct {
-		name string
-		// onThread is that the reply is already the thread's last comment.
+		name     string
 		onThread bool
 	}{
 		{name: "posted by the click", onThread: false},
@@ -715,7 +684,6 @@ func TestDThreadStoredRepliedBeforeTheResolve(t *testing.T) {
 			}
 
 			dSame(t, "code", rig.click("The reply.").Code, 200)
-			// At the moment the resolve was asked, the file already said replied.
 			rig.change(func(fake *dThreadRig) {
 				dSame(t, "at resolve", fake.atResolve, []string{myprs.StateReplied})
 			})
@@ -757,8 +725,6 @@ func TestDThreadFailedReplyIsStoredAndRetried(t *testing.T) {
 		t.Errorf("stored error keeps the bidi control: %q", *stored.Error)
 	}
 
-	// A retry after the guard posts it again, because the thread's last comment is not this
-	// reply (nothing landed), and resolves.
 	rig.change(func(fake *dThreadRig) { fake.failReply = nil })
 	rig.wait()
 	dSame(t, "retry code", rig.click("The reply.").Code, 200)
@@ -772,8 +738,7 @@ func TestDThreadLandedReplyIsNotPostedAgain(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range []struct {
-		name string
-		// botAnswered is that a bot answered the reply, so it is not the last comment.
+		name        string
 		botAnswered bool
 	}{
 		{name: "the reply is the last comment", botAnswered: false},
@@ -793,7 +758,6 @@ func TestDThreadLandedReplyIsNotPostedAgain(t *testing.T) {
 			first := rig.click("The reply.")
 			dSame(t, "ok", dField(first, "ok"), false)
 			dSame(t, "state", rig.state(), myprs.StateFailed)
-			// The time of the try is saved with the proposal.
 			dSame(t, "triedAt", rig.proposal().TriedAt, worldT0)
 
 			if tt.botAnswered {
@@ -831,7 +795,6 @@ func TestDThreadTryTimeIsSavedBeforeTheReply(t *testing.T) {
 	dSame(t, "code", release().Code, 200)
 }
 
-// dSameText is one row of the check whether the reply is on the thread already.
 type dSameText struct {
 	name       string
 	proposal   *myprs.Proposal
@@ -1199,7 +1162,6 @@ func TestDThreadTwoClicksWithinTheGuardWriteOnce(t *testing.T) {
 	dSame(t, "second", rig.click("").Code, 409)
 	dSame(t, "with text", rig.click("A reply.").Code, 409)
 	dSame(t, "writes", rig.writes(), [][]string{dResolveArgs(dTID)})
-	// Another thread is its own click.
 	dSame(t, "other thread", rig.clickOn(dOther, "").Code, 200)
 	dSame(t, "writes", rig.writes(), [][]string{dResolveArgs(dTID), dResolveArgs(dOther)})
 }
@@ -1209,14 +1171,12 @@ func TestDThreadClickInFlightIsRefused(t *testing.T) {
 
 	rig := rigged(t, dThreadOpts{})
 	release := rig.held("A reply.")
-	// The 5 s are over, so only the click still in flight is what refuses this one.
 	rig.wait()
 	dSame(t, "in flight", rig.click("A reply.").Code, 409)
 	dSame(t, "first", release().Code, 200)
 	dSame(t, "writes", rig.writes(), [][]string{
 		dReplyArgs("A reply."), dResolveArgs(dTID),
 	})
-	// After 5 s the click is allowed again.
 	rig.change(func(fake *dThreadRig) { fake.hold = nil })
 	rig.wait()
 	dSame(t, "later", rig.click("").Code, 200)
@@ -1229,7 +1189,6 @@ func TestDThreadGuardIsPerThread(t *testing.T) {
 	rig.change(func(fake *dThreadRig) { fake.failResolve = dFailure("gh: down") })
 	dSame(t, "failed", dField(rig.click(""), "ok"), false)
 
-	// A different thread of the same PR is not held back.
 	rig.change(func(fake *dThreadRig) {
 		fake.info = map[string]any{"id": dOther, "isResolved": false, "pullRequest": dPull(nil)}
 		fake.failResolve = nil
@@ -1248,7 +1207,6 @@ func TestDThreadDryRunWritesNothing(t *testing.T) {
 	dSame(t, "code", res.Code, 200)
 	dSame(t, "body", dBody(res),
 		`{"ok":false,"error":"dry run (CONN_MYPRS_DRY): nothing was posted or resolved"}`)
-	// Inputs are still checked.
 	dSame(t, "bad input", rig.click(42.0).Code, 400)
 	dSame(t, "calls", rig.allCalls(), [][]string{})
 
@@ -1280,7 +1238,6 @@ func TestDThreadIDAndTextOnlyInVariables(t *testing.T) {
 func TestDThreadQueriesAreTheKnownOnes(t *testing.T) {
 	t.Parallel()
 
-	// The one read query is not a mutation, and only the two known mutations exist.
 	if strings.Contains(myprs.ThreadQuery, "mutation") {
 		t.Error("the thread read is a mutation")
 	}

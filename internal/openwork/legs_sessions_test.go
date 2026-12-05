@@ -15,16 +15,10 @@ import (
 	"github.com/claytoncasey01/conn/internal/openwork"
 )
 
-// A run in several repositories from its research to its sessions: the research reads every
-// worktree, the shared layout opens one session that reaches every worktree, the split layout
-// one session per worktree, each followed and resumed on its own.
-
-// legsRun are the folders of a run in widgets and gadgets: each leg's clone and worktree.
 type legsRun struct {
 	clones, worktrees []string
 }
 
-// legJSON is one leg of a run in a record's file, with extra's fields over it.
 func legJSON(t *testing.T, repo, clone, worktree, extra string) *js.Object {
 	t.Helper()
 
@@ -44,15 +38,12 @@ func legJSON(t *testing.T, repo, clone, worktree, extra string) *js.Object {
 	return leg
 }
 
-// legsWorld is a world with PROJ-1 in widgets and gadgets, laid out as layout, in the state the
-// fields over runRecord's say; legExtras are each leg's own fields. Both worktrees are made.
 func legsWorld(t *testing.T, layout, fields string, legExtras ...string) (*world, legsRun) {
 	t.Helper()
 
 	return legsWorldOf(t, false, layout, fields, legExtras...)
 }
 
-// legsWorldOf is legsWorld, a dry run when dry is set.
 func legsWorldOf(t *testing.T, dry bool, layout, fields string, legExtras ...string,
 ) (*world, legsRun) {
 	t.Helper()
@@ -63,7 +54,6 @@ func legsWorldOf(t *testing.T, dry bool, layout, fields string, legExtras ...str
 
 	for index, name := range []string{"widgets", "gadgets"} {
 		clone := fakeClone(t, base, name)
-		// The worktree's origin is its repository, as git gives a linked worktree its clone's.
 		worktree := fakeCloneAt(t, filepath.Join(base, name+"-proj-1"), name)
 
 		extra := ""
@@ -96,7 +86,6 @@ func legsWorldOf(t *testing.T, dry bool, layout, fields string, legExtras ...str
 	return made, folders
 }
 
-// askingFields are a run waiting for the answer to one question.
 const askingFields = `{"state":"asking","stage":"ask","questions":[{"id":"q1","text":"q?",` +
 	`"why":"w","choices":[{"id":"a","label":"a"}]}]}`
 
@@ -141,8 +130,6 @@ func TestTheResearchOfARunInTwoRepositoriesReadsBothWorktrees(t *testing.T) {
 	same(t, "jira reaches", len(seen["jira"].AddDirs), 0)
 }
 
-// launchLine is the cmux call that starts a build session in worktree, its arguments as one
-// shell line; reach are the other worktrees it is given, each one --add-dir argument.
 func launchLine(worktree string, reach ...string) string {
 	words := make([]string, 0, len(reach)*2+11)
 	words = append(words, "claude", "--name", "PROJ-1", "--model", "sonnet",
@@ -158,7 +145,6 @@ func launchLine(worktree string, reach ...string) string {
 	return "cmux PROJ-1 " + worktree + " " + argv.ShellLine(words)
 }
 
-// cmuxLines are the cmux calls so far.
 func (w *world) cmuxLines() []string {
 	out := []string{}
 
@@ -171,7 +157,6 @@ func (w *world) cmuxLines() []string {
 	return out
 }
 
-// answered takes PROJ-1's answer and waits for its build sessions to open.
 func answered(t *testing.T, made *world) {
 	t.Helper()
 
@@ -270,7 +255,6 @@ func TestACmuxFailureLeavesTheCommandOnThatSessionOnly(t *testing.T) {
 		"running). Run the command shown to start the session."), true)
 }
 
-// hasLog is whether PROJ-1's log has the line.
 func (w *world) hasLog(line string) bool {
 	return slices.ContainsFunc(w.record("PROJ-1").Log, func(each openwork.LogLine) bool {
 		return each.Text == line
@@ -285,8 +269,7 @@ func TestEachSessionOfARunIsFollowedByItsFolder(t *testing.T) {
 	t.Parallel()
 
 	rows := []struct {
-		layout string
-		// sessions are the session ids each leg follows ("" none).
+		layout   string
 		sessions []string
 	}{
 		{"shared", []string{"70-claude", ""}},
@@ -372,13 +355,11 @@ func TestAGitFailureInOneLegLeavesOnlyItsCounts(t *testing.T) {
 	}, [][]float64{{3, 1}, {4, 4}})
 }
 
-// resumeLine is the cmux call that resumes a split run's session in worktree.
 func resumeLine(worktree string) string {
 	return "cmux PROJ-1 " + worktree + " claude --resume " + sessionUUIDText +
 		" --name PROJ-1 --model sonnet --permission-mode acceptEdits"
 }
 
-// resumable is a split run of PROJ-1 whose two sessions are known and gone.
 func resumable(t *testing.T, layout string) (*world, []string) {
 	t.Helper()
 
@@ -506,8 +487,6 @@ func TestTheResumeRouteTakesTheRepository(t *testing.T) {
 		[]any{400, "repo must be a repository name", nil})
 }
 
-// dryTwoRepoRunAnswered is a dry world whose PROJ-2 was started in widgets and gadgets, laid out
-// as layout, and whose questions were answered.
 func dryTwoRepoRunAnswered(t *testing.T, layout string) *world {
 	t.Helper()
 
@@ -531,8 +510,7 @@ func TestTheDryRunTakesATicketInTwoRepositoriesFromStartToItsSessions(t *testing
 	t.Parallel()
 
 	rows := []struct {
-		layout string
-		// sessions are whether each leg has a session.
+		layout   string
 		sessions []bool
 		said     []string
 	}{
@@ -564,7 +542,6 @@ func TestTheDryRunTakesATicketInTwoRepositoriesFromStartToItsSessions(t *testing
 				}), true)
 			}
 
-			// Inside Conn, each session is the dry run's scripted one, in its own worktree.
 			made.work.Settle()
 
 			for index, want := range row.sessions {
@@ -584,13 +561,11 @@ func TestTheDryRunTakesATicketInTwoRepositoriesFromStartToItsSessions(t *testing
 	}
 }
 
-// allowOnly makes only acme/widgets an allowed repository, its clone kept.
 func allowOnly(made *world, folders legsRun) {
 	made.update("repos", `{"allow":["acme/widgets"],"clones":{"acme/widgets":`+
 		js.Stringify(folders.clones[0])+`},"cloneRoot":null}`)
 }
 
-// allowBoth makes acme/* allowed again, with both clones.
 func allowBoth(made *world, folders legsRun) {
 	made.update("repos", `{"allow":["acme/*"],"clones":{"acme/widgets":`+
 		js.Stringify(folders.clones[0])+`,"acme/gadgets":`+js.Stringify(folders.clones[1])+
@@ -667,7 +642,6 @@ func TestASharedRunWithARepositoryOffTheListOpensNothing(t *testing.T) {
 	same(t, "cmux", made.cmuxLines(), []string{})
 }
 
-// blockConn puts a file where a worktree's .conn/ folder goes, so no brief can be written there.
 func blockConn(t *testing.T, worktree string) {
 	t.Helper()
 

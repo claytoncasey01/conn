@@ -18,9 +18,6 @@ import (
 
 const sessionThree = "9b2d4c6e-8f10-4a3b-8c5d-6e7f8091a2b3"
 
-// A quit that comes while the launch still resumes keeps every record: the session it started
-// ran at the quit, so it stays recorded, and the records it had not reached are kept as they
-// were. The next launch resumes all of them.
 func TestAQuitDuringTheResumeKeepsEveryRecord(t *testing.T) {
 	t.Parallel()
 
@@ -31,7 +28,6 @@ func TestAQuitDuringTheResumeKeepsEveryRecord(t *testing.T) {
 	defer cancel()
 
 	first := newSpawns(world.data())
-	// The person quits as the first resumed session starts.
 	first.atSpawn = cancel
 
 	server, err := app.StartWith(ctx, lookupFrom(world.env), io.Discard, first.host())
@@ -61,7 +57,6 @@ func TestAQuitDuringTheResumeKeepsEveryRecord(t *testing.T) {
 	})
 }
 
-// A launch removes the temporary file a write the last launch's crash cut short left behind.
 func TestALaunchRemovesALeftoverTemporaryRecord(t *testing.T) {
 	t.Parallel()
 
@@ -77,8 +72,6 @@ func TestALaunchRemovesALeftoverTemporaryRecord(t *testing.T) {
 	}
 }
 
-// With sessions opening in a terminal app, a launch resumes nothing and keeps the record for a
-// launch whose sessions open inside Conn again, which resumes them.
 func TestALaunchWithSessionsElsewhereKeepsTheRecord(t *testing.T) {
 	t.Parallel()
 
@@ -100,8 +93,6 @@ func TestALaunchWithSessionsElsewhereKeepsTheRecord(t *testing.T) {
 	}
 }
 
-// The launch answers while it still resumes: it published where it listens, so a window that
-// attached to it is not left without an answer while the resume waits or checks.
 func TestALaunchAnswersWhileItResumes(t *testing.T) {
 	t.Parallel()
 
@@ -110,7 +101,6 @@ func TestALaunchAnswersWhileItResumes(t *testing.T) {
 
 	resuming := make(chan struct{})
 	spawned := newSpawns(world.data())
-	// The resume holds at its start until the page has had its answer.
 	spawned.atSpawn = func() { <-resuming }
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -147,8 +137,6 @@ func TestALaunchAnswersWhileItResumes(t *testing.T) {
 	}
 }
 
-// A record a launch refuses (here one whose mode a copy changed) is moved aside as it was, not
-// written over: its sessions are not resumed, but nothing in it is lost.
 func TestALaunchSetsARefusedRecordAside(t *testing.T) {
 	t.Parallel()
 

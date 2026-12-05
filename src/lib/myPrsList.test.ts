@@ -14,7 +14,6 @@ test('a first poll that failed shows the error, an answered empty list is empty,
   assert.equal(listState({ loaded: false, error: 'gh missing', rows: [] }), 'error')
   assert.equal(listState({ loaded: true, error: null, rows: [] }), 'empty')
   assert.equal(listState({ loaded: true, error: null, rows: [row] }), 'rows')
-  // a later failure keeps the last rows
   assert.equal(listState({ loaded: true, error: 'boom', rows: [row] }), 'rows')
 })
 

@@ -10,9 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/prstatus"
 )
 
-// The answers in testdata/answers/prstatus/prstatus.json.gz were recorded for seeded check
-// rollups, PR views and fix messages.
-
 func answers(t *testing.T) any {
 	t.Helper()
 

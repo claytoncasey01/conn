@@ -1,10 +1,3 @@
-// Paints the last applied look before the app loads: no network, no writes, never throws. Keys and shapes
-// mirror src/lib/theme/storage.ts (a test holds them together); 'default' is DEFAULT_ID.
-// It also paints the cached theme stylesheet's text and links the fonts (the loader adopts them by id). Everything read is
-// untrusted: the stylesheet is painted only beside an address of exactly the CSS_HREF shape naming this theme, and only up to
-// SHEET_CHARS_MAX characters; a link is made only for an href of exactly the FONTS_HREF shape.
-// A file, not an inline script, so the page's Content-Security-Policy allows no inline script. Loaded at the top of the body so
-// what it adds lands after the build's app stylesheet (Neon wins ties with the calm base by coming later).
 (function () {
   var ID = /^[a-z0-9][a-z0-9-]{0,39}$/, MODES = ['light', 'dark', 'system'], q = {}, c = null, e = null, id = 'default', mode = 'system'
   var CSS = /^\/api\/themes\/[a-z0-9-]+\/theme\.css\?v=[0-9a-f]{64}$/
@@ -33,7 +26,8 @@
     if (e) { var st = document.createElement('style'); st.id = 'conn-theme'; st.textContent = e.css; document.head.appendChild(st) }
     if (e && typeof e.fontsUrl === 'string' && FONTS.test(e.fontsUrl)) {
       var f = link('conn-theme-fonts', e.fontsUrl)
-      f.media = 'print'; f.onload = function () { f.media = 'all' } // fonts swap in when they arrive: first paint never waits on Google
+      // Fonts swap in when they arrive: first paint never waits on Google.
+      f.media = 'print'; f.onload = function () { f.media = 'all' }
     }
     if (e && typeof e.cssUrl === 'string' && e.cssUrl.indexOf('/api/themes/' + id + '/') === 0 && CSS.test(e.cssUrl) && typeof e.sheet === 'string' && e.sheet.length <= 262144) {
       var sh = document.createElement('style'); sh.id = 'conn-theme-css'; sh.textContent = e.sheet; document.head.appendChild(sh)

@@ -16,7 +16,6 @@
   const born = Date.now()
   const skip = () => Date.now() - born < 800
 
-  // Open work off (or no snapshot yet): nothing is asked of the server, whose Open work API is not there then
   const enabled = $derived(!!live.snap?.openWork)
   $effect(() => {
     if (!enabled) return
@@ -27,7 +26,6 @@
 
   const list = $derived(work.list)
 
-  // The first fetch takes a while; pick the result up as soon as it lands instead of at the next minute.
   $effect(() => {
     if (!list?.fetching) return
     const id = setInterval(fetchWork, 1500)
@@ -42,7 +40,6 @@
 
   type Owner = 'all' | 'mine' | 'unassigned'
   let owner = $state<Owner>('all')
-  /** Statuses switched on; none on means every status. */
   let statuses = $state<string[]>([])
   const match = (t: Ticket): boolean => {
     if (owner === 'mine' && !t.mine) return false
@@ -65,7 +62,6 @@
     { id: 'mine', label: 'MINE' },
     { id: 'unassigned', label: 'UNASSIGNED' },
   ]
-  /** Whatever statuses the sprint holds, in the order Jira's categories run (to do, in progress, done), then as first seen. */
   const CATEGORY_ORDER = ['new', 'indeterminate', 'done', '']
   const statusChips = $derived.by(() => {
     const first = new Map<string, Ticket['statusCategory']>()
@@ -85,7 +81,6 @@
     interrupted: { label: 'INTERRUPTED', color: 'color-mix(in oklab, var(--stall) 75%, var(--bright))', glow: '0 0 10px color-mix(in oklch, color-mix(in oklab, var(--stall) 75%, var(--bright)) calc(100% * var(--glow)), transparent)' },
     cancelled: { label: 'NOT STARTED', ...GREY },
   }
-  /** A run with an open PR shows what GitHub says about it, not just "PR OPEN". */
   const prSlot = (r: Run) => {
     const p = runPrStatus(r)
     if (!p) return RS.pr_open
@@ -109,7 +104,6 @@
   const sel = $derived(tickets.find(t => t.key === selKey) ?? shown[0] ?? tickets[0])
   const selRun = $derived(sel ? runOf(sel.key) : undefined)
   const fresh = $derived(!selRun || selRun.state === 'cancelled')
-  /** The selected run's PRs: the first one linked, how many there are, and the status the pane reads (one leg's own, or the one most in need of the person). */
   const selPr = $derived(selRun?.repos.find(leg => leg.pr)?.pr ?? null)
   const selPrs = $derived(selRun?.repos.filter(leg => leg.pr).length ?? 0)
   const selStatus = $derived(selRun ? runPrStatus(selRun) : null)
@@ -124,7 +118,6 @@
   }
 
   let model = $state<ResearchModel>('haiku')
-  // The advisor of this run's build sessions: Settings' unless picked here, and not remembered, not even from one ticket to the next
   let advisor = $state<Pick>('')
   const MODELS: { id: ResearchModel; label: string; hint: string }[] = [
     { id: 'haiku', label: 'HAIKU', hint: 'fast, cheap sweep' },
@@ -137,17 +130,11 @@
     { name: '4 PR', note: 'Jira moves to its review status, if it has one', color: 'var(--ok)' },
   ])
 
-  /** Where a run may build: each allowed repository, ready or with what to fix */
   const NO_BUILD: WorkBuild = { repos: [], default: null, layout: 'shared' }
   const build = $derived(list?.build ?? NO_BUILD)
 
-  // The repositories START builds in, in the order they were ticked (the first is the lead), and the layout of their sessions.
-  // The picker starts on what this browser chose last, else the default repository, once the list names repositories; a choice is
-  // remembered as it is made.
   let chosen = $state<string[]>([])
   let layout = $state<RunLayout>('shared')
-  // Until something is preselected or the person picks, each new list is tried again: one read
-  // before a clone was ready, or before the default was listed, does not fix the panel on nothing.
   let picked = false
   $effect(() => {
     if (picked || build.repos.length === 0) return
@@ -158,7 +145,6 @@
     picked = true
     chosen = initial
   })
-  /** The chosen repositories that a run can start in now: one that stopped being ready is not sent */
   const chosenReady = $derived(chosen.filter(r => build.repos.some(b => b.repo === r && b.ready)))
   const pickRepo = (repo: string) => {
     picked = true
@@ -180,7 +166,6 @@
   let reasons = $state<Reason[]>([])
   let startError = $state('')
 
-  // Another ticket is selected: the half-made decision, its advisor pick and its error belong to the old one.
   const selId = $derived(sel?.key)
   $effect(() => {
     selId
@@ -278,7 +263,6 @@
       </div>
     {/if}
 
-    <!-- sprint summary -->
     <section aria-label="Sprint summary" class="tiles" style="--cols: 4">
       <div class="surf" style="{tile}; --wash: linear-gradient(160deg, color-mix(in oklch, var(--ac) 13%, transparent), color-mix(in oklch, var(--panel) 80%, transparent) 60%); --rim: color-mix(in oklch, var(--ac) 30%, transparent)">
         <div class="stripe" style="position: absolute; left: 0; top: 0; width: 38%; height: 2px; background: var(--ac); box-shadow: 0 0 10px color-mix(in oklch, var(--ac) calc(100% * var(--glow)), transparent)"></div>
@@ -308,7 +292,6 @@
 
     <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
 
-      <!-- ticket list -->
       <section aria-label="Open tickets" style="flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
         <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
           <div class="hud cap" style="font-size: 11px; letter-spacing: calc(var(--tracking) * 1.4286); color: color-mix(in oklab, var(--mu) 85%, var(--panel))">Current sprint <span class="g-sep" aria-hidden="true"></span> {shown.length} shown</div>
@@ -402,7 +385,6 @@
         {/if}
       </section>
 
-      <!-- ticket panel -->
       {#if sel}
         {@const pri = priStyle(sel.priority)}
         <aside aria-label="Selected ticket" class="surf brk" in:bootIn={{ skip: skip() }} out:bootOut style="--c: var(--ac); flex: 1 1 440px; max-width: 520px; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; padding: 22px 24px; --rim: color-mix(in oklch, var(--ac) 34%, transparent); --r: calc(var(--radius) * 1.5); --wash: linear-gradient(170deg, color-mix(in oklch, var(--ac) 9%, transparent), color-mix(in oklch, var(--panel) 94%, transparent) 55%); backdrop-filter: var(--look-surf-blur, blur(6px))">
@@ -417,7 +399,6 @@
           <div data-content class="hud" style="font-weight: 600; font-size: 20px; line-height: 1.3; color: var(--bright)">{sel.title}</div>
           <div style="font-size: 12px; line-height: 1.6; color: color-mix(in oklab, var(--mu) 70%, var(--tx))">{sel.desc || 'The description is read when the run starts.'}</div>
 
-          <!-- context the agents will pull -->
           <div style="display: flex; flex-direction: column; gap: 8px">
             <div style="font-size: 10px; letter-spacing: calc(var(--tracking) * 1.1429); color: color-mix(in oklab, var(--mu) 85%, var(--panel))" class="cap">Context found</div>
             <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
@@ -437,7 +418,6 @@
           </div>
 
           {#if fresh}
-            <!-- start configuration -->
             <div in:bootIn={{ skip: skip() }} out:bootOut style="display: flex; flex-direction: column; gap: 14px; padding-top: 16px; border-top: 1px var(--border-style) color-mix(in oklch, var(--edge) 16%, transparent)">
               {#if selRun}
                 <div style="font-size: 11px; line-height: 1.5; color: var(--mu)">The last run was cancelled. <a href={href.run(sel.key)} style="color: color-mix(in oklab, var(--ac) 60%, var(--bright)); text-decoration: none; letter-spacing: calc(var(--tracking) * 0.7143)"><span class="cap">View run <span class="g-go" aria-hidden="true"></span></span></a></div>
@@ -505,7 +485,6 @@
                 <AdvisorPick bind:value={advisor} label="Advisor for the build sessions of {sel.key}" prefix="" disabled={step === 'working'} style="width: 100%" />
               </div>
 
-              <!-- pipeline preview -->
               <div style="display: flex; flex-direction: column; gap: 8px">
                 <div style="font-size: 10px; letter-spacing: calc(var(--tracking) * 1.1429); color: color-mix(in oklab, var(--mu) 85%, var(--panel))" class="cap">Pipeline</div>
                 <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">

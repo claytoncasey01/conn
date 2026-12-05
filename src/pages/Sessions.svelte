@@ -21,7 +21,6 @@
   import { COST_NOTE, dur, modelName, tokens, modeLabel, usd } from '../lib/format.ts'
   import { TEAMMATE_COLORS, TEAMMATE_LABEL, fleetTotals } from '../lib/team.ts'
 
-  // Sessions stopped on a prompt come first: they are the ones holding things up.
   const sessions = $derived([...(live.snap?.sessions ?? [])].sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting')))
   const busyCount = $derived(sessions.filter(s => s.status === 'busy').length)
   const waitCount = $derived(sessions.filter(s => s.status === 'waiting').length)
@@ -37,13 +36,10 @@
   const bar = $derived(barGroups(sessions, groups, sessionFilter.selection))
   const empty = $derived(emptyState(sessions.length, shown.length, sessionFilter.selection))
   const fleet = $derived(fleetTotals(sessions))
-  /** Where sessions open, as the snapshot says: the empty state's wording follows it */
   const where = $derived(live.snap?.where ?? null)
-  /** The hosted session whose terminal panel is open here, if it is still listed */
   const terminalOf = $derived(sessions.find(s => s.hosted && s.id === terminalPanel.open) ?? null)
 
   const ST = { run: 'var(--info)', done: 'var(--ok)' }
-  /** Up to four drawn nodes: running ones first, the rest finished. */
   const nodesFor = (total: number, running: number) => {
     const n = Math.min(total, 4)
     return Array.from({ length: n }, (_, i) => (i < Math.min(running, n) ? 'run' : 'done') as 'run' | 'done')
@@ -82,7 +78,6 @@
       </div>
     {:else}
 
-    <!-- fleet summary -->
     <section aria-label="Fleet summary" class="tiles" style="--cols: 4">
       <div class="surf" style="position: relative; overflow: hidden; --wash: linear-gradient(160deg, color-mix(in oklch, var(--role-lead) 13%, transparent), color-mix(in oklch, var(--panel) 80%, transparent) 60%); --rim: color-mix(in oklch, var(--role-lead) 28%, transparent); --r: calc(var(--radius) * 1.5); padding: 14px 16px">
         <div class="stripe" style="position: absolute; left: 0; top: 0; width: 38%; height: 2px; background: var(--role-lead); box-shadow: 0 0 10px color-mix(in oklch, var(--role-lead) calc(100% * var(--glow)), transparent)"></div>
@@ -110,7 +105,6 @@
       </div>
     </section>
 
-    <!-- filters -->
     <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
       <div class="hud cap" style="font-size: 11px; letter-spacing: calc(var(--tracking) * 1.4286); color: color-mix(in oklab, var(--mu) 85%, var(--panel))">Sessions <span class="g-sep" aria-hidden="true"></span> {shown.length} of {sessions.length} shown</div>
       <FilterBar
@@ -125,7 +119,6 @@
     </div>
 
     {#if terminalOf}
-      <!-- keyed: another session's terminal is a new panel, never this one pointed elsewhere -->
       {#key terminalOf.id}
         {#await loadTerminal() then { default: TerminalPanel }}
           <TerminalPanel sessionId={terminalOf.id} name={terminalOf.name} onclose={hideTerminal} />
@@ -133,7 +126,6 @@
       {/key}
     {/if}
 
-    <!-- session cards -->
     {#if empty}
       <div role="status" style="display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 56px 20px; border: 1px dashed color-mix(in oklch, var(--edge) 25%, transparent); border-radius: calc(var(--radius) * 1.5); background: color-mix(in oklch, var(--panel) 60%, transparent); text-align: center">
         {#if empty === 'no-sessions'}
@@ -163,8 +155,7 @@
           {@const accent = waiting ? 'var(--warn)' : busy ? 'var(--role-lead)' : 'color-mix(in oklab, var(--mu) 55%, var(--bg))'}
           {@const nodes = nodesFor(s.agentsTotal, s.agentsRunning)}
           {@const ctx = pct(s.ctxTokens, s.ctxWindow)}
-          <!-- The card is a surface holding the link and, below it, a footer where the chips and the buttons share one wrapping row,
-               so a button takes room from the chips instead of covering them (a button cannot sit inside the link). -->
+          <!-- The footer sits beside the link, not in it: a button cannot sit inside a link. -->
           <div style="display: flex" in:bootIn={{ index: i }} out:bootOut animate:flip={{ duration: 380 }}>
             <div
               class="surf sess brk"
@@ -264,8 +255,7 @@
 <style>
   :global {
     a:focus-visible, .sess:has(> .sess-link:focus-visible) { outline: 2px solid color-mix(in oklab, var(--edge) 55%, var(--bright)); outline-offset: 3px; }
-    /* The link is not all of the card: it stretches over the rest, under what has a title or a click of its own (positioned,
-       so it paints above), and its focus ring is drawn on the card, where the look places it. */
+    /* The link stretches over the card, positioned so it paints above what has its own click. */
     .sess-link::after { content: ''; position: absolute; inset: 0; }
     .sess-link:focus-visible { outline: none; }
     .sess:has(> .sess-link:focus-visible) { outline-offset: var(--look-focus, 3px); }

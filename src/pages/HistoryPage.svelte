@@ -15,28 +15,23 @@
   const PAGE = 100
   const now = Date.now()
 
-  // The four typed filters wait for a pause in typing; chips and dates apply at once.
   let typed = $state({ text: f.text, ref: f.ref, branch: f.branch, minCost: f.minCost })
   $effect(() => {
     const t = { text: f.text, ref: f.ref, branch: f.branch, minCost: f.minCost }
     const h = setTimeout(() => (typed = t), 300)
     return () => clearTimeout(h)
   })
-  // A ticket key is searched only while Open work is on (the Atlassian module); without it the field takes a PR number only
   const tickets = $derived(!!live.snap?.openWork)
   const ref = $derived(tickets || /^#?\d+$/.test(typed.ref.trim()) ? typed.ref : '')
   const qs = $derived(historyQueryString(f.selection, { ...typed, ref, from: f.from, to: f.to }))
 
-  // Raw: a list is replaced whole, never edited
   let rows = $state.raw<HistoryRow[]>([])
   let info = $state.raw<HistoryList | null>(null)
   let loading = $state(false)
   let error = $state('')
-  // Only the newest request may write: a slow answer for an older query must not replace a newer one
   let seq = 0
 
-  // reset: a new query, first page. append: SHOW MORE. keep: a refresh that asks for as many rows as are shown (up to the
-  // server's 500, beyond that it is the first 500), so what SHOW MORE loaded does not collapse.
+  // keep: a refresh asking for as many rows as are shown, so SHOW MORE's rows do not collapse
   async function load(mode: 'reset' | 'append' | 'keep') {
     const append = mode === 'append'
     const mine = ++seq
@@ -62,10 +57,8 @@
 
   const backfill = $derived(live.snap?.history?.backfill ?? null)
   const failedCount = $derived(live.snap?.history?.failed ?? 0)
-  // Set when History is off or its database cannot be read: the rest of the dashboard works without it
   const unavailable = $derived(live.snap?.history?.error ?? null)
   const off = $derived(unavailable !== null && !info)
-  // Read again once it comes back
   let wasDown = false
   $effect(() => {
     if (unavailable !== null) wasDown = true
@@ -76,7 +69,6 @@
   })
   const importing = $derived(backfill !== null)
 
-  // Entries arrive while the import runs; look again every few seconds, and once more when it ends
   $effect(() => {
     if (!importing) return
     const h = setInterval(() => untrack(() => load('keep')), 4000)
@@ -91,8 +83,7 @@
     }
   })
 
-  // A session that ends is archived a moment later
-  // A derived number, so the effect re-runs when the count changes and not on every snapshot (which would cancel the timer)
+  // A derived number: a snapshot that leaves the count alone must not cancel the timer
   const liveCount = $derived(live.snap?.sessions.length ?? -1)
   let lastLive = -1
   $effect(() => {
@@ -104,7 +95,6 @@
     return () => clearTimeout(h)
   })
 
-  // The debounced copy is cleared with the inputs, or the next request would still carry the old text
   function clearAll() {
     resetHistoryFilter()
     typed = { text: '', ref: '', branch: '', minCost: '' }

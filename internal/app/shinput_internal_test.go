@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// TestThePRBodyArrivesOnGhsStandardInput: what shWithInput is given reaches the program's
-// standard input whole, as gh reads a body from "-": a stub gh writes what it read to a file.
-// The body is longer than a pipe's buffer and holds characters of several bytes.
 func TestThePRBodyArrivesOnGhsStandardInput(t *testing.T) {
 	t.Parallel()
 

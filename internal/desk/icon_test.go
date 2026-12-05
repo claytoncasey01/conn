@@ -15,11 +15,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/desk"
 )
 
-// appIconFile holds the icon's size and byte limit, which the page's tests read too
-// (src/lib/theme/appIcon.test.ts), so the page never draws an icon the app refuses.
 const appIconFile = "../../testdata/app-icon.json"
 
-// The limits in the shared file are the app's.
 func TestIconLimitsMatchTheSharedFile(t *testing.T) {
 	t.Parallel()
 
@@ -48,7 +45,6 @@ func TestIconLimitsMatchTheSharedFile(t *testing.T) {
 	}
 }
 
-// pngOf is a PNG of width by height in one color.
 func pngOf(t *testing.T, width, height int) []byte {
 	t.Helper()
 
@@ -69,7 +65,6 @@ func pngOf(t *testing.T, width, height int) []byte {
 	return encoded.Bytes()
 }
 
-// An icon is used only when it is a PNG of the icon's size within the byte limit.
 func TestIconIsAPNGOfTheIconsSize(t *testing.T) {
 	t.Parallel()
 
@@ -85,7 +80,6 @@ func TestIconIsAPNGOfTheIconsSize(t *testing.T) {
 		{name: "not a PNG", data: []byte("GIF89a"), wantErr: desk.ErrIcon},
 		{name: "too small", data: pngOf(t, 512, 512), wantErr: desk.ErrIcon},
 		{name: "not square", data: pngOf(t, desk.IconPixels, 512), wantErr: desk.ErrIcon},
-		// A good icon with bytes after it, which are otherwise allowed: only the limit refuses it.
 		{
 			name: "over the byte limit", data: padded(square, desk.MaxIconBytes+1),
 			wantErr: desk.ErrIcon,
@@ -104,17 +98,13 @@ func TestIconIsAPNGOfTheIconsSize(t *testing.T) {
 	}
 }
 
-// padded is data with zero bytes after it, up to length bytes in all.
 func padded(data []byte, length int) []byte {
 	return append(bytes.Clone(data), make([]byte, length-len(data))...)
 }
 
-// pageWords is what a page might put in an icon besides its pixels.
 const pageWords = "page words"
 
-// withText is a PNG with a tEXt chunk holding pageWords put in after its header chunk.
 func withText(data []byte) []byte {
-	// The signature is 8 bytes and the header chunk 25 (length, type, 13 bytes, checksum).
 	const afterHeader = 8 + 25
 
 	const text = "Comment\x00" + pageWords
@@ -129,7 +119,6 @@ func withText(data []byte) []byte {
 	return append(withChunk, data[afterHeader:]...)
 }
 
-// What the page put in the file besides the pixels is not written back.
 func TestIconKeepsOnlyThePixels(t *testing.T) {
 	t.Parallel()
 

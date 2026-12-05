@@ -1,7 +1,4 @@
 <script lang="ts">
-  // A hosted session's terminal panel. What reaches the program and what the output may do are decided in terminal.ts and
-  // terminalMount.ts; this file hands them the page's real element, xterm.js, socket and timers, and draws the view.
-  // The pages load it with import() (terminalPanel.svelte.ts), so xterm.js is not in the page's first chunk.
   import { onMount } from 'svelte'
   import { Terminal } from '@xterm/xterm'
   import { FitAddon } from '@xterm/addon-fit'
@@ -23,8 +20,6 @@
   let view = $state<PanelView>({ phase: 'connecting', exitCode: null, notice: null, note: '', lagging: false, held: false, pasteClosed: false, ask: null, hover: '' })
   let panel: Panel | null = null
 
-  // The confirmation takes the keyboard while it is open: its first button has the focus, Escape cancels, and the focus
-  // goes back where it was (the terminal) once it closes, whichever way.
   let askFirst: HTMLButtonElement | undefined = $state()
   let askReturn: HTMLElement | null = null
   const askTitleId = $derived(`ask-title-${sessionId}`)
@@ -49,25 +44,21 @@
     panel?.cancel()
   }
 
-  // Dismiss stays in place, disabled, while it has the focus and there is nothing left to dismiss, so the focus is not
-  // dropped on the page when its note goes.
   let dismissFocused = $state(false)
   const dismissable = $derived(view.phase === 'live' && (view.held || view.pasteClosed))
 
   const FONT_SIZE = 13
-  /** The longest the panel waits for the theme's font before it opens with the fallback. */
   const FONT_WAIT_MS = 1500
 
   const lookNow = (): Look => ({ theme: terminalTheme(theme.resolved.tokens), font: terminalFont(theme.resolved.tokens), size: FONT_SIZE })
 
-  /** Waits, at most FONT_WAIT_MS, for the font: xterm.js measures its cells once, from the font it has when it opens. */
+  // xterm.js measures its cells once, from the font it has when it opens.
   async function fontLoaded(family: string): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined
     const late = new Promise<void>(done => (timer = setTimeout(done, FONT_WAIT_MS)))
     try {
       await Promise.race([document.fonts.load(`${FONT_SIZE}px ${family}`), late])
     } catch {
-      // the terminal opens with the fallback font
     } finally {
       clearTimeout(timer)
     }
@@ -91,7 +82,7 @@
         return () => clearTimeout(timer)
       },
       frame: run => void requestAnimationFrame(run),
-      // A link opens in the default browser: in the desktop app a new window is handed to the system's browser
+      // In the desktop app a new window is handed to the system's browser.
       openLink: url => void window.open(url, '_blank', 'noopener,noreferrer'),
       ownOrigin: location.origin,
       leave: () => detachButton?.focus(),
@@ -114,13 +105,11 @@
     }
   })
 
-  // The terminal follows the theme on screen, as the rest of the page does
   $effect(() => {
     const look = lookNow()
     panel?.setLook(look)
   })
 
-  /** A click on Reconnect: a new terminal and socket. Never called otherwise. */
   function reconnect(event: MouseEvent) {
     if (!event.isTrusted) return
     panel?.reconnect()

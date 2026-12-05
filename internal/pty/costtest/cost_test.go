@@ -1,7 +1,4 @@
-// Package costtest_test holds the screen model to its cost on the largest screen: feeding a chunk
-// of output allocates nothing and stays inside a time budget, whatever the chunk holds. It is
-// its own package so that its one test has the test binary to itself: allocations and time
-// counted while other tests ran would count theirs too.
+// Package costtest_test holds the screen model to its cost on the largest screen.
 package costtest_test
 
 import (
@@ -16,33 +13,21 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// The largest screen the host runs: its most columns, and the most rows its cell limit leaves
-// at that width. TestTheLargestScreenIsTheHostsLargest checks both against the host.
 const (
 	fullColumns = 1000
 	fullRows    = 262
 )
 
-// chunkBytes is the most output the host reads, and so feeds, at once.
 const chunkBytes = 32 << 10
 
-// chunkFeedBudget is the most feeding one chunk may take on the largest screen, whatever the
-// chunk holds; under the race detector it is raceSlowdown times that, and CONN_TEST_TIME_SCALE
-// stretches both.
 const chunkFeedBudget = 20 * time.Millisecond
 
-// feedRuns is how many times a chunk is fed; for time, the fastest counts, so a busy machine
-// does not fail the test.
 const feedRuns = 5
 
-// countRounds is how many times the allocations of feedRuns feeds are counted; the fewest
-// counts.
 const countRounds = 3
 
-// maxTimeAttempts bounds how many times the fastest feed is taken before it is out of budget.
 const maxTimeAttempts = 5
 
-// costUnit is a sequence repeated to fill a chunk: each is a way to make the model work hard.
 type costUnit struct {
 	name string
 	unit string
@@ -82,13 +67,10 @@ func costUnits() []costUnit {
 	}
 }
 
-// chunkOf is unit repeated to the size of one read of output.
 func chunkOf(unit string) []byte {
 	return []byte(strings.Repeat(unit, chunkBytes/len(unit)))
 }
 
-// filledScreen is the largest screen, every row of it full of wide characters: the state that
-// makes edits and clears cost the most.
 func filledScreen(tb testing.TB) *pty.Screen {
 	tb.Helper()
 
@@ -102,11 +84,6 @@ func filledScreen(tb testing.TB) *pty.Screen {
 	return screen
 }
 
-// TestFeedingAChunkCostsLittleAtFullSize is the package's one test: for every costly sequence,
-// feeding a chunk of it to the largest screen in its steady state (after one feed of it, not
-// counted) allocates nothing, and stays in the budget. The time is the fastest of feedRuns
-// feeds, taken again up to maxTimeAttempts times: a machine busy with other tests slows some
-// attempts, but a feed that is too slow is slow in every one.
 func TestFeedingAChunkCostsLittleAtFullSize(t *testing.T) {
 	t.Parallel()
 
@@ -130,13 +107,8 @@ func TestFeedingAChunkCostsLittleAtFullSize(t *testing.T) {
 	}
 }
 
-// allocationsFeeding is the fewest allocations feedRuns feeds of chunk made in any of
-// countRounds counts. testing.AllocsPerRun refuses to run in a parallel test, so the process's
-// own count is read; something else in the process (the runtime, the race detector) can
-// allocate during one count, but a feed that allocates does in every count, so the fewest is
-// the feeds' own.
+// allocationsFeeding reads the process's own count, as testing.AllocsPerRun refuses parallel tests.
 func allocationsFeeding(screen *pty.Screen, chunk []byte) uint64 {
-	// One feed first, not counted: the bound is the steady state's.
 	screen.Feed(chunk)
 	_ = screen.Queries()
 
@@ -160,8 +132,6 @@ func allocationsFeeding(screen *pty.Screen, chunk []byte) uint64 {
 	return fewest
 }
 
-// fastestFeedWithin is fastestFeed, taken again, up to maxTimeAttempts times, until it is
-// within budget; the last one taken.
 func fastestFeedWithin(t *testing.T, chunk []byte, budget time.Duration) time.Duration {
 	t.Helper()
 
@@ -177,7 +147,6 @@ func fastestFeedWithin(t *testing.T, chunk []byte, budget time.Duration) time.Du
 	return fastest
 }
 
-// fastestFeed is the fastest of feedRuns feeds of chunk, each to a freshly filled screen.
 func fastestFeed(t *testing.T, chunk []byte) time.Duration {
 	t.Helper()
 
@@ -195,8 +164,6 @@ func fastestFeed(t *testing.T, chunk []byte) time.Duration {
 	return fastest
 }
 
-// checkLargestScreen fails unless fullColumns by fullRows is a size the host runs, and one row
-// more is not.
 func checkLargestScreen(t *testing.T) {
 	t.Helper()
 

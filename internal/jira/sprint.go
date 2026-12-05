@@ -12,31 +12,23 @@ import (
 
 // SprintDeps are what a sprint read reads and calls.
 type SprintDeps struct {
-	Settings settings.Settings
-	// DataDir holds jira-site.json.
-	DataDir string
-	Run     Run
-	// Save keeps the site the read reported; nil saves it into DataDir.
-	Save func(cloudID, user any) error
-	// OnProgress and OnAuth are the run's, passed on.
+	Settings   settings.Settings
+	DataDir    string
+	Run        Run
+	Save       func(cloudID, user any) error
 	OnProgress func(line string)
 	OnAuth     func(needing []string)
 }
 
-// Sprint is the sprint read's answer: the tickets as the list shows them, and whether the sprint
-// held more.
+// Sprint is the sprint read's answer: the tickets, and whether the sprint held more.
 type Sprint struct {
 	Tickets   []*js.Object
 	Truncated bool
 }
 
-// categories are Jira's three status categories, the stable part of every workflow; anything
-// else is unknown.
 func categories() []string { return []string{"new", categoryInProgress, "done"} }
 
-// FetchSprint reads the open sprint's work for the configured projects that is not done and is
-// the connected user's or nobody's. No key pattern, no call: the module is off, in setup, or
-// lists no project.
+// FetchSprint reads the open sprint's not-done work for the configured projects.
 func FetchSprint(ctx context.Context, deps SprintDeps) (Sprint, error) {
 	pattern := Pattern(deps.Settings)
 	if pattern == nil {
@@ -72,8 +64,6 @@ type sprintRules struct {
 	save         func(cloudID, user any) error
 }
 
-// rawItems are the tickets of the answer as JavaScript iterates them: an array's items, a
-// string's characters (none of which is a ticket), or nothing.
 func rawItems(answer any) []any {
 	object, isObject := answer.(*js.Object)
 	if !isObject {
@@ -126,8 +116,7 @@ func sprintFrom(answer any, rules sprintRules) (Sprint, error) {
 			continue
 		}
 
-		// A ticket in another project is ignored, and the key is checked before it can reach a
-		// path, a branch name or a prompt.
+		// A key is checked before it can reach a path, a branch name or a prompt.
 		if !rules.keyMatches(key) {
 			continue
 		}
@@ -169,7 +158,6 @@ func field(object *js.Object, key string) any {
 	return value
 }
 
-// setPresent sets key unless the value is absent: JSON.stringify leaves an undefined out.
 func setPresent(object *js.Object, key string, from *js.Object) {
 	value, present := from.Get(key)
 	if present {
@@ -177,7 +165,6 @@ func setPresent(object *js.Object, key string, from *js.Object) {
 	}
 }
 
-// or is JavaScript's `value || fallback`.
 func or(value, fallback any) any {
 	if js.Truthy(value) {
 		return value
@@ -232,8 +219,6 @@ func mine(assignee, account any) bool {
 	return strictEqual(assignee, account)
 }
 
-// descOf is `(t.desc ?? ”).slice(0, 500)`: a string's first 500 units, an array's first 500
-// items, and a TypeError for anything else that has no slice.
 func descOf(desc any) (any, error) {
 	switch value := desc.(type) {
 	case nil:
@@ -248,7 +233,6 @@ func descOf(desc any) (any, error) {
 		`.slice(0, 500)', '(t.desc ?? "").slice' is undefined)`)
 }
 
-// truncated is `(totalInSprint ?? kept) > kept`.
 func truncated(total any, kept int) bool {
 	if total == nil {
 		return false
@@ -257,7 +241,6 @@ func truncated(total any, kept int) bool {
 	return numberOf(total) > float64(kept)
 }
 
-// strictEqual is JavaScript's === for parsed JSON values: an object or array equals only itself.
 func strictEqual(left, right any) bool {
 	switch value := left.(type) {
 	case string, float64, bool:
@@ -276,7 +259,6 @@ func strictEqual(left, right any) bool {
 	return false
 }
 
-// numberOf is Number(value) for a parsed JSON scalar; NaN for anything else.
 func numberOf(value any) float64 {
 	switch scalar := value.(type) {
 	case float64:

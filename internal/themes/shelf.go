@@ -1,7 +1,4 @@
-// Package themes is the theme list: the built-in themes Conn carries and the user's own
-// ($CONN_DATA/themes). A user theme folder is untrusted input: nothing is read before an lstat
-// shows a regular file, no link is followed, sizes are checked before reading, and the list never
-// fails as a whole.
+// Package themes lists the built-in themes Conn carries and the user's own ($CONN_DATA/themes).
 package themes
 
 import (
@@ -28,7 +25,6 @@ const (
 	SourceFile = ".source.json"
 )
 
-// folderName is a theme folder name that is an id: only such a name is ever joined into a path.
 var folderName = regexp.MustCompile(`^[a-z0-9-]+$`)
 
 // IsFolderName reports whether name is a theme folder name Conn reads (a-z, 0-9 and -).
@@ -61,26 +57,17 @@ const (
 type Folder struct {
 	Name string
 	Link bool
-	// IsID is whether the name is an id: one that is not is listed invalid and never read.
 	IsID bool
 }
 
-// Shelf is a folder of theme folders. Names passed to it are folder names from Folders, or ids.
+// Shelf is a folder of theme folders.
 type Shelf interface {
-	// Folders are the folders and links to them, skipping `_` and dot folders, sorted by name as
-	// JavaScript sorts strings. An unreadable shelf has none.
+	// Folders are sorted by name as JavaScript sorts strings.
 	Folders() []Folder
-	// FolderProblem is why the folder itself cannot be read, as it is now (a link or anything
-	// but a directory is refused), or "".
 	FolderProblem(name string) string
-	// Marker is the state of the folder's .source.json.
 	Marker(name string) Marker
-	// Read is a regular file's bytes, or why not: a link, a directory or a pipe is refused, and a
-	// file over maxBytes is never read.
 	Read(name, file string, maxBytes int64) ([]byte, Why)
-	// Exists is whether anything is at the folder (file "") or at a file in it, a link included.
 	Exists(name, file string) bool
-	// Entries are the names of everything in the folder, dot files included.
 	Entries(name string) ([]string, error)
 }
 
@@ -118,7 +105,6 @@ func (d DiskShelf) Folders() []Folder {
 	return sorted(folders)
 }
 
-// folderOf is the folder a directory entry is, or false for a `_` or dot folder.
 func folderOf(raw string, link bool) (Folder, bool) {
 	name := js.DecodeUTF8([]byte(raw), false)
 	if strings.HasPrefix(name, "_") {
@@ -221,8 +207,7 @@ func (d DiskShelf) Entries(name string) ([]string, error) {
 	return decoded, nil
 }
 
-// ReadRegular is a regular file's bytes, or why not: a link, a directory or a pipe is refused,
-// and a file over maxBytes is never read.
+// ReadRegular is a regular file's bytes, or why not: a link, a directory or a pipe is refused.
 func ReadRegular(name string, maxBytes int64) ([]byte, Why) {
 	info, err := os.Lstat(name)
 	if err != nil {
@@ -237,14 +222,11 @@ func ReadRegular(name string, maxBytes int64) ([]byte, Why) {
 		return nil, TooBig
 	}
 
-	// O_NOFOLLOW and a second look at the open handle close the gap between the lstat and the
-	// read.
+	// O_NOFOLLOW and a second look at the open handle close the gap between the lstat and the read.
 	return ReadNoFollow(name, maxBytes)
 }
 
-// ReadNoFollow opens and reads one file without following a link. O_NONBLOCK keeps the open
-// from waiting forever if a pipe took the file's place after the lstat; the fstat then refuses
-// it.
+// ReadNoFollow opens and reads one file without following a link.
 func ReadNoFollow(name string, maxBytes int64) ([]byte, Why) {
 	file, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {

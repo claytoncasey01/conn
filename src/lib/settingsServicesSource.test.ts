@@ -1,5 +1,3 @@
-// The Services block's promises that no render test checks, pinned as text like the other page source tests: CHECK only from a press,
-// a save only from a button and only its own section, no autosave, the off rule, nothing from outside rendered as HTML.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -17,7 +15,6 @@ test('CHECK is called from its press handler only, never on load, from an effect
   assert.equal(page.match(/onclick=\{\(\) => check\(name\)\}/g)?.length, 1)
   assert.ok(effects.length >= 1)
   for (const e of effects) assert.doesNotMatch(e, /checkModule|check\(|putSection|save/)
-  // the one interval is a clock for "3 min ago"
   assert.equal(script.match(/setInterval\(/g)?.length, 1)
   assert.match(script, /setInterval\(\(\) => \(now = Date\.now\(\)\), 30_000\)/)
 })
@@ -28,7 +25,6 @@ test('a save is explicit: putSection runs from the five save functions, one sect
     assert.match(script, new RegExp(`async function ${fn}\\(\\) \\{[\\s\\S]*?putSection\\('${section}', body\\)`))
   }
   for (const fn of ['saveGithub', 'saveSlack', 'saveAtlassian', 'saveReviews', 'saveSessions']) assert.equal(page.match(new RegExp(`\\b${fn}\\b`, 'g'))?.length, 2, `${fn}: declared, then passed once as an onsave argument`)
-  // the one button every card saves through: it presses nothing that is not changed or is already saving
   assert.equal(page.match(/onclick=\{\(\) => dirty && !saving\[section\] && onsave\(\)\}/g)?.length, 1)
   assert.doesNotMatch(page, /on(?:input|change|blur|keyup)=\{[^}]*(?:save|put)/i)
   assert.doesNotMatch(list, /putSection|settingsApi/)
@@ -45,7 +41,6 @@ test('a module that is off keeps its settings in view, greyed and not editable, 
   assert.match(page, /<fieldset class="mset" disabled=\{!slack\.enabled\}>/)
   assert.match(page, /<fieldset class="mset" disabled=\{!atl\.enabled\}>/)
   assert.match(page, /\.mod\.off \.mset,/)
-  // CHECK needs the saved switch on: the server refuses a probe of a module that is off
   assert.match(page, /aria-disabled=\{!savedOn\[name\] \|\| checking\[name\]\}/)
 })
 
@@ -116,7 +111,6 @@ test('the Atlassian card: the build repository is an optional default with None 
   assert.match(page, /<label class="lab" for="jira-layout">Sessions across repositories<\/label>/)
   assert.match(page, /\{#each REVIEW_MOVES as m \(m\.value\)\}/)
   assert.match(page, /\{#each SESSION_LAYOUTS as l \(l\.value\)\}/)
-  // each select has its one-line help, and a choice only edits the draft
   assert.match(page, /id="jira-review-hint" class="hint"/)
   assert.match(page, /id="jira-layout-hint" class="hint"/)
   assert.match(script, /const setReviewMove = \(value: string\) => \{[\s\S]*?edited\('atlassian'\)\s*\}/)

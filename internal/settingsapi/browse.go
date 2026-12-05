@@ -15,23 +15,18 @@ import (
 	"github.com/claytoncasey01/conn/internal/run"
 )
 
-// Browse's limits: the owners it lists (the signed-in user and their organizations), the
-// repositories listed for each, and how many owners are listed at once.
+// Browse's limits on owners, repositories per owner and parallel listings.
 const (
 	MaxBrowseOwners = 30
 	MaxBrowseRepos  = 100
 	browseParallel  = 4
 
-	// maxReasonShown is the most of a gh failure an answer shows, in UTF-16 units.
 	maxReasonShown = 300
-	// maxLoginShown is the most of an unusable login an answer quotes, in UTF-16 units.
-	maxLoginShown = 60
+	maxLoginShown  = 60
 
 	jqFlag = "--jq"
 )
 
-// login is a GitHub login (an Enterprise Managed User's has an underscore). It goes to gh as an
-// argument, so it may not start with a dash.
 var login = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$`)
 
 var errNoLogin = errors.New("gh did not report a login")
@@ -42,7 +37,6 @@ type Owner struct {
 	Repos []string `json:"repos"`
 }
 
-// browseBody is browse's answer: Failed names the owners that could not be listed.
 type browseBody struct {
 	Owners []Owner   `json:"owners"`
 	Failed *[]string `json:"failed,omitempty"`
@@ -88,8 +82,6 @@ func (a *API) browse(ctx context.Context) Reply {
 	return Reply{Code: http.StatusOK, Body: body}
 }
 
-// owners are the signed-in login, then its organizations, each a valid login, once, at most
-// MaxBrowseOwners.
 func (a *API) owners(ctx context.Context) ([]string, error) {
 	signedIn, err := a.deps.Gh(ctx, []string{"api", "user", jqFlag, ".login"})
 	if err != nil {
@@ -129,7 +121,6 @@ func (a *API) owners(ctx context.Context) ([]string, error) {
 	return owners[:min(len(owners), MaxBrowseOwners)], nil
 }
 
-// unusableLoginError quotes the start of a login gh reported that Conn cannot pass on.
 type unusableLoginError string
 
 func (u unusableLoginError) Error() string {
@@ -138,8 +129,6 @@ func (u unusableLoginError) Error() string {
 	return "gh reported a login conn cannot use: " + quoted
 }
 
-// listAll lists every owner, browseParallel at a time. An owner that could not be listed is nil,
-// and its failure is in failures, in the order they happened.
 func (a *API) listAll(ctx context.Context, owners []string) ([]*Owner, []error) {
 	listed := make([]*Owner, len(owners))
 
@@ -184,8 +173,6 @@ func (a *API) listAll(ctx context.Context, owners []string) ([]*Owner, []error) 
 	return listed, failures
 }
 
-// listOwner lists an owner's repositories: only a valid name that belongs to the owner, as
-// GitHub spelled it.
 func (a *API) listOwner(ctx context.Context, owner string) ([]string, error) {
 	out, err := a.deps.Gh(ctx, []string{
 		"repo", "list", owner, "--limit", strconv.Itoa(MaxBrowseRepos), "--json", "nameWithOwner",
@@ -213,7 +200,6 @@ func (a *API) listOwner(ctx context.Context, owner string) ([]string, error) {
 	return found[:min(len(found), MaxBrowseRepos)], nil
 }
 
-// lines are the non-blank lines of out, trimmed.
 func lines(out string) []string {
 	found := []string{}
 
@@ -227,7 +213,6 @@ func lines(out string) []string {
 	return found
 }
 
-// reason is the first line of an error, cut to maxReasonShown.
 func reason(err error) string {
 	return js.Slice(run.FirstLine(err.Error()), maxReasonShown)
 }

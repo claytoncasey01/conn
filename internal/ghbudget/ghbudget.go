@@ -1,8 +1,4 @@
-// Package ghbudget is what Conn asks of GitHub's GraphQL budget, in one place. My PRs and Reviews
-// both poll GitHub with the one signed-in account, so the hour's 5000 points are theirs together:
-// each reads what its own poll cost from the answer (`rateLimit { cost remaining resetAt }`),
-// they share the part of the budget Conn spends, and a rate limit that either one runs into
-// pauses both. Nothing here calls GitHub.
+// Package ghbudget is what Conn asks of GitHub's GraphQL budget, in one place.
 package ghbudget
 
 import (
@@ -19,31 +15,24 @@ const (
 	GraphQLHourly = 5000
 	// PollCapMs is the longest a poller waits between polls, however much a poll costs.
 	PollCapMs = 15 * 60_000
-	// RatePauseMs is how long polling waits after a rate limit that said nothing about its
-	// reset.
+	// RatePauseMs is how long polling waits after a rate limit that said nothing about its reset.
 	RatePauseMs = 10 * 60_000
-	// activeMs is how long a poller that was answered still counts as spending the budget.
-	activeMs = 3_600_000
-	// hourMs is an hour.
-	hourMs = 3_600_000
-	// half is the share of a budget the pollers spend: the other half is left for everything
-	// else the account does.
-	half = 2
+	activeMs    = 3_600_000
+	hourMs      = 3_600_000
+	half        = 2
 )
 
 // RateLimitText is how gh or GitHub says the rate limit is used up.
 var RateLimitText = regexp.MustCompile(`(?i)RATE_LIMITED|rate limit`)
 
-// RateInfo is what one GitHub answer (or several, summed) says about the rate limit: the cost in
-// points, what is left of the hour's budget, and when it resets (ms).
+// RateInfo is what one GitHub answer says about the rate limit: cost, remaining and reset (ms).
 type RateInfo struct {
 	Cost      float64 `json:"cost"`
 	Remaining float64 `json:"remaining"`
 	ResetAt   float64 `json:"resetAt"`
 }
 
-// RateLimitError is GitHub refusing for the rate limit: nothing more is asked until ResetAt (ms;
-// nil when GitHub did not say).
+// RateLimitError is GitHub refusing for the rate limit until ResetAt (ms, nil if unsaid).
 type RateLimitError struct {
 	ResetAt *float64
 }
@@ -51,8 +40,7 @@ type RateLimitError struct {
 // Error is the message a rate limit reads as.
 func (e *RateLimitError) Error() string { return "GitHub rate limit used up" }
 
-// ParseRate is `data.rateLimit { cost remaining resetAt }` of an answer's JSON; nil when it
-// carries none or it is malformed.
+// ParseRate is `data.rateLimit` of an answer's JSON; nil when it has none or is malformed.
 func ParseRate(answer any) *RateInfo {
 	data, _ := field(answer, "data").(*js.Object)
 	if data == nil {
@@ -112,11 +100,7 @@ func AddRate(first, second *RateInfo) *RateInfo {
 	}
 }
 
-// PollInterval is how long a poller waits between polls (ms), from what its last poll cost as
-// GitHub measured it: often enough that an hour of its polls spends at most its share of half
-// the hour's budget, and at most its share of half of what is left before the reset; never more
-// often than base, never less often than every 15 minutes. parties is how many pollers share
-// the budget (each gets 1/parties of that half). With nothing measured yet it is base.
+// PollInterval is how long a poller waits between polls (ms), from what its last poll cost.
 func PollInterval(rate *RateInfo, now, base float64, parties int) float64 {
 	if rate == nil {
 		return base
@@ -142,8 +126,7 @@ func PollInterval(rate *RateInfo, now, base float64, parties int) float64 {
 	return jsMin(PollCapMs, jsMax(jsMax(base, hourly), beforeReset))
 }
 
-// Budget is what the pollers of one Conn share: who has been spending the budget, and a rate
-// limit that is in force. Safe for use from several goroutines.
+// Budget is what the pollers of one Conn share: who spends it, and a rate limit in force.
 type Budget struct {
 	mutex    sync.Mutex
 	pausedTo *float64
@@ -155,8 +138,7 @@ func New() *Budget {
 	return &Budget{mutex: sync.Mutex{}, pausedTo: nil, answered: js.NewMap[float64]()}
 }
 
-// Note says a poll of who was answered by GitHub at now: it counts as a spender for the next
-// hour.
+// Note says a poll of who was answered by GitHub at now: it counts as a spender for the next hour.
 func (b *Budget) Note(who string, now float64) {
 	b.mutex.Lock()
 	defer b.mutex.Unlock()
@@ -172,8 +154,7 @@ func (b *Budget) Leave(who string) {
 	b.answered.Delete(who)
 }
 
-// Parties is how many pollers spend the budget: who, and every other one that was answered
-// within the hour.
+// Parties is how many pollers spend the budget: who, and each other one answered within the hour.
 func (b *Budget) Parties(who string, now float64) int {
 	b.mutex.Lock()
 	defer b.mutex.Unlock()
@@ -181,8 +162,7 @@ func (b *Budget) Parties(who string, now float64) int {
 	return b.parties(who, now)
 }
 
-// Every is how long who waits between polls (see PollInterval), its own last cost against the
-// budget it shares with the others.
+// Every is how long who waits between polls, its own last cost against the shared budget.
 func (b *Budget) Every(who string, rate *RateInfo, now, base float64) float64 {
 	b.mutex.Lock()
 	parties := b.parties(who, now)
@@ -191,8 +171,7 @@ func (b *Budget) Every(who string, rate *RateInfo, now, base float64) float64 {
 	return PollInterval(rate, now, base, parties)
 }
 
-// Pause says GitHub's rate limit is used up: nothing is asked of it by anyone before until (the
-// later of two limits stands).
+// Pause says the rate limit is used up until the given time; the later of two stands.
 func (b *Budget) Pause(until float64) {
 	b.mutex.Lock()
 	defer b.mutex.Unlock()
@@ -266,7 +245,6 @@ func finite(value float64) bool {
 	return !math.IsInf(value, 0)
 }
 
-// jsMax is Math.max of two numbers: NaN when either is.
 func jsMax(first, second float64) float64 {
 	if math.IsNaN(first) {
 		return first
@@ -279,7 +257,6 @@ func jsMax(first, second float64) float64 {
 	return math.Max(first, second)
 }
 
-// jsMin is Math.min of two numbers: NaN when either is.
 func jsMin(first, second float64) float64 {
 	if math.IsNaN(first) {
 		return first

@@ -17,7 +17,6 @@ import (
 
 var errDiskFull = errors.New("no space left on device")
 
-// world is what a Recorder reads and writes: the host's sessions, the links, and every write.
 type world struct {
 	mu       sync.Mutex
 	live     []pty.Info
@@ -58,7 +57,6 @@ func (w *world) recorder() *hosted.Recorder {
 	})
 }
 
-// run puts a running session on the host.
 func (w *world) run(index int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -66,7 +64,6 @@ func (w *world) run(index int) {
 	w.live = append(w.live, pty.Info{ID: pty.ID(hostID(index)), Name: "", Dir: "", PID: 0})
 }
 
-// stopping says a stop of the index-th session is under way: the person asked for it to end.
 func (w *world) stopping(index int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -78,7 +75,6 @@ func (w *world) stopping(index int) {
 	}
 }
 
-// end ends the index-th session.
 func (w *world) end(index int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -92,7 +88,6 @@ func (w *world) end(index int) {
 	}
 }
 
-// liveNow is every session the host holds now.
 func (w *world) liveNow() []pty.Info {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -178,7 +173,6 @@ func TestRecorderKeepsWhatRanAtTheFreeze(t *testing.T) {
 
 	writes := setting.writeCount()
 
-	// The quit stops every session after the freeze: none of their ends is recorded.
 	setting.end(0)
 	setting.end(1)
 	recorder.Sync()
@@ -193,8 +187,6 @@ func TestRecorderKeepsWhatRanAtTheFreeze(t *testing.T) {
 	}
 }
 
-// A session the person was stopping when Conn quit is not recorded: it was ending on purpose, and
-// the next launch must not bring it back.
 func TestRecorderDoesNotRecordASessionBeingStoppedAtTheFreeze(t *testing.T) {
 	t.Parallel()
 
@@ -377,7 +369,6 @@ func TestRecorderKeepsTheConversationAResumeStartedOn(t *testing.T) {
 	}
 }
 
-// resumedFrom resumes the index-th carried record as the session the host issued newIndex for.
 func resumedFrom(recorder *hosted.Recorder, index, newIndex int) hosted.Record {
 	from := record(index)
 	recorder.Resumed(from, pty.ID(hostID(newIndex)), pty.Spec{
@@ -390,8 +381,6 @@ func resumedFrom(recorder *hosted.Recorder, index, newIndex int) hosted.Record {
 	return want
 }
 
-// The records a launch has not resumed yet are carried in the record beside the sessions that
-// run, and each one a resume starts takes its record's place.
 func TestRecorderCarriesTheRecordsNotYetResumed(t *testing.T) {
 	t.Parallel()
 
@@ -411,7 +400,6 @@ func TestRecorderCarriesTheRecordsNotYetResumed(t *testing.T) {
 	}
 }
 
-// A quit during the resume freezes what was carried with what runs: nothing is lost.
 func TestRecorderFreezesWhatItCarries(t *testing.T) {
 	t.Parallel()
 
@@ -434,7 +422,6 @@ func TestRecorderFreezesWhatItCarries(t *testing.T) {
 	}
 }
 
-// Once the resume is done, what it did not start is no longer carried.
 func TestRecorderDropsWhatItNoLongerCarries(t *testing.T) {
 	t.Parallel()
 
@@ -449,7 +436,6 @@ func TestRecorderDropsWhatItNoLongerCarries(t *testing.T) {
 	}
 }
 
-// A session started after the freeze is the quit's own: it is stopped, and not recorded.
 func TestRecorderDoesNotRecordASessionStartedAfterTheFreeze(t *testing.T) {
 	t.Parallel()
 
@@ -472,8 +458,6 @@ func TestRecorderDoesNotRecordASessionStartedAfterTheFreeze(t *testing.T) {
 	}
 }
 
-// A module's own session started during the resume is recorded, and the carried records that no
-// longer fit beside it are cut, so the record is never one Write refuses.
 func TestRecorderCarriesOnlyWhatFits(t *testing.T) {
 	t.Parallel()
 
@@ -493,8 +477,6 @@ func TestRecorderCarriesOnlyWhatFits(t *testing.T) {
 	}
 }
 
-// A session opened on a conversation (claude --resume <id>, as History's RESUME opens it) is
-// recorded with that id at once: a quit before the session list links it still resumes it.
 func TestRecorderOpenerRecordsTheConversationItResumes(t *testing.T) {
 	t.Parallel()
 
@@ -551,8 +533,6 @@ func TestRecorderOpenerRecordsTheConversationItResumes(t *testing.T) {
 	}
 }
 
-// A write that keeps failing the same way (a folder at the record's name) is said once, not at
-// every sync, and said again once it fails after a write that worked.
 func TestRecorderSaysTheSameWriteFailureOnce(t *testing.T) {
 	t.Parallel()
 
@@ -586,7 +566,6 @@ func TestRecorderSaysTheSameWriteFailureOnce(t *testing.T) {
 	}
 }
 
-// A folder at the record's name fails every write the same way, and is said once.
 func TestRecorderSaysAFolderAtTheRecordsNameOnce(t *testing.T) {
 	t.Parallel()
 
@@ -614,8 +593,6 @@ func TestRecorderSaysAFolderAtTheRecordsNameOnce(t *testing.T) {
 	}
 }
 
-// A session whose record Write could not write back as it is (a name that JSON writes longer
-// than its bound) runs unrecorded: the sessions started after it are still recorded.
 func TestRecorderRefusesARecordThatWouldNotReadBack(t *testing.T) {
 	t.Parallel()
 
@@ -637,7 +614,6 @@ func TestRecorderRefusesARecordThatWouldNotReadBack(t *testing.T) {
 			Argv: []string{"/opt/claude"}, Dir: record(index).Dir, Env: nil,
 			Name: record(index).Name,
 		}
-		// Each byte that is not UTF-8 is written as U+FFFD, three bytes.
 		if index == 1 {
 			spec.Name = strings.Repeat("\xff", hosted.MaxNameBytes/2)
 		}
@@ -661,8 +637,6 @@ func TestRecorderRefusesARecordThatWouldNotReadBack(t *testing.T) {
 	}
 }
 
-// worstRecord is the index-th session at its bounds in the bytes JSON writes longest: every
-// byte of its name and folder written as six.
 func worstRecord(index int) (pty.ID, pty.Spec) {
 	return pty.ID(hostID(index)), pty.Spec{
 		Argv: []string{"/opt/claude"}, Dir: "/" + strings.Repeat("<", hosted.MaxDirBytes-1),
@@ -670,7 +644,6 @@ func worstRecord(index int) (pty.ID, pty.Spec) {
 	}
 }
 
-// startWorst starts count worst-case sessions on setting and records them, from index first.
 func startWorst(setting *world, recorder *hosted.Recorder, first, count int) {
 	for index := first; index < first+count; index++ {
 		setting.run(index)
@@ -680,8 +653,6 @@ func startWorst(setting *world, recorder *hosted.Recorder, first, count int) {
 	}
 }
 
-// writingRecorder is a recorder over setting's host that writes the record in dir, and keeps
-// what it could not record in failures.
 func writingRecorder(dir string, setting *world, failures *[]error) *hosted.Recorder {
 	return hosted.NewRecorder(hosted.RecorderDeps{
 		Dir: dir, Live: setting.liveNow, Linked: func() map[pty.ID]string { return nil },
@@ -689,15 +660,11 @@ func writingRecorder(dir string, setting *world, failures *[]error) *hosted.Reco
 	})
 }
 
-// As many sessions as a host runs always fit in the record, whatever bytes their names and
-// folders hold; one more is refused alone, and once a session ends the next is recorded.
 func TestRecorderKeepsTheMostSessionsOfTheLongestRecords(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		// more are the sessions started past MaxRecords; ended is one ending after them, and
-		// one more started.
+		name         string
 		more         int
 		ended        bool
 		wantRecords  int
@@ -737,8 +704,6 @@ func TestRecorderKeepsTheMostSessionsOfTheLongestRecords(t *testing.T) {
 				t.Errorf("said %d failures, want %d: %v", len(failures), tt.wantFailures, failures)
 			}
 
-			// The one started once a session ended is recorded: the one refused stopped no
-			// write after it.
 			newest := slices.ContainsFunc(records, func(each hosted.Record) bool {
 				return each.ID == hostID(recordsTried)
 			})

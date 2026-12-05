@@ -10,9 +10,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
-// View is one run as the snapshot shows it, with what the session list reads of it. It is
-// written to JSON when it is made, under the mutex, so the snapshot never reads a run that is
-// changing.
+// View is one run as the snapshot shows it, with what the session list reads of it.
 type View struct {
 	key       string
 	worktrees []string
@@ -23,7 +21,7 @@ type View struct {
 // Key is the run's ticket key: its build session is named after it.
 func (v View) Key() string { return v.key }
 
-// Worktree is the folder the run's first repository builds in, where its shared session works.
+// Worktree is the folder the run's first repository builds in.
 func (v View) Worktree() string { return v.worktrees[0] }
 
 // Worktrees are the folders of every repository the run builds in, the first's first.
@@ -62,8 +60,6 @@ func (w *Work) Runs() []sessions.Run {
 	return out
 }
 
-// historyPRState is the PR state History shows for a run: merged once the run counts as merged
-// (merged), else its lead's, as a run of one always showed.
 func historyPRState(record *Record) string {
 	if merged(record) {
 		return prMerged
@@ -81,7 +77,6 @@ func historyPRState(record *Record) string {
 	return lead.PR.Status.State
 }
 
-// snapshot are the runs, newest first.
 func (w *Work) snapshot() []*Record {
 	records := make([]*Record, 0, len(w.runs.Keys()))
 
@@ -95,8 +90,6 @@ func (w *Work) snapshot() []*Record {
 	return records
 }
 
-// touch saves a run and tells the page. Once the server is stopping nothing more is saved: what
-// was saved before the stop is what the next boot reads, a stage cut off reading as interrupted.
 func (w *Work) touch(record *Record) {
 	if w.ctx.Err() != nil {
 		return
@@ -107,7 +100,6 @@ func (w *Work) touch(record *Record) {
 	w.bump()
 }
 
-// log adds a line to a run's log, keeping the last 200, and saves it.
 func (w *Work) log(record *Record, kind, text string) {
 	record.Log = append(record.Log, LogLine{At: w.now(), Kind: kind, Text: text})
 	if len(record.Log) > maxLogLines {
@@ -123,8 +115,6 @@ func (w *Work) fail(record *Record, message string) {
 	w.log(record, logError, message)
 }
 
-// live is false once the run was cancelled or interrupted: every stage checks before it writes,
-// so whatever was in flight for it ends at its next check.
 func live(record *Record) bool {
 	switch record.State {
 	case stateCancelled, stateInterrupted:
@@ -134,9 +124,6 @@ func live(record *Record) bool {
 	return true
 }
 
-// repoOf is the repository a leg is in: the one it recorded, else (a run from before Settings)
-// its worktree's origin; "" when neither says. Only a worktree that exists says: the origin
-// lookup walks up from a missing path, and would name a repository that merely encloses it.
 func (w *Work) repoOf(leg *Leg) string {
 	if leg.Repo != "" {
 		return leg.Repo
@@ -159,19 +146,12 @@ func exists(path string) bool {
 	return err == nil
 }
 
-// buildProblem is why this leg may not research or build now, "" when it may: its repository
-// has left the allowlist, or Settings finds no clone of it. Asked on every path that starts a
-// helper run or a session, whatever was done before: a run made earlier is not a way around a
-// list changed since.
 func (w *Work) buildProblem(leg *Leg) string {
 	_, problem := w.cloneOf(leg)
 
 	return problem
 }
 
-// cloneOf is the clone a leg builds from now, looked up again in Settings, never taken from the
-// record; or why there is none. A run from before Settings whose worktree is not made says no
-// repository: it was made for the default repository.
 func (w *Work) cloneOf(leg *Leg) (string, string) {
 	current := w.settings()
 
@@ -196,8 +176,6 @@ func (w *Work) cloneOf(leg *Leg) (string, string) {
 	return clone, ""
 }
 
-// runProblem is why a run may not research or build now, "" when it may: every leg's problem,
-// one sentence each.
 func (w *Work) runProblem(record *Record) string {
 	problems := []string{}
 
@@ -218,7 +196,6 @@ func reasonOr(reason string) string {
 	return reason
 }
 
-// ok and bad are the answers to the page.
 func ok() Reply {
 	body := js.NewObject()
 	body.Set("ok", true)

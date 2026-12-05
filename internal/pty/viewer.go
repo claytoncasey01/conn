@@ -2,23 +2,15 @@ package pty
 
 import "slices"
 
-// viewer is one Viewer's queue. Its pump goroutine hands what is pending to Output, a whole
-// batch at a time, so many small writes cost one slot of the queue, not one each. The fields
-// after output are guarded by Host.mu.
 type viewer struct {
-	output chan []byte
-	// wakeup tells the pump that something is pending, or that the session ended.
-	wakeup chan struct{}
-	// stopped is closed when the viewer is closed or dropped: the pump closes Output at once.
+	output  chan []byte
+	wakeup  chan struct{}
 	stopped chan struct{}
 
-	pending []byte
-	// ending is set when the session has ended: the pump hands over what is pending, then closes
-	// Output.
+	pending   []byte
 	ending    bool
 	isStopped bool
-	// why is why Output closed, once the host has decided it.
-	why ViewerEnd
+	why       ViewerEnd
 }
 
 func newViewer() *viewer {
@@ -33,7 +25,6 @@ func newViewer() *viewer {
 	}
 }
 
-// wake tells the pump to look, without waiting. The caller holds Host.mu.
 func (v *viewer) wake() {
 	select {
 	case v.wakeup <- struct{}{}:
@@ -41,7 +32,6 @@ func (v *viewer) wake() {
 	}
 }
 
-// stop ends the viewer once; what is pending is dropped. The caller holds Host.mu.
 func (v *viewer) stop() {
 	if v.isStopped {
 		return
@@ -52,9 +42,7 @@ func (v *viewer) stop() {
 	close(v.stopped)
 }
 
-// Subscribe adds a viewer to the session. A session that has ended gives its scrollback and an
-// Output that is already closed. A viewer holds one of the session's maxViewers places until it
-// is closed, or dropped for falling behind: close every viewer when its client goes.
+// Subscribe adds a viewer, which holds one of the session's places until closed or dropped.
 func (h *Host) Subscribe(sessionID ID) (Viewer, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -95,7 +83,6 @@ func (h *Host) Subscribe(sessionID ID) (Viewer, error) {
 	}, nil
 }
 
-// viewerEnd is why the viewer's Output closed, as far as the host has decided.
 func (h *Host) viewerEnd(watching *viewer) ViewerEnd {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -103,9 +90,6 @@ func (h *Host) viewerEnd(watching *viewer) ViewerEnd {
 	return watching.why
 }
 
-// pump is a viewer's goroutine: it hands each batch of pending output to Output, and closes
-// Output when the viewer stops, or when the session has ended and everything pending is handed
-// over. It ends then too.
 func (h *Host) pump(watching *viewer) {
 	defer close(watching.output)
 
@@ -131,7 +115,6 @@ func (h *Host) pump(watching *viewer) {
 	}
 }
 
-// takePending takes what is pending for the viewer, and whether the session has ended.
 func (h *Host) takePending(watching *viewer) ([]byte, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -142,7 +125,6 @@ func (h *Host) takePending(watching *viewer) ([]byte, bool) {
 	return batch, watching.ending
 }
 
-// unsubscribe stops a viewer and frees its place, whether or not the session has ended.
 func (h *Host) unsubscribe(watched *session, leaving *viewer) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -155,9 +137,7 @@ func (h *Host) unsubscribe(watched *session, leaving *viewer) {
 	}
 }
 
-// replay is what a new viewer is sent first: the modes the program's screen is in, then the
-// scrollback. The caller holds Host.mu; the screen's own lock is taken inside it, and nothing
-// takes Host.mu while holding the screen's.
+// replay takes the screen's lock inside Host.mu; nothing takes Host.mu while holding it.
 func (watched *session) replay() []byte {
 	watched.screenMu.Lock()
 	preamble := watched.screen.ModePreamble(watched.scrollback.windowStart())

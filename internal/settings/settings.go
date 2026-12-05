@@ -1,9 +1,4 @@
-// Package settings is settings.json in $CONN_DATA: the repository allowlist, the modules, the
-// review sources and where sessions open, validated field by field. The file is user-editable,
-// so a bad one never stops the server and never widens access: an entry that cannot be read is
-// dropped (and reported), a section that cannot be read is its default, and an allow that cannot
-// be read is null, which is setup (nothing is read). The Store is the one place every reader
-// asks; it is the only code that knows the store is a file.
+// Package settings is settings.json in $CONN_DATA, validated field by field.
 package settings
 
 import (
@@ -24,11 +19,9 @@ const (
 // MaxPatterns is the most patterns the allowlist holds: My PRs makes one search per pattern.
 const MaxPatterns = 25
 
-// fileVersion is the only settings.json version this Conn reads and writes.
 const fileVersion = 1
 
-// Clones maps a lowercase owner/repo to the absolute folder of its clone, keeping the order
-// entries were written in.
+// Clones maps a lowercase owner/repo to the absolute folder of its clone, in written order.
 type Clones struct {
 	keys  []string
 	paths map[string]string
@@ -63,7 +56,6 @@ func (c Clones) MarshalJSON() ([]byte, error) {
 	return []byte(js.Stringify(object)), nil
 }
 
-// setDefault adds repo to clones when it is not there yet (the first entry for a repo wins).
 func setDefault(clones *Clones, repo, path string) {
 	if clones.paths == nil {
 		clones.paths = map[string]string{}
@@ -87,7 +79,7 @@ func (c Clones) clone() Clones {
 	return Clones{keys: slices.Clone(c.keys), paths: paths}
 }
 
-// Repos is the allowlist and where clones are. Allow is nil while there is no list (setup).
+// Repos is the allowlist and where clones are.
 type Repos struct {
 	Allow     []string `json:"allow"`
 	Clones    Clones   `json:"clones"`
@@ -99,8 +91,7 @@ type GitHub struct {
 	Enabled bool `json:"enabled"`
 }
 
-// Slack is the Slack module: its switch, the channels Reviews scans, whether DMs are scanned, and
-// the channel drafts go to.
+// Slack is the Slack module's settings.
 type Slack struct {
 	Enabled      bool     `json:"enabled"`
 	Channels     []string `json:"channels"`
@@ -108,36 +99,30 @@ type Slack struct {
 	DraftChannel *string  `json:"draftChannel"`
 }
 
-// What Open work does with the ticket once pull requests are open: move it to review after the
-// first one, after every repository with changes has one, or never.
+// ReviewFirst, ReviewAll and ReviewNever say when Open work moves a ticket to review.
 const (
 	ReviewFirst = "first"
 	ReviewAll   = "all"
 	ReviewNever = "never"
 )
 
-// How Open work lays out the sessions of a ticket that spans repositories: one shared session,
-// or one session per repository.
+// LayoutShared and LayoutSplit say how Open work lays out a ticket's sessions.
 const (
 	LayoutShared = "shared"
 	LayoutSplit  = "split"
 )
 
-// Jira is the Open Work projects, the repository the picker starts on, the branch builds start
-// from (for every repository, and for the ones named in BaseBranches), when the ticket moves to
-// review and how sessions are laid out.
+// Jira is the Open Work settings.
 type Jira struct {
-	Projects   []string `json:"projects"`
-	BuildRepo  *string  `json:"buildRepo"`
-	BaseBranch *string  `json:"baseBranch"`
-	// BaseBranches maps a lowercase owner/repo to its own base branch. It is never nil.
+	Projects      []string          `json:"projects"`
+	BuildRepo     *string           `json:"buildRepo"`
+	BaseBranch    *string           `json:"baseBranch"`
 	BaseBranches  map[string]string `json:"baseBranches"`
 	ReviewMove    string            `json:"reviewMove"`
 	SessionLayout string            `json:"sessionLayout"`
 }
 
-// BaseFor is the base branch configured for repo (any case): its own entry, else the one for every
-// repository, else nil (the clone's default branch decides). The result is a copy.
+// BaseFor is the base branch configured for repo (any case), or nil.
 func (j Jira) BaseFor(repo string) *string {
 	own, found := j.BaseBranches[strings.ToLower(repo)]
 	if found {
@@ -170,8 +155,7 @@ type Settings struct {
 	Sessions  Sessions  `json:"sessions"`
 }
 
-// Defaults are the settings of a fresh install: no allowlist, GitHub on, Slack and Atlassian off,
-// requested on, allOpen off.
+// Defaults are the settings of a fresh install.
 func Defaults() Settings {
 	return Settings{
 		Version: fileVersion,
@@ -195,8 +179,7 @@ func Defaults() Settings {
 	}
 }
 
-// Switch is a module's own switch, whatever the allowlist: the Settings page shows a module that
-// is on as on during setup too. A name that is not a module is off.
+// Switch is a module's own switch, whatever the allowlist.
 func (s Settings) Switch(name string) bool {
 	switch name {
 	case ModuleGitHub:

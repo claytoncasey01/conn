@@ -1,5 +1,3 @@
-// The terminal's wiring that the tests of terminal.ts cannot see, pinned as text as the other source tests are, plus the
-// socket's opening against a stand-in WebSocket: what the panel loads, how it attaches, and where the secret goes.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -71,7 +69,6 @@ test('the panel gives mount the real pieces, and adds nothing to the options it 
   assert.match(panel, /openSocket: \(\) => termSocket\(sessionId\),/)
   assert.match(panel, /openLink: url => void window\.open\(url, '_blank', 'noopener,noreferrer'\),/)
   assert.match(panel, /ownOrigin: location\.origin,/)
-  // nothing in the panel turns a window report, a link or a mouse option back on
   assert.doesNotMatch(panel, /windowOptions|linkHandler|allowNonHttpProtocols|altClickMovesCursor|onData|onBinary|attachCustom/)
 })
 
@@ -100,17 +97,13 @@ test('the pages load the panel with import(), so xterm.js is not in their first 
 })
 
 test('the Sessions, run and agent pages show the panel of a hosted session, a new panel for each session', () => {
-  // The panel attaches once, when it is made: keyed by the session, so another session's never reuses it
   assert.match(read('src/pages/Sessions.svelte'), /\{#key terminalOf\.id\}\s*\{#await loadTerminal\(\) then \{ default: TerminalPanel \}\}\s*<TerminalPanel sessionId=\{terminalOf\.id\}/)
   assert.match(read('src/pages/TicketRun.svelte'), /\{#key hosted\.id\}\s*\{#await loadTerminal\(\) then \{ default: TerminalPanel \}\}\s*<TerminalPanel sessionId=\{hosted\.id\}/)
   assert.match(read('src/pages/AgentPage.svelte'), /\{#if owner\?\.session\.hosted && terminalPanel\.open === owner\.session\.id\}\s*\{#key owner\.session\.id\}\s*\{#await loadTerminal\(\) then \{ default: TerminalPanel \}\}\s*<TerminalPanel sessionId=\{owner\.session\.id\}/)
-  // A run of several repositories: the lead's session in the shared layout, and each leg's own in the split one
   assert.match(read('src/pages/TicketRun.svelte'), /legHosted\(run, lead, live\.snap\?\.sessions \?\? \[\]\)/)
   assert.match(read('src/pages/TicketRun.svelte'), /\{#key legHostedHere\.id\}\s*\{#await loadTerminal\(\) then \{ default: TerminalPanel \}\}\s*<TerminalPanel sessionId=\{legHostedHere\.id\}/)
   assert.match(read('src/lib/runLegs.ts'), /runTerminalSession\(sessions, \{ key: run\.repos\.length > 1 \? null : run\.key, worktree: leg\.worktree/)
 })
-
-// ---- the socket ----
 
 type Opened = { url: string; protocols: string[] }
 
@@ -169,8 +162,6 @@ test('the status line is statusText, which a closed or ended terminal answers be
 
 test('the confirmation takes the keyboard: focus moves to its first button, Escape cancels, and focus goes back', () => {
   assert.match(panel, /role="alertdialog" aria-labelledby="\{askTitleId\}" aria-describedby="\{askTextId\}"/)
-  // Not modal: it sits inside the panel, the rest of the page stays usable, and Tab may leave it, so a screen reader
-  // must not hide the page around it.
   assert.doesNotMatch(panel, /aria-modal/)
   assert.match(panel, /onkeydown=\{askKey\}/)
   assert.match(panel, /function askKey\(event: KeyboardEvent\) \{\n\s*if \(event\.key !== 'Escape'\) return/)

@@ -18,15 +18,12 @@ const (
 	endedQueue   = 256
 )
 
-// Gate is the allowlist: nothing is captured while it is in setup, and a session in a repo it does
-// not allow is not captured.
+// Gate is the allowlist of repos that may be captured.
 type Gate struct {
 	Setup func() bool
 	Allow func() []string
 }
 
-// admits is whether a session in repo ("" for none) may be captured now: asked at every capture,
-// so a saved list applies at once.
 func (g *Gate) admits(repo string) bool {
 	if g == nil {
 		return true
@@ -48,29 +45,24 @@ type seenAt struct {
 	fingerprint string
 }
 
-// Archiver archives every session while it is live (a throttled checkpoint) and once more when it
-// ends (a full replay). Checkpoint and Claimed run on the session loop; Ended queues the replay
-// for its own goroutine, one at a time, in the order sessions ended.
+// Archiver archives every session while it is live and again when it ends.
 type Archiver struct {
-	mutex sync.Mutex
-	db    *history.DB
-	env   Env
-	gate  *Gate
-	leads *sessions.Leads
-	// captured is told about every session written by a full capture.
-	captured func(id, source string)
-	seen     map[string]seenAt
-	// teammates are the sessions found to be teammates, so the check is made once.
+	mutex     sync.Mutex
+	db        *history.DB
+	env       Env
+	gate      *Gate
+	leads     *sessions.Leads
+	captured  func(id, source string)
+	seen      map[string]seenAt
 	teammates map[string]bool
-	// lastRepo is the last repo each live session was seen in: a folder removed before the
-	// session ends reads as no repo, and the replay must not turn a hidden session visible.
+	// A removed folder reads as no repo, which must not make a hidden session visible.
 	lastRepo  map[string]string
 	repoOrder []string
 	ended     chan sessions.ArchiveSource
 	idle      sync.WaitGroup
 }
 
-// NewArchiver archives into db. captured may be nil; gate nil captures every session.
+// NewArchiver archives into db.
 func NewArchiver(db *history.DB, env Env, gate *Gate, leads *sessions.Leads,
 	captured func(id, source string),
 ) *Archiver {
@@ -95,11 +87,9 @@ func (a *Archiver) Run(ctx context.Context) {
 	}
 }
 
-// Settled waits until every session that has ended so far has been captured (or its failure
-// recorded).
+// Settled waits until every session that has ended has been captured.
 func (a *Archiver) Settled() { a.idle.Wait() }
 
-// fingerprint is what changed in a session, cheaply: no detail is built to find out.
 func fingerprint(source sessions.ArchiveSource) string {
 	lead := source.Parts.Lead
 	agentsAt := 0.0
@@ -121,8 +111,7 @@ func fingerprint(source sessions.ArchiveSource) string {
 	}, "|")
 }
 
-// Checkpoint writes the capped live state: at most once a minute per session, and only when it
-// changed. It never fails the caller: a failure is recorded.
+// Checkpoint writes the capped live state of a session, at most once a minute.
 func (a *Archiver) Checkpoint(source sessions.ArchiveSource, now float64) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
@@ -136,7 +125,6 @@ func (a *Archiver) Checkpoint(source sessions.ArchiveSource, now float64) {
 		a.remember(source.SessionID, repo)
 	}
 
-	// Nothing at all for a session that may not be captured: not even the window is started.
 	if !a.gate.admits(firstText(repo, a.lastRepo[source.SessionID])) {
 		return
 	}
@@ -153,14 +141,13 @@ func (a *Archiver) Checkpoint(source sessions.ArchiveSource, now float64) {
 		}
 	}
 
-	// A final row stands unless the transcript has grown since (a resume).
 	if a.settledAndUnchanged(ctx, source) {
 		a.seen[source.SessionID] = seenAt{at: now, fingerprint: mark}
 
 		return
 	}
 
-	// A failed write waits out the window too, so a broken database is not retried every tick.
+	// A failed write waits out the window too, so a broken database is not hammered.
 	a.seen[source.SessionID] = seenAt{at: now, fingerprint: ""}
 
 	err := a.db.Upsert(ctx, build(source.Parts, facts{
@@ -184,8 +171,7 @@ const (
 	sourceBackfill = "backfill"
 )
 
-// Claimed takes back a checkpoint of a session that turned out to be a teammate (its lead's
-// entry holds it), and writes no more for it.
+// Claimed takes back a checkpoint of a session that turned out to be a teammate.
 func (a *Archiver) Claimed(sessionID string) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
@@ -248,9 +234,6 @@ func (a *Archiver) forget(sessionID string) {
 	}
 }
 
-// end replays the transcript to the end, uncapped, and replaces the checkpoint with it. The end
-// time is the transcript's last line, not the clock. A failure is recorded and leaves the last
-// checkpoint as it was.
 func (a *Archiver) end(ctx context.Context, source sessions.ArchiveSource) {
 	a.mutex.Lock()
 	delete(a.seen, source.SessionID)
@@ -258,7 +241,6 @@ func (a *Archiver) end(ctx context.Context, source sessions.ArchiveSource) {
 	a.forget(source.SessionID)
 	a.mutex.Unlock()
 
-	// No transcript was ever found: nothing happened that could be archived.
 	if source.TranscriptPath == "" {
 		return
 	}
@@ -278,11 +260,9 @@ func (a *Archiver) end(ctx context.Context, source sessions.ArchiveSource) {
 
 	entry := FromReplay(replayed, ReplayOpts{
 		Source: sourceLive, Kind: source.Kind, Name: source.Name, PR: source.PR, Run: source.Run,
-		PID: source.PID, StartedAt: source.StartedAt, Cwd: source.Cwd, NotFinal: false,
+		PID: source.PID, StartedAt: source.StartedAt, Cwd: source.Cwd,
 	}, a.env)
 
-	// The folder the transcript names may differ from the registry's: the entry's repo counts,
-	// else the one the session was last seen in.
 	if entry.Repo == "" {
 		entry.Repo = known
 	}
@@ -305,8 +285,6 @@ func (a *Archiver) end(ctx context.Context, source sessions.ArchiveSource) {
 	}
 }
 
-// settledAndUnchanged is whether the stored entry is final and the transcript is no bigger than
-// when it was replayed (or cannot be read).
 func (a *Archiver) settledAndUnchanged(ctx context.Context, source sessions.ArchiveSource) bool {
 	size, final, err := a.db.FinalSize(ctx, source.SessionID)
 	if err != nil {
@@ -329,8 +307,6 @@ func (a *Archiver) fail(ctx context.Context, id string, err error) {
 	_ = a.db.RecordFailure(ctx, id, err.Error())
 }
 
-// admitsRepo is whether a repo is on the list (the list alone, not setup): a summary is written
-// for a row in no repo or an allowed one.
 func (g *Gate) admitsRepo(repo string) bool {
 	if g == nil {
 		return true

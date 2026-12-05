@@ -1,6 +1,5 @@
 package pty
 
-// The DEC private modes the screen acts on.
 const (
 	modeOrigin              = 6
 	modeAutowrap            = 7
@@ -8,16 +7,11 @@ const (
 	modeAlternateClear      = 1047
 	modeSaveCursor          = 1048
 	modeAlternateSaveCursor = 1049
-	// modeBracketedPaste is the program asking for pastes bracketed, so a line break in one is
-	// not Enter.
-	modeBracketedPaste = 2004
-	// modeFocusReports is the program asking to be told when the terminal gains and loses the
-	// focus.
-	modeFocusReports = 1004
+	modeBracketedPaste      = 2004
+	modeFocusReports        = 1004
 )
 
-// The graphic renditions (SGR) the screen reads: concealment, and the colours whose parameters
-// it must step over so that a colour of 8 is not taken for concealment.
+// The extended colours' parameters are stepped over, so a colour of 8 is not concealment.
 const (
 	renditionReset      = 0
 	renditionConceal    = 8
@@ -31,7 +25,6 @@ const (
 	colourDirectLength  = 4
 )
 
-// parameter is the index'th parameter, or fallback when it is absent or 0.
 func (s *Screen) parameter(index, fallback int) int {
 	if index >= min(s.parser.parameterCount, maxParameters) {
 		return fallback
@@ -45,10 +38,7 @@ func (s *Screen) parameter(index, fallback int) int {
 	return value
 }
 
-// controlDispatch acts on a whole control sequence: the queries the host answers are noted, the
-// DEC private modes set, and the rest acted on if the screen knows them. A sequence with
-// another private marker or with intermediates (DA2, XTVERSION, the kitty keyboard, DECRQM) is
-// never acted on.
+// controlDispatch never acts on a sequence with another private marker or intermediates.
 func (s *Screen) controlDispatch(final byte) {
 	s.noteControlQuery(final)
 
@@ -66,7 +56,6 @@ func (s *Screen) controlDispatch(final byte) {
 	}
 }
 
-// plainControl acts on a control sequence without a private marker, if the screen knows it.
 func (s *Screen) plainControl(final byte) {
 	if s.moveControl(final) {
 		return
@@ -83,8 +72,6 @@ func (s *Screen) plainControl(final byte) {
 	s.lineControl(final)
 }
 
-// moveControl acts on the sequences that move the cursor by a count, and says whether final was
-// one.
 func (s *Screen) moveControl(final byte) bool {
 	row, column := s.cursor.row, s.cursor.column
 	count := s.parameter(0, 1)
@@ -109,8 +96,6 @@ func (s *Screen) moveControl(final byte) bool {
 	return true
 }
 
-// placeControl acts on the sequences that put the cursor somewhere, and says whether final was
-// one.
 func (s *Screen) placeControl(final byte) bool {
 	row, column := s.cursor.row, s.cursor.column
 	count := s.parameter(0, 1)
@@ -137,7 +122,6 @@ func (s *Screen) placeControl(final byte) bool {
 	return true
 }
 
-// eraseControl acts on the sequences that change characters, and says whether final was one.
 func (s *Screen) eraseControl(final byte) bool {
 	count := s.parameter(0, 1)
 
@@ -159,8 +143,6 @@ func (s *Screen) eraseControl(final byte) bool {
 	return true
 }
 
-// lineControl acts on the sequences that change lines, the scroll region and what is drawn
-// with.
 func (s *Screen) lineControl(final byte) {
 	count := s.parameter(0, 1)
 
@@ -182,14 +164,12 @@ func (s *Screen) lineControl(final byte) {
 	}
 }
 
-// moveTo puts the cursor at row and column, clamped to the screen.
 func (s *Screen) moveTo(row, column int) {
 	s.cursor.wrapPending = false
 	s.cursor.row = min(max(row, 0), s.rows-1)
 	s.cursor.column = min(max(column, 0), s.columns-1)
 }
 
-// upLimit is count rows up from row, stopping at the region's top when inside it.
 func (s *Screen) upLimit(row, count int) int {
 	if row >= s.top {
 		return max(row-count, s.top)
@@ -198,7 +178,6 @@ func (s *Screen) upLimit(row, count int) int {
 	return max(row-count, 0)
 }
 
-// downLimit is count rows down from row, stopping at the region's bottom when inside it.
 func (s *Screen) downLimit(row, count int) int {
 	if row <= s.bottom {
 		return min(row+count, s.bottom)
@@ -207,8 +186,6 @@ func (s *Screen) downLimit(row, count int) int {
 	return min(row+count, s.rows-1)
 }
 
-// originRow is the screen row of the one-based row a program addressed: in origin mode it
-// counts from the region's top and stays inside the region.
 func (s *Screen) originRow(addressed int) int {
 	if !s.origin {
 		return addressed - 1
@@ -222,14 +199,11 @@ func (s *Screen) tabForward(count int) {
 	s.moveTo(s.cursor.row, stop)
 }
 
-// restoreCursor is DECRC: the cursor DECSC saved on the screen shown, or home.
 func (s *Screen) restoreCursor() {
 	s.cursor = s.shown().saved
 	s.moveTo(s.cursor.row, s.cursor.column)
 }
 
-// setRegion is DECSTBM: rows top to bottom scroll, if that is two rows or more. The cursor goes
-// home.
 func (s *Screen) setRegion(top, bottom int) {
 	bottom = min(bottom, s.rows-1)
 	if top >= bottom {
@@ -240,7 +214,6 @@ func (s *Screen) setRegion(top, bottom int) {
 	s.moveTo(s.originRow(1), 0)
 }
 
-// privateModes sets (h) or resets (l) the DEC private modes listed.
 func (s *Screen) privateModes(final byte) {
 	var set bool
 
@@ -257,10 +230,7 @@ func (s *Screen) privateModes(final byte) {
 		s.privateMode(s.parser.parameters[index], set)
 	}
 
-	// The modes past maxParameters are not read, so whether the program turned a mode on or off
-	// among them is not known: every mode a viewer sends input by counts as off. A viewer's focus
-	// reports then count as input, and a paste with a line break is held back by the page, the
-	// safe sides.
+	// Modes past maxParameters are unread, so every input mode counts as off, the safe side.
 	if s.parser.parameterCount > maxParameters {
 		s.resetInputModes()
 	}
@@ -302,8 +272,6 @@ func (s *Screen) saveOrRestore(save bool) {
 	s.restoreCursor()
 }
 
-// alternateWithCursor is mode 1049: save the cursor and show a cleared alternate screen, or go
-// back to the main screen and its saved cursor.
 func (s *Screen) alternateWithCursor(set bool) {
 	if !set {
 		s.show(false)
@@ -317,7 +285,6 @@ func (s *Screen) alternateWithCursor(set bool) {
 	s.show(true)
 }
 
-// graphicRendition reads SGR for concealment only.
 func (s *Screen) graphicRendition() {
 	count := min(s.parser.parameterCount, maxParameters)
 	if count == 0 {
@@ -338,7 +305,6 @@ func (s *Screen) graphicRendition() {
 	}
 }
 
-// colourLength is how many parameters from index belong to an extended colour.
 func (s *Screen) colourLength(index int) int {
 	if index >= min(s.parser.parameterCount, maxParameters) {
 		return 0
@@ -354,14 +320,11 @@ func (s *Screen) colourLength(index int) int {
 	return 0
 }
 
-// softResetIntermediate and softResetFinal spell DECSTR, CSI ! p.
 const (
 	softResetIntermediate = '!'
 	softResetFinal        = 'p'
 )
 
-// intermediateControl acts on the one control sequence with an intermediate the screen knows,
-// DECSTR, a soft reset.
 func (s *Screen) intermediateControl(final byte) {
 	if s.parser.marker != 0 {
 		return

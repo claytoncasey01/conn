@@ -1,9 +1,5 @@
 package myprs_test
 
-// Helpers of the b tests, from "session names that read the same" to "a round that is over
-// while its session stays open": polled starts, the worktree sweep, the Greptile ask and the
-// ready rule.
-
 import (
 	"context"
 	"path/filepath"
@@ -21,22 +17,17 @@ import (
 )
 
 const (
-	bMin    = 60_000
-	bSecond = 1000
-	bDay    = 86_400_000
-	bRepo   = "org/repo"
-	bSonnet = "sonnet"
-	// bWT is a worktree of org/repo#7 under <dataDir>/myprs.
-	bWT = "/data/myprs/org-repo-7/clone"
-	// bAWT is the worktree of the round the ask tests seed.
-	bAWT = "/data/myprs/org-repo-7/self-repo-7"
-	// bWaitMax bounds a wait on the goroutines of My PRs.
-	bWaitMax = 10 * time.Second
-	// bWaitStep is how often a wait looks again.
+	bMin      = 60_000
+	bSecond   = 1000
+	bDay      = 86_400_000
+	bRepo     = "org/repo"
+	bSonnet   = "sonnet"
+	bWT       = "/data/myprs/org-repo-7/clone"
+	bAWT      = "/data/myprs/org-repo-7/self-repo-7"
+	bWaitMax  = 10 * time.Second
 	bWaitStep = time.Millisecond
 )
 
-// bEqual fails the test unless got and want are deeply equal.
 func bEqual(t *testing.T, label string, got, want any) {
 	t.Helper()
 
@@ -45,7 +36,6 @@ func bEqual(t *testing.T, label string, got, want any) {
 	}
 }
 
-// bContains fails the test unless text contains part.
 func bContains(t *testing.T, label, text, part string) {
 	t.Helper()
 
@@ -54,7 +44,6 @@ func bContains(t *testing.T, label, text, part string) {
 	}
 }
 
-// bOpt is a nullable text as the JSON has it: nil, or the text.
 func bOpt(value *string) any {
 	if value == nil {
 		return nil
@@ -63,17 +52,14 @@ func bOpt(value *string) any {
 	return *value
 }
 
-// bLive is a live session.
 func bLive(name, cwd, status string) sessions.LiveSession {
 	return sessions.LiveSession{Name: name, Cwd: cwd, Status: status, SessionID: "s1", PID: 1}
 }
 
-// bSessions makes the live sessions exactly these.
 func bSessions(world *World, live ...sessions.LiveSession) {
 	world.Change(func(w *World) { w.Sessions = live })
 }
 
-// bPolled is My PRs over a world listing prs, with these clones (nil: the world's), polled once.
 func bPolled(t *testing.T, clones map[string]string, prs ...*myprs.PR) (
 	*World, *myprs.MyPrs, string,
 ) {
@@ -90,7 +76,6 @@ func bPolled(t *testing.T, clones map[string]string, prs ...*myprs.PR) (
 	return world, tab, file
 }
 
-// bStart presses SELF-REVIEW for repo#number.
 func bStart(t *testing.T, tab *myprs.MyPrs, repo string, number float64, model string,
 ) reviews.Reply {
 	t.Helper()
@@ -98,10 +83,8 @@ func bStart(t *testing.T, tab *myprs.MyPrs, repo string, number float64, model s
 	return tab.Start(t.Context(), repo, number, model, nil)
 }
 
-// bBody is a reply's body as JSON.
 func bBody(reply reviews.Reply) string { return js.Stringify(reply.Body) }
 
-// bError is a reply's error text.
 func bError(reply reviews.Reply) string {
 	why, _ := reply.Body.Get("error")
 	text, _ := why.(string)
@@ -109,7 +92,6 @@ func bError(reply reviews.Reply) string {
 	return text
 }
 
-// bLaunches are the saved launches of repo#number.
 func bLaunches(file, repo string, number float64) []*myprs.Launch {
 	entry, found := myprs.LoadFile(file).PRs.Get(myprs.EntryKey(repo, number))
 	if !found {
@@ -119,7 +101,6 @@ func bLaunches(file, repo string, number float64) []*myprs.Launch {
 	return entry.Launches
 }
 
-// bRow is the first row of the snapshot.
 func bRow(t *testing.T, tab *myprs.MyPrs) *myprs.Row {
 	t.Helper()
 
@@ -131,7 +112,6 @@ func bRow(t *testing.T, tab *myprs.MyPrs) *myprs.Row {
 	return rows[0]
 }
 
-// bRowOf is the row of repo.
 func bRowOf(t *testing.T, tab *myprs.MyPrs, repo string) *myprs.Row {
 	t.Helper()
 
@@ -146,7 +126,6 @@ func bRowOf(t *testing.T, tab *myprs.MyPrs, repo string) *myprs.Row {
 	return nil
 }
 
-// bCounts are how many launches and origin reads the world saw.
 func bCounts(world *World) [2]int {
 	counts := [2]int{}
 
@@ -155,7 +134,6 @@ func bCounts(world *World) [2]int {
 	return counts
 }
 
-// bLaunched are the launches the world was asked for.
 func bLaunched(world *World) []myprs.LaunchOpts {
 	out := []myprs.LaunchOpts{}
 
@@ -164,14 +142,12 @@ func bLaunched(world *World) []myprs.LaunchOpts {
 	return out
 }
 
-// bAnswer makes launch answer result.
 func bAnswer(world *World, result myprs.LaunchResult) {
 	world.Change(func(w *World) {
 		w.LaunchResult = func(myprs.LaunchOpts) myprs.LaunchResult { return result }
 	})
 }
 
-// bLog is a log the tests read: every line My PRs logged.
 type bLog struct {
 	mu    sync.Mutex
 	lines []string
@@ -193,7 +169,6 @@ func (l *bLog) all() []string {
 	return append([]string{}, l.lines...)
 }
 
-// bWait waits until done is true, failing the test after bWaitMax.
 func bWait(t *testing.T, what string, done func() bool) {
 	t.Helper()
 
@@ -208,7 +183,6 @@ func bWait(t *testing.T, what string, done func() bool) {
 	}
 }
 
-// bReceive waits for a value on signal, failing the test after bWaitMax.
 func bReceive(t *testing.T, what string, signal <-chan struct{}) {
 	t.Helper()
 
@@ -219,17 +193,14 @@ func bReceive(t *testing.T, what string, signal <-chan struct{}) {
 	}
 }
 
-// bNew is My PRs over deps.
 func bNew(deps myprs.Deps) *myprs.MyPrs { return myprs.New(context.Background(), deps) }
 
-// bFile is a fresh myprs.json path.
 func bFile(t *testing.T) string {
 	t.Helper()
 
 	return filepath.Join(t.TempDir(), "myprs.json")
 }
 
-// bSeed writes a file whose entry key has launches, first seen at seenAt.
 func bSeed(t *testing.T, file, key string, seenAt float64, launches ...*myprs.Launch) {
 	t.Helper()
 

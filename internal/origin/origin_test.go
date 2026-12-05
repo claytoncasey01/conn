@@ -45,7 +45,6 @@ func config(url, extra string) string {
 	return text + "[branch \"main\"]\n\tremote = origin\n"
 }
 
-// clone is a plain clone: <folder>/.git/config.
 func clone(t *testing.T, url, extra string) string {
 	t.Helper()
 
@@ -55,7 +54,6 @@ func clone(t *testing.T, url, extra string) string {
 	return dir
 }
 
-// withConfig is a folder whose .git/config is text.
 func withConfig(t *testing.T, text string) string {
 	t.Helper()
 
@@ -149,8 +147,6 @@ func TestASubmoduleWithNoCommondir(t *testing.T) {
 	}
 }
 
-// A .git that is a link is not followed: a folder holding one is in no repo of its own, so a
-// link to a clone's .git cannot borrow that clone's origin.
 func TestAGitLinkIsNoRepo(t *testing.T) {
 	t.Parallel()
 
@@ -392,7 +388,6 @@ func TestCloneForRootThenProjects(t *testing.T) {
 		t.Fatal("root wins over projects")
 	}
 
-	// A step with the wrong origin or no folder falls through.
 	wrong := clone(t, "git@github.com:acme/other.git", "")
 
 	got, _ = reader.CloneFor("acme/widgets",
@@ -537,7 +532,6 @@ func TestUpstreamOfWithRealGit(t *testing.T) {
 	}
 }
 
-// git runs git in folder with no user or system config.
 func git(t *testing.T, folder string, args ...string) {
 	t.Helper()
 
@@ -661,10 +655,8 @@ func TestClonesInFindsTheClonesCloneForWouldFind(t *testing.T) {
 		config("git@github.com:acme/widgets.git", ""))
 	write(t, filepath.Join(root, "Gadgets", ".git", "config"),
 		config("https://github.com/Acme/Gadgets.git", ""))
-	// Named for another repository: CloneFor would never look here for it.
 	write(t, filepath.Join(root, "renamed", ".git", "config"),
 		config("git@github.com:acme/other.git", ""))
-	// Not on GitHub, and not a repository at all.
 	write(t, filepath.Join(root, "local", ".git", "config"), config("/srv/git/local.git", ""))
 	write(t, filepath.Join(root, "plain", "file"), "x")
 	write(t, filepath.Join(projects, "tools", ".git", "config"),
@@ -721,7 +713,6 @@ func TestClonesInListsAtMostFoldersMaxFolders(t *testing.T) {
 		every = append(every, "acme/"+name)
 	}
 
-	// Which folders a cut listing holds is the file system's order: only how many is fixed.
 	for _, maxFolders := range []int{0, 1, 3, 5, 9} {
 		got := origin.NewReader().ClonesIn([]string{root}, maxFolders)
 		if len(got) != min(maxFolders, len(every)) {
@@ -736,9 +727,6 @@ func TestClonesInListsAtMostFoldersMaxFolders(t *testing.T) {
 	}
 }
 
-// TestTheSearchForAFolderInAnyCaseReadsABoundedListing: at most the bound's entries are read,
-// so no more than that many folders are found, however many the folder holds. It needs a file
-// system that tells cases apart, and is skipped on one that does not.
 func TestTheSearchForAFolderInAnyCaseReadsABoundedListing(t *testing.T) {
 	t.Parallel()
 

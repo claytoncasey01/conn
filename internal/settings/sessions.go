@@ -11,12 +11,9 @@ import (
 
 // Where a session Conn starts opens (Sessions.Where).
 const (
-	// WhereInside runs the session on a terminal Conn hosts, shown on its pages.
-	WhereInside = "inside"
-	// WhereTerminal asks the terminal app to run it.
+	WhereInside   = "inside"
 	WhereTerminal = "terminal"
-	// WhereCommand starts nothing and shows the command for the person to paste.
-	WhereCommand = "command"
+	WhereCommand  = "command"
 )
 
 // The terminal apps a session can open in (Sessions.TerminalApp).
@@ -35,7 +32,6 @@ const (
 	// SectionSessions is where sessions open.
 	SectionSessions = "sessions"
 
-	// keyAdvisor is the section's key for the advisor of the sessions Conn starts.
 	keyAdvisor = "advisor"
 
 	keyTerminalApp  = "terminalApp"
@@ -47,9 +43,7 @@ const (
 	rexSessionRefusal = rexSessionEmpty +
 		": pick a Rex session, or set rexPlacement to " + PlaceConn
 
-	// retiredTerminalCommand is a key an earlier build read: a program of the person's own to
-	// open sessions with. No setting may name a program, so it is never read, and a file that
-	// holds it says so.
+	// A key an earlier build read; no setting may name a program, so it is never read.
 	retiredTerminalCommand = "terminalCommand"
 )
 
@@ -63,7 +57,6 @@ type Sessions struct {
 	RexSession     string `json:"rexSession"`
 }
 
-// sessionsDefaults are a fresh install's.
 func sessionsDefaults() Sessions {
 	return Sessions{
 		Where: WhereInside, ResumeOnLaunch: true, Advisor: advisor.Default,
@@ -71,15 +64,12 @@ func sessionsDefaults() Sessions {
 	}
 }
 
-// wheres are the choices of Sessions.Where.
 func wheres() []string { return []string{WhereInside, WhereTerminal, WhereCommand} }
 
 func apps() []string { return []string{AppCmux, AppRex} }
 
 func placements() []string { return []string{PlaceConn, PlaceSession} }
 
-// readSessions reads the section leniently: each field that cannot be read is its default, with
-// a note in found. A terminal command an earlier build kept is left unread, with a note.
 func readSessions(raw any, present bool, found *problems) Sessions {
 	object := section(raw, present, SectionSessions, found)
 	value := sessionsDefaults()
@@ -152,9 +142,6 @@ func sessionRexSession(object *js.Object, found *problems, fix string) string {
 	return identifier
 }
 
-// validateSessions reads the section as a PUT sends it, noting every problem in found. A field
-// left out is its default here; the store keeps the saved one in its place. A key that is no
-// setting, the retired terminal command among them, is not read, so it is never saved.
 func validateSessions(object *js.Object, found *problems) Sessions {
 	value := sessionsDefaults()
 
@@ -189,7 +176,7 @@ func validateSessions(object *js.Object, found *problems) Sessions {
 		"set it to "+orList(placements()))
 	value.RexSession = sessionRexSession(object, found, "pick a session in Settings")
 
-	// A key left out takes the saved value, so the pair is checked here only when both are sent.
+	// A key left out takes the saved value, so the pair is checked only when both are sent.
 	_, placementPresent := object.Get(keyRexPlacement)
 	sent, sessionPresent := object.Get(keyRexSession)
 
@@ -239,7 +226,6 @@ func orList(options []string) string {
 	return strings.Join(options[:last], ", ") + " or " + options[last]
 }
 
-// advisorOf is raw when it is one of advisor.Choices, else advisor.Default and false.
 func advisorOf(raw any) (string, bool) {
 	choice, isChoice := advisor.Of(raw)
 	if !isChoice {

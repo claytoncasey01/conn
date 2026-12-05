@@ -6,15 +6,12 @@ import (
 	"strings"
 )
 
-// focusIn and focusOut are the reports a terminal sends when it gains or loses the focus, once
-// the program has asked for them (mode 1004).
 const (
 	focusIn  = "\x1b[I"
 	focusOut = "\x1b[O"
 )
 
-// onlyFocusReports is whether data is nothing but focus reports. The loop takes one report a
-// turn, so it runs at most len(data) / len(focusIn) times.
+// onlyFocusReports is whether data is nothing but focus reports, taken one a turn.
 func onlyFocusReports(data []byte) bool {
 	rest := string(data)
 	for rest != "" {
@@ -31,15 +28,9 @@ func onlyFocusReports(data []byte) bool {
 	return len(data) > 0
 }
 
-// maxRedrawsWaited bounds how many redraws one WaitScreen looks at: well above what a program
-// draws within any wait Conn makes (Claude Code's spinner redraws about ten times a second).
 const maxRedrawsWaited = 1 << 16
 
-// WaitScreen waits until the bottom count lines of the session's screen pass still, and returns
-// them. It looks again each time what the screen shows changes, so it returns as soon as the
-// program has drawn what was waited for. It ends with ctx's error when ctx ends first, with
-// ErrEnded when the session ends first, and with ErrScreenChanged after maxRedrawsWaited
-// redraws. ctx must have a deadline: a wait without one is a mistake in the code.
+// WaitScreen waits until the bottom count lines pass still, and returns them; ctx needs a deadline.
 func (h *Host) WaitScreen(
 	ctx context.Context, sessionID ID, count int, still func(lines []string) bool,
 ) ([]string, error) {

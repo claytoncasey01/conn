@@ -1,11 +1,4 @@
-// Command dev is the development loop: the API server restarts when a Go file changes, and the UI
-// updates in place (Vite HMR). Open http://127.0.0.1:5173. Ctrl-C stops both. It does not touch
-// a dashboard on :7777.
-//
-// It keeps its own data folder by default ($HOME/.config/conn-dev), so a dev server never writes
-// the history.db or reviews.json the real dashboard uses (two servers on one data folder would
-// both poll Reviews and both archive). To develop against the real data, stop the dashboard first
-// and run `CONN_DATA=$HOME/.config/conn make dev`.
+// Command dev is the development loop: the API restarts on a Go change, the UI updates in place.
 package main
 
 import (
@@ -39,10 +32,8 @@ const (
 	defaultAPIPort = "7778"
 	defaultUIPort  = "5173"
 
-	// pollInterval is how often the Go files are checked for a change.
 	pollInterval = 500 * time.Millisecond
 
-	// stopDelay is how long a process gets to exit after SIGTERM before it is killed.
 	stopDelay = 5 * time.Second
 )
 
@@ -50,18 +41,14 @@ var errNoHome = errors.New("HOME is not set; set it or CONN_DATA")
 
 type lookupFunc func(key string) (string, bool)
 
-// loop is everything the development loop needs, settled once at the start.
 type loop struct {
-	root    string
-	apiPort string
-	uiPort  string
-	data    string
-	// env is the environment both processes run with.
-	env []string
-	// bin is where the API binary is built.
-	bin    string
-	stdout io.Writer
-	// terminal says whether stdout is a terminal: only then is the page's secret printed.
+	root     string
+	apiPort  string
+	uiPort   string
+	data     string
+	env      []string
+	bin      string
+	stdout   io.Writer
 	terminal bool
 	stderr   io.Writer
 }
@@ -136,8 +123,6 @@ func newLoop(root string, lookup lookupFunc, environ []string) (loop, error) {
 	}, nil
 }
 
-// run starts the UI and the API, and restarts the API on every Go change until ctx ends or the
-// UI exits. Either process ending ends the other, so nothing is left running on a port.
 func (l loop) run(ctx context.Context) int {
 	uiProcess := l.command(ctx, "bun", "--bun", "node_modules/vite/bin/vite.js",
 		"--host", "127.0.0.1", "--port", l.uiPort, "--strictPort")
@@ -193,7 +178,6 @@ func (l loop) run(ctx context.Context) int {
 	}
 }
 
-// startAPI builds the API and starts it, or says the build failed and returns nil.
 func (l loop) startAPI(ctx context.Context) *exec.Cmd {
 	build := l.command(ctx, "go", "build", "-o", l.bin, "./cmd/conn")
 
@@ -218,9 +202,6 @@ func (l loop) startAPI(ctx context.Context) *exec.Cmd {
 	return api
 }
 
-// sayPage prints the UI's address with the new API's secret, which every start makes anew, so
-// the page is opened again after a restart. It is printed only to a terminal; elsewhere the line
-// says the secret is in the dev data folder's lock file.
 func (l loop) sayPage(ctx context.Context) {
 	holder, err := app.WaitForHolder(ctx, l.data)
 	if err != nil {
@@ -237,8 +218,6 @@ func (l loop) sayPage(ctx context.Context) {
 	_, _ = fmt.Fprintf(l.stdout, "dev: open %s (the secret is new at each API start)\n", page)
 }
 
-// command runs name in the repository folder with the loop's environment and output. Ending ctx
-// sends it SIGTERM, and SIGKILL stopDelay later.
 func (l loop) command(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = l.root
@@ -264,13 +243,10 @@ func stopProcess(cmd *exec.Cmd) {
 	_ = cmd.Wait()
 }
 
-// stamp sums the sizes and modification times of the Go files, the module files and the
-// built-in theme files (the server carries them), so any edit, add or delete changes it.
 func stamp(root string) string {
 	var count, size, newest int64
 
 	_ = filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
-		// WalkDir reports an error only for a folder it cannot read: leave that folder out.
 		if err != nil {
 			return filepath.SkipDir
 		}
@@ -283,7 +259,6 @@ func stamp(root string) string {
 			return nil
 		}
 
-		// A file that vanished mid-walk is not counted; the next stamp sees it gone.
 		info, infoErr := entry.Info()
 		if infoErr == nil {
 			count++
@@ -297,7 +272,6 @@ func stamp(root string) string {
 	return fmt.Sprintf("%d/%d/%d", count, size, newest)
 }
 
-// skipped is filepath.SkipDir for a folder that never holds the server's Go code.
 func skipped(folder string) error {
 	switch folder {
 	case ".git", "node_modules", "dist", "bin":
@@ -316,14 +290,12 @@ func watched(name string) bool {
 	case "go.mod", "go.sum":
 		return true
 	case "theme.json", "theme.css":
-		// themes/<id>/theme.json: a built-in, which the server embeds.
 		return filepath.Base(filepath.Dir(filepath.Dir(name))) == "themes"
 	}
 
 	return false
 }
 
-// valueOr is the variable key, or fallback when it is unset or empty.
 func valueOr(lookup lookupFunc, key, fallback string) string {
 	value, _ := lookup(key)
 	if value == "" {

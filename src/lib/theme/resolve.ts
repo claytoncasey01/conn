@@ -1,4 +1,3 @@
-// Which theme, mode and stylesheet a stored choice means against the server's list. Pure.
 import { needsConsent } from './consent.ts'
 import { themeCss, themeTokens, variantOf } from './css.ts'
 import { ID } from './storage.ts'
@@ -11,15 +10,12 @@ export type Resolved = {
   only: Mode | null
   attrs: { motion: 'calm' | 'power'; led: 'circle' | 'diamond' | 'square'; glass: 'on' | 'off' }
   css: string
-  /** The merged tokens for `mode` (the values the stylesheet declares), for effects */
   tokens: Readonly<TokenSet>
   fonts: string[]
   cssUrl: string | null
   fellBack: boolean
 }
 
-// Ids are not unique in the list (a rejected user folder named `default` is listed beside the built-in),
-// so the key is (source, id): only a valid entry counts, and the built-in wins a collision.
 export function pick(list: ThemeEntry[], id: string): (ThemeEntry & { manifest: ThemeManifest }) | null {
   if (!ID.test(id)) return null
   const hits = list.filter((e): e is ThemeEntry & { manifest: ThemeManifest } => e.id === id && !e.invalid && !!e.manifest)

@@ -63,7 +63,6 @@ func TestStopEscalatesToAKillAfterTheGrace(t *testing.T) {
 	}
 }
 
-// assertStopped checks that the session ended after exactly the signals wanted.
 func assertStopped(
 	t *testing.T, host *pty.Host, process *fakeProcess, sessionID pty.ID,
 	signals []string, code int,
@@ -106,7 +105,6 @@ func TestStopGivesUpWhenItsContextEnds(t *testing.T) {
 		t.Fatalf("Stop = %v, want context.DeadlineExceeded", err)
 	}
 
-	// A stop that gives up still kills what it asked to stop.
 	got := spawner.last(t).signalsSoFar()
 	if !slices.Equal(got, []string{signalTerminate, signalKill}) {
 		t.Fatalf("signals = %v, want the polite stop, then a kill", got)
@@ -306,14 +304,8 @@ func TestStopAllGivesUpOnAStartInFlightWhenItsContextEnds(t *testing.T) {
 	}
 }
 
-// unreachableWait bounds the wait for a session whose group stays unreachable: the grace, then
-// killWait after the kill, then the usual margin.
 const unreachableWait = testGrace + pty.KillWait + waitLimit
 
-// A group whose members no signal can reach (EPERM: another user's, or setuid) is not taken for
-// gone: the stop waits through it for at most killWait, and a group still unreachable then is
-// reported, recorded on the session, and keeps the session (and its running slot) from being
-// forgotten.
 func TestAGroupNoSignalReachesIsNotTakenForGone(t *testing.T) {
 	t.Parallel()
 
@@ -351,7 +343,6 @@ func TestAGroupNoSignalReachesIsNotTakenForGone(t *testing.T) {
 	}
 }
 
-// assertGroupOutcome checks what a session whose group was unreachable left behind.
 func assertGroupOutcome(t *testing.T, host *pty.Host, sessionID pty.ID, wantErr error) {
 	t.Helper()
 
@@ -380,8 +371,6 @@ func assertGroupOutcome(t *testing.T, host *pty.Host, sessionID pty.ID, wantErr 
 	}
 }
 
-// A program whose leftover group no signal reaches is recorded as such when it exits by itself,
-// and its session is never forgotten while that is so.
 func TestAnUnreachableGroupKeepsItsSession(t *testing.T) {
 	t.Parallel()
 
@@ -421,8 +410,6 @@ func TestAnUnreachableGroupKeepsItsSession(t *testing.T) {
 	}
 }
 
-// Once a session's group is known to be empty, nothing signals its number again: a new program
-// may have been given it.
 func TestAStoppedGroupIsNeverSignalledAgain(t *testing.T) {
 	t.Parallel()
 
@@ -453,8 +440,6 @@ func TestAStoppedGroupIsNeverSignalledAgain(t *testing.T) {
 	}
 }
 
-// A session whose stop is under way says so in Live while its program still runs, so a quit in
-// that moment does not record it to resume.
 func TestLiveSaysAStopIsUnderWay(t *testing.T) {
 	t.Parallel()
 
@@ -485,7 +470,6 @@ func TestLiveSaysAStopIsUnderWay(t *testing.T) {
 	}
 }
 
-// waitStopping waits until Live says the session's stop is under way while it still runs.
 func waitStopping(t *testing.T, host *pty.Host, sessionID pty.ID) {
 	t.Helper()
 
@@ -505,8 +489,6 @@ func waitStopping(t *testing.T, host *pty.Host, sessionID pty.ID) {
 	t.Fatal("Live never said the stop was under way while the program ran")
 }
 
-// A group a stop could not empty is watched until it empties on its own; from then on its number
-// is never signalled, even once a new program has been given it.
 func TestAGroupThatEmptiesAfterAFailedStopIsNeverSignalledAgain(t *testing.T) {
 	t.Parallel()
 
@@ -549,7 +531,6 @@ func TestAGroupThatEmptiesAfterAFailedStopIsNeverSignalledAgain(t *testing.T) {
 	}
 }
 
-// waitStopErrorCleared waits until Live no longer says the session's group could not be stopped.
 func waitStopErrorCleared(t *testing.T, host *pty.Host, sessionID pty.ID) {
 	t.Helper()
 

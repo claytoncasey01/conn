@@ -9,20 +9,9 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// textTypedJustNow is a close refused because input reached the session too shortly before.
 const textTypedJustNow = "something was typed into the session's terminal just now, so nothing " +
 	"was closed"
 
-// Reviews' close of a finished review, for a session Conn hosts: the input box is read from the
-// host's screen, and the close is a stop through the host, never a terminal app. It is refused
-// while the box holds anything, while input was typed too shortly before the read for the screen to
-// show it, while another close of the same session runs, and, checked again in the session's write
-// turn as the stop is sent (pty.Host.StopIfStill), when input came after the read, a program claude
-// started holds the terminal, or the box no longer shows empty.
-
-// hostedInputState is what a hosted session's input box shows (ask.PromptEmpty, PromptDraft or
-// PromptNone), or inputUnknown when the host does not hold it running or input was typed too
-// shortly before for its screen to show.
 func (l *Loop) hostedInputState(sessionID pty.ID) string {
 	lines, mark, err := l.store.deps.Host.ScreenLines(sessionID, replyLines)
 	if err != nil {
@@ -36,7 +25,6 @@ func (l *Loop) hostedInputState(sessionID pty.ID) string {
 	return ask.PromptState(ask.ScreenText(lines))
 }
 
-// closeHosted stops a hosted session whose box the screen shows empty, through the host.
 func (l *Loop) closeHosted(ctx context.Context, sessionID pty.ID) Reply {
 	ctx = context.WithoutCancel(ctx)
 	key := string(sessionID)
@@ -69,14 +57,12 @@ func (l *Loop) closeHosted(ctx context.Context, sessionID pty.ID) Reply {
 	stopCtx, cancel := context.WithTimeout(ctx, hostedStopTimeout)
 	defer cancel()
 
-	// The stop is sent in the session's write turn, only if nothing was typed since the read,
-	// claude still holds its terminal and the box is still empty.
+	// The stop is sent in the session's write turn, only if nothing was typed since the read.
 	err = l.store.deps.Host.StopIfStill(stopCtx, sessionID, mark, replyLines, emptyBox)
 	if err != nil {
 		return closeFailure(err)
 	}
 
-	// A terminal app's close takes the terminal away; a hosted one takes the row away.
 	err = l.forgetStopped(sessionID)
 	if err != nil {
 		return failure(http.StatusInternalServerError,
@@ -86,7 +72,6 @@ func (l *Loop) closeHosted(ctx context.Context, sessionID pty.ID) Reply {
 	return done()
 }
 
-// closeFailure is a hosted close the host refused or could not finish, in a close's words.
 func closeFailure(err error) Reply {
 	switch {
 	// Before ErrOtherInput, which it wraps.
@@ -116,8 +101,6 @@ func closeFailure(err error) Reply {
 	return failure(http.StatusInternalServerError, "could not stop it: "+err.Error())
 }
 
-// hostedCloseStart makes a hosted close's checks on the loop and marks the session as closing:
-// it must be running and registered, and not being closed already.
 func (s *store) hostedCloseStart(sessionID pty.ID) (Reply, bool) {
 	row, found := s.hostedRow(sessionID)
 	if !found {

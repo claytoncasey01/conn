@@ -12,50 +12,36 @@ linters:
     depguard:
       rules:
         main:
-          # Standard library and this module only. A new third-party dependency is a
-          # deliberate decision: add it here in the same change that adds it to go.mod.
+          # Standard library and this module only; a new dependency is added here with go.mod.
           allow:
             - $gostd
             - github.com/claytoncasey01/conn
-            # The History archive is a SQLite file; this driver is pure Go, so the CLI
-            # (cmd/conn) builds without cgo.
+            # Pure-Go SQLite driver for the History archive, so the CLI builds without cgo.
             - modernc.org/sqlite
-            # The macOS app's window, menu, Dock and dialogs (cmd/conn-app, darwin only). It is
-            # the one cgo exception: Wails v3 binds Cocoa and WebKit through cgo. Pinned to an
-            # exact version; read its release notes before bumping it.
+            # The macOS app (cmd/conn-app), the one cgo exception, pinned exactly.
             - github.com/wailsapp/wails/v3
-            # Pseudo-terminals for hosted sessions (internal/pty): the ioctls and signals the
-            # standard library does not wrap. Maintained by the Go team and already in the module
-            # graph through Wails and the SQLite driver, so it adds no new author; chosen over a
-            # third-party pty library for the smaller attack surface.
+            # Pseudo-terminals for hosted sessions (internal/pty): ioctls the stdlib lacks.
             - golang.org/x/sys/unix
-            # The WebSocket of the hosted terminal (internal/server/term.go). Already in the
-            # module graph through Wails, so it adds no new author; small, maintained by Coder,
-            # with no dependencies of its own, and it takes the handshake through net/http, so the
-            # gate in front of every /api route stands in front of it too.
+            # The hosted terminal's WebSocket (internal/server/term.go), behind the /api gate.
             - github.com/coder/websocket
     gosec:
       excludes:
-        # Conn's job is running gh, git, ps and claude with arguments built from settings and
-        # GitHub data. Arguments always go to exec directly, never through a shell.
+        # Conn runs gh, git, ps and claude with arguments passed to exec, never through a shell.
         - G204
-        # Conn reads files at paths it is configured with or finds: Claude Code's transcripts,
-        # the settings file, repository folders.
+        # Conn reads files at paths it is configured with or finds.
         - G304
     ireturn:
-      # The defaults, plus generic: a type parameter is a concrete type at each call, not an
-      # interface the caller has to unwrap.
+      # The defaults, plus generic: a type parameter is a concrete type at each call.
       allow:
         - anon
         - error
         - empty
         - stdlib
         - generic
-        # A Spawner returns the running program as the Process seam: the real terminal and the
-        # tests' and dry run's scripted fakes are its implementations.
+        # A Spawner returns the running program as the Process seam.
         - github.com/claytoncasey01/conn/internal/pty.Process
     lll:
-      # TigerStyle's hard limit. Tabs count as 4, so the limit matches what an editor shows.
+      # TigerStyle's hard limit; tabs count as 4.
       line-length: 100
       tab-width: 4
     varnamelen:
@@ -71,66 +57,50 @@ linters:
         linters:
           - funlen
           - goconst
-      # Tests stand in for gh, git and claude with small executable scripts, which need the
-      # owner's execute bit, start the test binary itself as a child server (G702), make
-      # folders and files as a person would by hand, to compare an install's modes with (G301),
-      # and read and write the temp folders they made (G703).
+      # Tests make fake programs, folders and files as a person would, and use their temp folders.
       - path: _test\.go
         linters:
           - gosec
         text: "G301|G302|G306|G702|G703"
-      # A gallery install makes its folder and files as mkdir and a plain write do, the umask
-      # taking its share, so an installed theme has the modes a hand-made one has.
+      # A gallery install makes its folder and files as mkdir does, the umask's share included.
       - path: internal/gallery/files\.go
         linters:
           - gosec
         text: "G301|G302|G306"
-      # The theme stylesheet route writes a theme's own CSS, which is the point of it: it goes out
-      # as text/css with nosniff, only for a theme that passed its checks and, for a user's own,
-      # only for the hash the user said yes to.
+      # The theme stylesheet route writes a vetted theme's own CSS as text/css with nosniff.
       - path: internal/server/themes\.go
         linters:
           - gosec
         text: "G705"
-      # The live-update stream writes the snapshot, JSON the server built, as text/event-stream.
+      # The live-update stream writes server-built JSON as text/event-stream.
       - path: internal/server/sessions\.go
         linters:
           - gosec
         text: "G705"
-      # A review session's name for a repo that cannot be spelled in it is a short SHA-1 of the
-      # repo's name: a stable label, not a security measure. The prompt's folder is made as
-      # mkdir makes one, the umask taking its share; the prompt file itself is 0600.
+      # SHA-1 here is a stable label, not a security measure.
       - path: internal/reviews/launch\.go
         linters:
           - gosec
         text: "G301|G401|G505"
-      # A self-review's folder holds the first 8 hex of the SHA-1 of its repo's name: a stable
-      # label that keeps two splits of the same text apart, not a security measure.
+      # SHA-1 here is a stable label, not a security measure.
       - path: internal/myprs/launch\.go
         linters:
           - gosec
         text: "G401|G505"
-      # Reviews reads and writes only paths of its own: reviews.json and its copies beside it,
-      # and the worktrees its launch records name, checked to be the folder Conn made for the PR
-      # before anything is read or removed there.
+      # Reviews reads and writes only paths of its own, checked before use.
       - path: internal/reviews/(sessionclose|storewrite)\.go
         linters:
           - gosec
         text: "G703"
-      # Reviews' polls, scans, closes and sweeps run on goroutines that outlive the tick or the
-      # press that starts them, so they take the server's context, handed to New once: a
-      # request's context would be cancelled under them.
+      # Reviews' goroutines outlive the request, so they take the server's context.
       - path: internal/reviews/reviews\.go
         linters:
           - containedctx
-      # My PRs' polls, asks, drafts and sweeps run the same way, on goroutines that outlive the
-      # tick or the press that starts them.
+      # My PRs' goroutines outlive the request, so they take the server's context.
       - path: internal/myprs/myprs\.go
         linters:
           - containedctx
-      # Open work's sprint read, research, moves and PR polls run the same way (started without
-      # waiting), so they take the server's context, handed to New once, never the
-      # request's: the page that pressed START is not what the run belongs to.
+      # Open work's goroutines outlive the request, so they take the server's context.
       - path: internal/openwork/work\.go
         linters:
           - containedctx
@@ -142,15 +112,12 @@ linters:
       - path: internal/rex/
         linters:
           - tagliatelle
-      # macOS names a pseudo-terminal's program side only through TIOCPTYGNAME, which fills a
-      # buffer; x/sys/unix has no wrapper for it, so this one ioctl passes the buffer's address.
+      # TIOCPTYGNAME fills a buffer and x/sys/unix has no wrapper, so the ioctl passes its address.
       - path: internal/pty/terminal_darwin\.go
         linters:
           - gosec
         text: "G103"
-      # Start returns the data folder lock's own errors as they are: instance already says what
-      # failed (the data folder, the lock file), and `conn serve` prints them as it did before
-      # the server moved into internal/app.
+      # Start returns the lock's errors as they are: instance already says what failed.
       - path: internal/app/server\.go
         linters:
           - wrapcheck

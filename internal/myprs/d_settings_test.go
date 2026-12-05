@@ -15,10 +15,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// My PRs under the settings: which repos are searched, what a
-// change of the allowlist or a switch does, and which writes follow which module. Every
-// dependency is a fake (the world): nothing here reaches the real gh, Slack or ~/.config/conn.
-
 const (
 	dDayMs     = 24 * hourMs
 	dWidgets   = "acme/widgets#7"
@@ -27,16 +23,13 @@ const (
 	dToolsTree = "/data/myprs/jane-tools-1-5/tools"
 )
 
-// dSettingsOpts are what a settings rig starts from.
 type dSettingsOpts struct {
 	file   string
 	budget *ghbudget.Budget
 	dry    bool
-	// deps changes the dependencies before My PRs is made.
-	deps func(deps *myprs.Deps)
+	deps   func(deps *myprs.Deps)
 }
 
-// dSettings is the settings rig over the world.
 type dSettings struct {
 	t    *testing.T
 	w    *World
@@ -44,7 +37,6 @@ type dSettings struct {
 	file string
 }
 
-// dAcme is the PR of this file: acme/widgets#7.
 func dAcme(change ...func(pull *myprs.PR)) *myprs.PR {
 	named := func(pull *myprs.PR) {
 		pull.Repo = "acme/widgets"
@@ -54,7 +46,6 @@ func dAcme(change ...func(pull *myprs.PR)) *myprs.PR {
 	return pr(append([]func(pull *myprs.PR){named}, change...)...)
 }
 
-// dIn is pr() of another repo and number.
 func dIn(repo string, number float64, change ...func(pull *myprs.PR)) *myprs.PR {
 	named := func(pull *myprs.PR) {
 		pull.Repo = repo
@@ -65,8 +56,6 @@ func dIn(repo string, number float64, change ...func(pull *myprs.PR)) *myprs.PR 
 	return pr(append([]func(pull *myprs.PR){named}, change...)...)
 }
 
-// dWorld is the world of this file: acme/* allowed, Slack on into #code-review, three clones,
-// and a search that lists acme/widgets#7.
 func dWorld(t *testing.T) *World {
 	t.Helper()
 
@@ -98,10 +87,8 @@ func dSettingsOn(t *testing.T, world *World, opts dSettingsOpts) *dSettings {
 	return &dSettings{t: t, w: world, m: myprs.New(context.Background(), deps), file: file}
 }
 
-// poll is one poll at the current time, run to its end.
 func (r *dSettings) poll() { tick(r.m) }
 
-// later is another poll ms later.
 func (r *dSettings) later(ms float64) {
 	r.w.Advance(ms)
 	tick(r.m)
@@ -140,7 +127,6 @@ func (r *dSettings) scope(change func(scope *myprs.Scope)) {
 	r.w.Change(func(w *World) { change(&w.Scope) })
 }
 
-// searches are the patterns of every search so far.
 func (r *dSettings) searches() [][]string {
 	var out [][]string
 
@@ -181,7 +167,6 @@ func (r *dSettings) records() []string {
 	return out
 }
 
-// dLastPatterns are the patterns of the search being answered.
 func dLastPatterns(world *World) []string {
 	var out []string
 
@@ -206,7 +191,6 @@ func dLaunchAt(worktree string) *myprs.Launch {
 	}
 }
 
-// dSeedTools is a myprs.json with jane/tools#5 first seen 30 days ago, with one launch.
 func dSeedTools(t *testing.T) string {
 	t.Helper()
 
@@ -219,7 +203,6 @@ func dSeedTools(t *testing.T) string {
 	return file
 }
 
-// dHold makes the first search wait: entered says it is waiting, release lets it answer.
 type dHold struct {
 	entered chan struct{}
 	release chan struct{}
@@ -233,7 +216,6 @@ func newDHold() *dHold {
 	return hold
 }
 
-// wait holds the first search only.
 func (h *dHold) wait() {
 	if h.first.CompareAndSwap(true, false) {
 		h.entered <- struct{}{}
@@ -242,8 +224,6 @@ func (h *dHold) wait() {
 	}
 }
 
-// inFlight ticks, and runs change while the poll waits on gh, then lets it answer and waits for
-// the work.
 func (r *dSettings) inFlight(hold *dHold, change func()) {
 	r.m.Tick()
 
@@ -339,7 +319,6 @@ func TestDSettingsPROutsideTheListIsDropped(t *testing.T) {
 	dSame(t, "saved", rig.saved().PRs.Keys(), []string{dWidgets})
 }
 
-// dByPattern lists acme/widgets#7, and jane/tools#5 when the search has jane/tools.
 func dByPattern(world *World) func() (myprs.Search, error) {
 	return func() (myprs.Search, error) {
 		if slices.Contains(dLastPatterns(world), "jane/tools") {
@@ -361,13 +340,10 @@ func TestDSettingsRemovedPatternKeepsItsRecord(t *testing.T) {
 	rig.poll()
 	dSame(t, "listed", rig.sortedKeys(), []string{dWidgets, dTools})
 
-	// The pattern is removed: its row goes with the change itself, before any poll.
 	rig.scope(func(scope *myprs.Scope) { scope.Allow = []string{"acme/*"} })
 	rig.m.SettingsChanged()
 	dSame(t, "after the change", rig.keys(), []string{dWidgets})
 
-	// 15 days later, many polls: the entry (past the 14 days a PR off the list is kept) and its
-	// worktree are still there.
 	for range 3 {
 		rig.later(5 * dDayMs)
 	}
@@ -376,7 +352,6 @@ func TestDSettingsRemovedPatternKeepsItsRecord(t *testing.T) {
 
 	entry := rig.entry(dTools)
 	dSame(t, "launches", len(entry.Launches), 1)
-	// Not re-stamped either: the last poll that listed it was the first.
 	dSame(t, "seenAt", entry.SeenAt, worldT0)
 
 	for index, patterns := range rig.searches() {
@@ -387,7 +362,6 @@ func TestDSettingsRemovedPatternKeepsItsRecord(t *testing.T) {
 		}
 	}
 
-	// Added back: it reappears after the next poll, with its record.
 	rig.scope(func(scope *myprs.Scope) { scope.Allow = []string{"acme/*", "jane/tools"} })
 	rig.m.SettingsChanged()
 	rig.later(0)
@@ -450,7 +424,6 @@ func TestDSettingsPatternAddedInFlight(t *testing.T) {
 	}
 	rig := dSettingsOn(t, world, dSettingsOpts{file: dSeedTools(t)})
 
-	// The poll is waiting on gh, searching only acme/*; the person adds jane/tools.
 	rig.inFlight(hold, func() {
 		rig.scope(func(scope *myprs.Scope) { scope.Allow = []string{"acme/*", "jane/tools"} })
 		rig.m.SettingsChanged()
@@ -459,7 +432,6 @@ func TestDSettingsPatternAddedInFlight(t *testing.T) {
 	world.Change(func(w *World) { dSame(t, "its entry was not read as gone", w.GitCalls, nil) })
 	dSame(t, "seenAt", rig.entry(dTools).SeenAt, worldT0-30*dDayMs)
 
-	// And the repo added meanwhile is searched by the next poll.
 	rig.later(0)
 
 	searches := rig.searches()
@@ -539,9 +511,6 @@ func TestDSettingsFailedSearchKeepsTheLastList(t *testing.T) {
 	dSame(t, "rows", rig.keys(), []string{dWidgets})
 }
 
-// ---- the Slack draft: channel and module ----
-
-// dReadyFile is myprs.json with acme/widgets#7's round asked for and reviewed: a draft is due.
 func dReadyFile(t *testing.T, draft *myprs.SlackDraft) string {
 	t.Helper()
 
@@ -562,7 +531,6 @@ func dReadyFile(t *testing.T, draft *myprs.SlackDraft) string {
 	return file
 }
 
-// dReviewed is acme/widgets#7 at head new, reviewed by Greptile half an hour ago.
 func dReviewed() *myprs.PR {
 	return dAcme(func(pull *myprs.PR) {
 		pull.HeadSha = "new"
@@ -570,7 +538,6 @@ func dReviewed() *myprs.PR {
 	})
 }
 
-// dReady is a PR whose draft is due, polled once after tweak.
 func dReady(t *testing.T, tweak func(scope *myprs.Scope)) *dSettings {
 	t.Helper()
 
@@ -637,8 +604,6 @@ func TestDSettingsSlackOnLaterDrafts(t *testing.T) {
 	rig.later(0)
 	dSame(t, "on", len(rig.channels()), 1)
 }
-
-// ---- GitHub writes follow the GitHub module ----
 
 func TestDSettingsStartAndClickRefused(t *testing.T) {
 	t.Parallel()
@@ -720,8 +685,6 @@ func TestDSettingsGreptileAskFollowsTheGate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			// A round that pushed and whose session never showed up: over, so the push is
-			// asked for.
 			file := filepath.Join(t.TempDir(), "myprs.json")
 			dSeed(t, file, func(saved *myprs.File) {
 				launch := dLaunchAt("/data/myprs/acme-widgets-x-7/widgets")
@@ -733,8 +696,6 @@ func TestDSettingsGreptileAskFollowsTheGate(t *testing.T) {
 
 			world := dWorld(t)
 			world.SetList(dAcme(func(pull *myprs.PR) { pull.HeadSha = "pushed" }))
-			// The scope changes when the poll reads the round's replies, which comes after
-			// the list was kept and before the ask.
 			rig := dSettingsOn(t, world, dSettingsOpts{file: file, deps: func(deps *myprs.Deps) {
 				deps.RepliesAt = func(string) *float64 {
 					if tt.flip != nil {
@@ -749,8 +710,6 @@ func TestDSettingsGreptileAskFollowsTheGate(t *testing.T) {
 		})
 	}
 }
-
-// ---- the clone ----
 
 func TestDSettingsNoCloneCannotStart(t *testing.T) {
 	t.Parallel()
@@ -809,8 +768,6 @@ func TestDSettingsDryRunCallsNothing(t *testing.T) {
 	dSame(t, "code", started.Code, 200)
 	dSame(t, "body", dBody(started), `{"ok":true,"dry":true}`)
 }
-
-// ---- cost, partial failure, fingerprint, the click, the channel ----
 
 func TestDSettingsPollEveryStretchesWithThePatterns(t *testing.T) {
 	t.Parallel()
@@ -884,7 +841,6 @@ func TestDSettingsRateLimitPausesThePoll(t *testing.T) {
 	dSame(t, "warning after", after.Warning, nil)
 	dSame(t, "rows after", len(rig.keys()), 2)
 
-	// No reset time from GitHub: ten minutes.
 	world.Change(func(w *World) { w.Source = dRateLimited(nil) })
 	rig.later(pollMs)
 	dSame(t, "ten minutes", rig.m.Snapshot().PausedUntil, world.now()+10*dMinuteMs)
@@ -951,7 +907,6 @@ func TestDSettingsOnePatternFailing(t *testing.T) {
 		`(gh: HTTP 422): its PRs may be out of date"}`)
 	world.Change(func(w *World) { dSame(t, "launches", len(w.Launched), 0) })
 
-	// It works again: the warning goes and the entry is stamped.
 	failJane.Store(false)
 	rig.later(5 * dDayMs)
 	dSame(t, "warning gone", rig.m.Snapshot().Warning, nil)
@@ -978,8 +933,6 @@ func dOnePatternRows(t *testing.T, view myprs.View) {
 func TestDSettingsCarriedOverPRIsNotAsked(t *testing.T) {
 	t.Parallel()
 
-	// Rounds that pushed a minute ago: their sessions have not had the 5 minutes to show up
-	// yet, so no ask is due in the first poll.
 	file := filepath.Join(t.TempDir(), "myprs.json")
 	dSeed(t, file, func(saved *myprs.File) {
 		for _, repo := range []string{"acme/widgets", "jane/tools"} {
@@ -1012,14 +965,11 @@ func TestDSettingsCarriedOverPRIsNotAsked(t *testing.T) {
 	rig.poll()
 	dSame(t, "no ask yet", rig.asks(), []string{})
 
-	// jane/tools now fails; both rounds are over by now: the one read is asked for, the one
-	// carried over is not.
 	fail.Store(true)
 	rig.later(6 * dMinuteMs)
 	dSame(t, "rows", rig.sortedKeys(), []string{dWidgets, "jane/tools#7"})
 	dSame(t, "asks", rig.asks(), []string{dWidgets})
 
-	// And once it is read again, it is asked for.
 	fail.Store(false)
 	rig.later(pollMs)
 
@@ -1034,7 +984,6 @@ func TestDSettingsSaveThatChangesNothingForcesNoPoll(t *testing.T) {
 	rig := dSettingsOn(t, dWorld(t), dSettingsOpts{})
 	rig.poll()
 
-	// polled is whether change then a settings save made a poll a second later.
 	polled := func(change func(scope *myprs.Scope)) bool {
 		before := len(rig.searches())
 		rig.scope(change)
@@ -1070,12 +1019,10 @@ func TestDSettingsSaveThatChangesNothingForcesNoPoll(t *testing.T) {
 			polls:  false,
 		},
 	} {
-		// In order: each row changes the scope the row before left.
 		dSame(t, tt.name, polled(tt.change), tt.polls)
 	}
 }
 
-// dFlipWrites are the world's writes, with a hook after the reply that does not hold the world.
 type dFlipWrites struct {
 	w       *World
 	onReply func()
@@ -1102,8 +1049,6 @@ func (x dFlipWrites) ResolveThread(_ context.Context, threadID string) error {
 	return nil
 }
 
-// dClick is one click of the gate test: what changes the scope on the thread read and on the
-// reply, and what the click answers and writes.
 type dClick struct {
 	name            string
 	onRead, onReply func(scope *myprs.Scope)
@@ -1122,8 +1067,6 @@ func dClickRows() []dClick {
 		{name: "whole", code: 200, ok: true, replies: 1, resolves: 1},
 		{name: "GitHub off after the read", onRead: githubOff, code: 409, ok: nil},
 		{name: "repo left after the read", onRead: leftList, code: 409, ok: nil},
-		// The reply took a moment and GitHub went off meanwhile: no resolve, and it says the
-		// reply is posted.
 		{
 			name: "GitHub off during the reply", onReply: githubOff, code: 200, ok: false,
 			why: "the reply is posted, but the thread was not resolved: GitHub is off", replies: 1,
@@ -1209,8 +1152,6 @@ func TestDSettingsFailedDraftIsTriedInTheNewChannel(t *testing.T) {
 	dSame(t, "channel", saved.Channel, "#b")
 	dSame(t, "tries", saved.Tries, 1)
 }
-
-// ---- what the Settings cards learn from My PRs (moduleStatus) ----
 
 func TestDSettingsPollRecordsHowGitHubAnswered(t *testing.T) {
 	t.Parallel()
@@ -1328,9 +1269,6 @@ func TestDSettingsDraftRecordsHowSlackAnswered(t *testing.T) {
 	}
 }
 
-// ---- the poll cadence and the budget shared with Reviews ----
-
-// dCosting answers acme/widgets#7 at a cost, the reset a millisecond after the search.
 func dCosting(world *World, cost float64, prs ...*myprs.PR) func() (myprs.Search, error) {
 	return func() (myprs.Search, error) {
 		rate := &ghbudget.RateInfo{Cost: cost, Remaining: 5000, ResetAt: world.now() + 1}
@@ -1346,12 +1284,10 @@ func TestDSettingsPacedByTheMeasuredCost(t *testing.T) {
 	rig := dSettingsOn(t, world, dSettingsOpts{budget: ghbudget.New()})
 	rig.poll()
 	dSame(t, "first", len(rig.searches()), 1)
-	// Nothing measured: the pattern count (one pattern is the base interval).
 	rig.later(pollMs - 1)
 	dSame(t, "before the base", len(rig.searches()), 1)
 	rig.later(1)
 	dSame(t, "at the base", len(rig.searches()), 2)
-	// 600 points a poll against 2500 an hour: every 864 s, not every 180 s.
 	world.Change(func(w *World) { w.Source = dCosting(world, 600, dAcme()) })
 	rig.later(pollMs)
 	dSame(t, "measured", len(rig.searches()), 3)
@@ -1365,8 +1301,7 @@ func TestDSettingsSharesTheBudgetWithReviews(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range []struct {
-		name string
-		// reviews is that Reviews has been spending.
+		name    string
 		reviews bool
 		due     float64
 	}{
@@ -1395,7 +1330,6 @@ func TestDSettingsSharesTheBudgetWithReviews(t *testing.T) {
 			}
 
 			dSame(t, "due", len(rig.searches()), 2)
-			// Its answered poll makes it a spender.
 			dSame(t, "parties", budget.Parties("reviews", world.now()), 2)
 		})
 	}
@@ -1409,7 +1343,6 @@ func TestDSettingsLeavesTheBudget(t *testing.T) {
 		leave func(w *World)
 	}{
 		{name: "GitHub off", leave: func(w *World) { w.Scope.GitHub = false }},
-		// No dashboard open: nothing is asked, so no share either.
 		{name: "no dashboard", leave: func(w *World) { w.Clients = false }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1437,8 +1370,6 @@ func TestDSettingsMeasuredCostOnlyLengthensTheWait(t *testing.T) {
 
 	world := dWorld(t)
 	world.Scope.Allow = patterns
-	// 20 patterns at about 105 points each: 2100 a poll, which the formula spaces 50 minutes
-	// apart and the cap cuts to 15; the pattern count says 30.
 	world.Source = dCosting(world, 2100, dIn("acme/repo0", 7))
 	rig := dSettingsOn(t, world, dSettingsOpts{budget: ghbudget.New()})
 	rig.poll()
@@ -1470,7 +1401,6 @@ func TestDSettingsRateLimitIsShared(t *testing.T) {
 	dSame(t, "polls at the reset", len(rig.searches()), 1)
 	dSame(t, "pausedUntil after", rig.m.Snapshot().PausedUntil, nil)
 
-	// Its own limit is Reviews'.
 	world.Change(func(w *World) {
 		w.Source = func() (myprs.Search, error) {
 			return dRateLimited(new(world.now() + 30*dMinuteMs))()

@@ -10,8 +10,7 @@ const (
 	// CheckVariable is the environment variable that switches the check off (see Enabled).
 	CheckVariable = "CONN_UPDATE_CHECK"
 
-	// BaseVariable is the environment variable that replaces ReleasesURL as the address asked,
-	// for trying a build against a test server. Release Notes always opens ReleasesURL.
+	// BaseVariable is the environment variable that replaces ReleasesURL, for a test server.
 	BaseVariable = "CONN_UPDATE_BASE"
 
 	// MenuLabel is the app menu item that checks at once.
@@ -41,31 +40,23 @@ const (
 	DialogWarning
 )
 
-// Notice is everything the app says about one check. Its text holds only the current version,
-// a tag that passed the version pattern, Command and fixed wording: nothing the server sent.
+// Notice is everything the app says about one check.
 type Notice struct {
-	// Dialog is which dialog to show, DialogNone for none.
-	Dialog Dialog
-	// Title and Message are the dialog's text, empty for DialogNone.
+	Dialog  Dialog
 	Title   string
 	Message string
-	// Note is one line for stderr, empty for none.
-	Note string
-	// Label is the menu item's new label, empty to leave it as it is.
-	Label string
+	Note    string
+	Label   string
 }
 
-// failureRow is a short, fixed reason for one kind of failed check.
 type failureRow struct {
 	err    error
 	reason string
 }
 
-// defaultFailureReason is the reason for a failure no row of failureReasons names.
 const defaultFailureReason = "The check failed for an unexpected reason."
 
-// failureReasons maps what went wrong to what the person is told, first match wins. The reason
-// is fixed text, never the error's own, so nothing the server sent can reach the screen.
+// The reason is fixed text, never the error's own, so nothing the server sent reaches the screen.
 func failureReasons() []failureRow {
 	const noRelease = "GitHub's answer did not name a release."
 
@@ -82,7 +73,6 @@ func failureReasons() []failureRow {
 	}
 }
 
-// failureReason is a short sentence saying why a check failed, chosen from fixed text.
 func failureReason(err error) string {
 	for _, row := range failureReasons() {
 		if errors.Is(err, row.err) {
@@ -93,33 +83,25 @@ func failureReason(err error) string {
 	return defaultFailureReason
 }
 
-// availableLabel is the menu item's label once latest is known to be available.
 func availableLabel(latest string) string {
 	return "Update Available: " + releaseTag(latest) + "…"
 }
 
-// offerTitle is the title of the update offer.
 func offerTitle(latest string) string {
 	return "Conn " + releaseTag(latest) + " is available"
 }
 
-// offerMessage says what is available and what the person has, that Conn must be quit first,
-// and the command.
 func offerMessage(current, latest string) string {
 	return availableSentence(current, latest) + ". " +
 		"To update, quit Conn first, because the installer will not replace a running app. " +
 		"Then run this command in Terminal:\n\n" + Command
 }
 
-// availableSentence says that latest is available and which version the person has, with no
-// full stop, so the offer and the stderr note say it the same way.
 func availableSentence(current, latest string) string {
 	return "Conn " + releaseTag(latest) + " is available (you have " + current + ")"
 }
 
-// BaseFrom is the releases address to ask, given the value of CONN_UPDATE_BASE without the space
-// around it: ReleasesURL when it is unset or blank, so only a developer's deliberate setting
-// replaces it.
+// BaseFrom is the releases address to ask, given CONN_UPDATE_BASE: ReleasesURL when blank.
 func BaseFrom(raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -129,15 +111,12 @@ func BaseFrom(raw string) string {
 	return trimmed
 }
 
-// ReleaseNotesURL is the page of the release tag on ReleasesURL. It is built only from the
-// constant and a tag of the version shape, never from the address the check asked.
+// ReleaseNotesURL is the page of the release tag on ReleasesURL.
 func ReleaseNotesURL(tag string) string {
 	return ReleasesURL + "/tag/" + releaseTag(tag)
 }
 
-// Tell is what the app says about event, given the version of this build. An offer is shown
-// once per release (Fresh) and always when asked; an answer only when asked; a found release, a
-// release being published and a failure are noted on stderr every time.
+// Tell is what the app says about event, given the version of this build.
 func Tell(event Event, current string) Notice {
 	switch event.Result.Kind {
 	case Available:
@@ -155,7 +134,6 @@ func Tell(event Event, current string) Notice {
 	panic("update.Tell: a Kind this switch does not know")
 }
 
-// tellAvailable sets the label, notes the release, and offers it when it is news.
 func tellAvailable(event Event, current string) Notice {
 	latest := releaseTag(event.Result.Latest)
 	notice := Notice{
@@ -175,7 +153,6 @@ func tellAvailable(event Event, current string) Notice {
 	return notice
 }
 
-// tellFailed notes the failure, and answers with it when asked.
 func tellFailed(event Event) Notice {
 	reason := failureReason(event.Result.Err)
 	notice := Notice{
@@ -192,7 +169,6 @@ func tellFailed(event Event) Notice {
 	return notice
 }
 
-// tellUpToDate answers when asked, and says nothing otherwise.
 func tellUpToDate(event Event, current string) Notice {
 	if !event.Manual {
 		return Notice{Dialog: DialogNone, Title: "", Message: "", Note: "", Label: ""}
@@ -207,7 +183,6 @@ func tellUpToDate(event Event, current string) Notice {
 	}
 }
 
-// tellUnchecked answers when asked that this build does not check.
 func tellUnchecked(event Event, current string) Notice {
 	if !event.Manual {
 		return Notice{Dialog: DialogNone, Title: "", Message: "", Note: "", Label: ""}
@@ -222,8 +197,6 @@ func tellUnchecked(event Event, current string) Notice {
 	}
 }
 
-// tellPublishing notes a release whose app is not attached yet, and answers with it when asked.
-// It offers nothing and claims no failure, because the next check looks again.
 func tellPublishing(event Event) Notice {
 	latest := releaseTag(event.Result.Latest)
 	notice := Notice{
@@ -240,8 +213,7 @@ func tellPublishing(event Event) Notice {
 	return notice
 }
 
-// releaseTag returns tag when it is a release tag short enough to show. Run reports only such
-// tags, so any other is a bug in this package, not something the network sent.
+// A bad tag is a bug in this package, not network input: Run reports only valid ones.
 func releaseTag(tag string) string {
 	if len(tag) > maxTagBytes {
 		panic("update: a release tag longer than tagBytesMax reached the text")

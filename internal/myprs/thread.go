@@ -16,21 +16,13 @@ const (
 	codeBadGateway = http.StatusBadGateway
 )
 
-// threadClick is one click's facts: the PR, the thread, the cleaned reply and its guard.
 type threadClick struct {
 	repo, key, threadID, body, guard string
 	number                           float64
 	file                             *File
 }
 
-// Thread is POST AND RESOLVE or RESOLVE pressed for one thread: the reply (when there is text),
-// then the resolve. Every refusal comes before any write: the inputs, the PR in the list and
-// open, the thread an unresolved one of it in the list, a click not too soon after the last, and
-// a fresh read of GitHub that says the thread is on this PR (open and mine) and still
-// unresolved. The text posted is the box's, cleaned, never the stored proposal. The proposal is
-// saved as replied before the resolve, so a failed resolve (or a restart) is retried with the
-// resolve alone and a reply is never posted twice. A write GitHub refused is HTTP 200
-// {ok:false, error}.
+// Thread is POST AND RESOLVE or RESOLVE pressed for one thread; refusals come before a write.
 func (m *MyPrs) Thread(ctx context.Context, repo, number, threadID, body any) reviews.Reply {
 	click, refusal := threadInputs(repo, number, threadID, body)
 	if refusal != nil {
@@ -40,8 +32,6 @@ func (m *MyPrs) Thread(ctx context.Context, repo, number, threadID, body any) re
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	// A click with no poll behind it has nothing real to write. Not ok: the panel holds a thread
-	// it was told went through until the snapshot shows it posted, which a dry run never does.
 	if m.dry() {
 		return reply("ok", false, "error", textDryThread)
 	}
@@ -103,8 +93,6 @@ func threadInputs(repo, number, threadID, body any) (threadClick, *reviews.Reply
 	}, nil
 }
 
-// threadRefusal refuses a click before any read: a reply and a resolve are GitHub writes, so
-// they follow the GitHub module's switch and the allowlist.
 func (m *MyPrs) threadRefusal(click *threadClick) *reviews.Reply {
 	if refused := m.gate(click.repo); refused != "" {
 		refusal := bad(http.StatusConflict, refused)
@@ -150,7 +138,6 @@ func (m *MyPrs) threadRefusal(click *threadClick) *reviews.Reply {
 	return m.clickedSoon(click)
 }
 
-// clickedSoon refuses a second click for the thread within threadGapMs, and notes this one.
 func (m *MyPrs) clickedSoon(click *threadClick) *reviews.Reply {
 	now := m.now()
 	refusal := bad(http.StatusConflict, "this thread was just clicked: give it a few seconds")
@@ -176,12 +163,6 @@ func (m *MyPrs) clickedSoon(click *threadClick) *reviews.Reply {
 	return nil
 }
 
-// readThread is GitHub's own word, right before the write (the list may be a poll old): the
-// thread must be on this PR, open and mine, and unresolved. It answers whether the reply is
-// already on the thread: one posted before an unresolve is its last comment, and one GitHub took
-// whose answer was lost is among its newest comments, made since the first try (less the
-// clocks' skew). Only my own comment with the same text (line ends and outer blanks aside)
-// counts.
 func (m *MyPrs) readThread(ctx context.Context, click threadClick) (bool, *reviews.Reply) {
 	var (
 		login string
@@ -308,9 +289,6 @@ func (m *MyPrs) triedAt(click threadClick) *float64 {
 	return nil
 }
 
-// proposal is the thread's proposal, made (stamped 0: a click is no round, so any round's file
-// may still propose for this thread) when there is none. It is looked up again after each call
-// to GitHub: a poll in between may have replaced the proposals, or pruned the entry.
 func (m *MyPrs) proposal(click threadClick) *Proposal {
 	entry := TrackOf(click.file, click.key, m.now())
 
@@ -353,9 +331,6 @@ func (m *MyPrs) replied(click threadClick) {
 	m.save()
 }
 
-// writeThread posts the reply (unless it is on the thread already, or there is none) and
-// resolves the thread. The gate is asked again before each write: GitHub switched off, or the
-// repo taken off the list, since the click is a reason to write nothing.
 func (m *MyPrs) writeThread(ctx context.Context, click threadClick, onThread bool,
 ) reviews.Reply {
 	if gone := m.gate(click.repo); gone != "" {
@@ -401,8 +376,6 @@ func (m *MyPrs) writeThread(ctx context.Context, click threadClick, onThread boo
 	return reply("ok", true)
 }
 
-// postReply posts the reply when it is due, saving the try before the write: GitHub may take it
-// and the answer be lost (or Conn stop), and the next click must find it.
 func (m *MyPrs) postReply(ctx context.Context, click threadClick, onThread bool,
 ) *reviews.Reply {
 	if onThread {

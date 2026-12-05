@@ -1,13 +1,4 @@
-// Package guard checks the repository's own tracked files, as tests: no organization names
-// anywhere.
-//
-// No tracked file, and no tracked file name, may hold a name of the organization a checkout is
-// used at: company values are settings, chosen on first launch. The names are the person's own
-// and never in the repo: a git-ignored list, .company-terms at the repo root (or the file
-// CONN_GUARD_TERMS names), one term per line. Blank lines and # lines are skipped; a plain line
-// matches anywhere, in any case; a line starting re: is a regular expression, matched in any case
-// (for a key-like or whole-word term). With no list the scan is skipped and says how to turn it
-// on; a list that cannot be read, or a bad expression in it, fails.
+// Package guard checks the repository's own tracked files, as tests: no organization names.
 package guard
 
 import (
@@ -25,11 +16,8 @@ import (
 	"testing"
 )
 
-// self is this file, which names the list's syntax and so is never scanned for terms.
 const self = "internal/guard/guard_internal_test.go"
 
-// minTrackedFiles is fewer files than the repository has ever had: a listing this short means git
-// did not really list them.
 const minTrackedFiles = 100
 
 var (
@@ -37,12 +25,10 @@ var (
 	errBadExpression   = errors.New("not a valid regular expression")
 )
 
-// binaryName matches the files whose text is not read; their names still are.
 var binaryName = regexp.MustCompile(`(?i)\.(` +
 	`png|jpe?g|gif|webp|ico|bmp|woff2?|ttf|otf|eot|mp4|webm|mov|pdf|zip|gz|tgz|wasm|db|sqlite` +
 	`)$`)
 
-// term is one entry of the list: the line as written (what a failure names) and what it matches.
 type term struct {
 	line    string
 	matches *regexp.Regexp
@@ -57,7 +43,6 @@ const (
 	listOK      listState = "ok"
 )
 
-// termList is the state of the term list at path.
 type termList struct {
 	state listState
 	path  string
@@ -65,7 +50,6 @@ type termList struct {
 	terms []term
 }
 
-// parseTerms reads a list's text into its terms, or names the first bad line.
 func parseTerms(text string) ([]term, error) {
 	var terms []term
 
@@ -109,8 +93,6 @@ func parseTerm(line string) (term, error) {
 	return term{line: line, matches: compiled}, nil
 }
 
-// loadTerms reads the list at path: missing, empty (nothing but blanks and comments), unreadable
-// or bad (an error), or its terms.
 func loadTerms(path string) termList {
 	text, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -137,7 +119,6 @@ func loadTerms(path string) termList {
 	return termList{state: listOK, path: path, err: nil, terms: terms}
 }
 
-// hits is every `file:line: term "match"` in text; line 0 is the file's name.
 func hits(terms []term, path, text string) []string {
 	found := lineHits(terms, path, 0, path)
 	for index, line := range strings.Split(text, "\n") {
@@ -163,7 +144,6 @@ func lineHits(terms []term, path string, number int, line string) []string {
 	return found
 }
 
-// root is the repository folder, found from this file.
 func root(t *testing.T) string {
 	t.Helper()
 
@@ -175,8 +155,6 @@ func root(t *testing.T) string {
 	return filepath.Join(filepath.Dir(file), "..", "..")
 }
 
-// tracked lists the tracked files. A checkout whose git cannot list them fails the test, never
-// passes it; a folder that is not a git checkout at all (a source export) skips it.
 func tracked(t *testing.T, dir string) []string {
 	t.Helper()
 
@@ -209,16 +187,12 @@ func tracked(t *testing.T, dir string) []string {
 	return files
 }
 
-// withoutGitVariables drops GIT_DIR and the like, which a git hook running the tests sets and
-// which would point git ls-files at another repository.
 func withoutGitVariables(environ []string) []string {
 	return slices.DeleteFunc(slices.Clone(environ), func(variable string) bool {
 		return strings.HasPrefix(variable, "GIT_")
 	})
 }
 
-// fileText is a tracked file's text, or "" for a binary, a deleted file or a folder: their names
-// are still checked.
 func fileText(dir, name string) string {
 	if binaryName.MatchString(name) {
 		return ""
@@ -273,8 +247,6 @@ func TestNoTrackedFileHoldsACompanyTerm(t *testing.T) {
 	}
 }
 
-// The matching, with synthetic terms passed in as data.
-
 func mustParse(t *testing.T, text string) []term {
 	t.Helper()
 
@@ -286,7 +258,6 @@ func mustParse(t *testing.T, text string) []term {
 	return terms
 }
 
-// matchedTerms is the term line of each hit in s.
 func matchedTerms(terms []term, s string) []string {
 	found := hits(terms, "x", s)
 	matched := make([]string, 0, len(found))
@@ -385,7 +356,6 @@ func TestAListThatIsMissingOrEmptySkipsABadOneFails(t *testing.T) {
 		want listState
 	}{
 		{"missing", filepath.Join(dir, "no-such-terms-file"), listMissing},
-		// A folder cannot be read as a file: an error, never a pass.
 		{"a folder", filepath.Join(dir, "internal"), listBad},
 	}
 	for _, tt := range tests {

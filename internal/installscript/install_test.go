@@ -27,28 +27,20 @@ import (
 const (
 	releaseTag = "v9.9.9"
 
-	// fakeConn stands in for the binary: a script that answers `conn version`.
 	fakeConn = "#!/bin/sh\necho \"conn " + releaseTag + "\"\n"
 
 	runTimeout = 30 * time.Second
 
-	// The app's release files and the program inside the bundle. scripts/build-app.sh is where
-	// they are named; TestInstallAndBuildAgreeOnTheAppNames checks install.sh uses the same.
 	appZipName  = "Conn_darwin_universal.zip"
 	appSumsName = "checksums-app.txt"
 	appBinary   = "Conn.app/Contents/MacOS/conn-app"
 	fakeApp     = "#!/bin/sh\nexit 0\n"
 
-	// runningApp is how a running Conn.app shows in the process list.
 	runningApp = "/Users/someone/Applications/Conn.app/Contents/MacOS/conn-app"
 
-	// unzipMissing is why a test that needs unzip does not run.
 	unzipMissing = "unzip is not on PATH, so the app cannot be unpacked"
 )
 
-// release is a fake GitHub releases address: /latest redirects to the tag's page, and the files
-// are under /download/<tag>/. The app's two files are served only after serveApp, so a release
-// without an app answers 404 for them.
 type release struct {
 	server    *httptest.Server
 	archive   []byte
@@ -61,7 +53,6 @@ type release struct {
 	statuses map[string]int
 }
 
-// archiveOf is a .tar.gz holding one file, conn, which is fakeConn.
 func archiveOf(t *testing.T) []byte {
 	t.Helper()
 
@@ -94,7 +85,6 @@ func archiveOf(t *testing.T) []byte {
 	return packed.Bytes()
 }
 
-// appZipOf is the app's zip: an Info.plist and the program, which has the file mode given.
 func appZipOf(t *testing.T, programMode fs.FileMode) []byte {
 	t.Helper()
 
@@ -138,8 +128,6 @@ func sumOf(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// newRelease serves archive for every platform's file name; checksums is the text of
-// checksums.txt, built by the test so it can be made wrong.
 func newRelease(t *testing.T, archive []byte, checksums func(name string) string) *release {
 	t.Helper()
 
@@ -161,8 +149,6 @@ func newRelease(t *testing.T, archive []byte, checksums func(name string) string
 	return fake
 }
 
-// serveApp makes the release carry the app: appZip is Conn_darwin_universal.zip and sums the
-// text of checksums-app.txt. Either may be nil, and then that file answers 404.
 func (r *release) serveApp(appZip []byte, sums func(name string) string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -171,7 +157,6 @@ func (r *release) serveApp(appZip []byte, sums func(name string) string) {
 	r.appSums = sums
 }
 
-// answerWith makes the file with this name answer with the status, whatever else is set.
 func (r *release) answerWith(name string, status int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -249,16 +234,13 @@ func goodSums(archive []byte) func(string) string {
 	return func(name string) string { return sumOf(archive) + "  " + name }
 }
 
-// outcome is what one run of install.sh did.
 type outcome struct {
-	output string
-	failed bool
-	home   string
-	// curlCalls is the arguments of each call of curl, one string a call.
+	output    string
+	failed    bool
+	home      string
 	curlCalls []string
 }
 
-// writeTool puts a fake command first on the PATH of a run.
 func writeTool(t *testing.T, folder, name, body string) {
 	t.Helper()
 
@@ -268,11 +250,6 @@ func writeTool(t *testing.T, folder, name, body string) {
 	}
 }
 
-// fakePgrep answers like pgrep -u UID -f PATTERN: it prints a pid when the pattern, read as an
-// extended regular expression, matches the command of a line of $FAKE_PS (the process list a test
-// supplies, one "UID COMMAND" a line) whose UID is the one asked for, and exits 1 otherwise. It
-// exits 2 when it is not asked about one user, as the real one matches every user's processes
-// then.
 const fakePgrep = `#!/bin/sh
 [ "$1" = -u ] || exit 2
 [ "$3" = -f ] || exit 2
@@ -283,9 +260,6 @@ fi
 exit 1
 `
 
-// fakeMv is mv, except that it fails when a test asks: FAKE_MV_FAILS is a comma-separated list
-// holding "new" to fail moving the staged bundle into place, and "restore" to fail moving the old
-// bundle back.
 const fakeMv = `#!/bin/sh
 fails=",${FAKE_MV_FAILS:-},"
 case "$1" in
@@ -295,26 +269,21 @@ esac
 exec /bin/mv "$@"
 `
 
-// fakeCurl writes the arguments of each call to $FAKE_CURL_LOG, then is the real curl.
 const fakeCurl = `#!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_CURL_LOG"
 exec "$REAL_CURL" "$@"
 `
 
-// process is a line of the process list a test gives fakePgrep: who runs which command.
 func process(uid int, command string) string {
 	return fmt.Sprintf("%d %s", uid, command)
 }
 
-// run runs install.sh with a fresh HOME, a fake uname answering os and machine, a fake pgrep
-// and extra environment as KEY=value pairs.
 func run(t *testing.T, fake *release, osName, machine string, extra ...string) outcome {
 	t.Helper()
 
 	return runWith(t, fake, osName, machine, nil, extra)
 }
 
-// runWith is run with arguments for install.sh as well.
 func runWith(
 	t *testing.T, fake *release, osName, machine string, args, extra []string,
 ) outcome {
@@ -354,7 +323,6 @@ func runWith(
 	}
 }
 
-// callsIn is the lines of the log of calls, or none when nothing was logged.
 func callsIn(log string) []string {
 	text, err := os.ReadFile(log)
 	if err != nil {
@@ -546,7 +514,6 @@ func TestRunningItAgainReplacesTheBinary(t *testing.T) {
 	}
 }
 
-// needUnzip skips a test that unpacks the app on a machine without unzip.
 func needUnzip(t *testing.T) {
 	t.Helper()
 
@@ -556,8 +523,6 @@ func needUnzip(t *testing.T) {
 	}
 }
 
-// appFolder is a folder for CONN_INSTALL_APP_DIR that does not exist yet, so a test can tell
-// whether the installer made it.
 func appFolder(t *testing.T) string {
 	t.Helper()
 
@@ -574,7 +539,6 @@ func cliPath(home string) string {
 	return filepath.Join(home, ".local", "bin", "conn")
 }
 
-// readText reads a file the installer should have written.
 func readText(t *testing.T, path string) string {
 	t.Helper()
 
@@ -586,7 +550,6 @@ func readText(t *testing.T, path string) string {
 	return string(content)
 }
 
-// macRelease is a release that carries a good app.
 func macRelease(t *testing.T) *release {
 	t.Helper()
 
@@ -604,7 +567,6 @@ func TestInstallsTheAppOnMacOSByDefault(t *testing.T) {
 
 	fake := macRelease(t)
 
-	// The process list holds only the installer itself, which must not look like a running Conn.
 	got := run(t, fake, "Darwin", "arm64", "FAKE_PS="+process(os.Getuid(), "sh ../../install.sh"))
 	if got.failed {
 		t.Fatalf("install failed: %s", got.output)
@@ -807,7 +769,6 @@ func TestABadAppFailsAndKeepsTheCLI(t *testing.T) {
 	}
 }
 
-// plantApp puts an app in folder whose program holds content.
 func plantApp(t *testing.T, folder, content string) {
 	t.Helper()
 
@@ -864,8 +825,6 @@ func TestARunningAppStopsTheInstallBeforeAnythingChanges(t *testing.T) {
 	}
 }
 
-// TestAnotherUsersRunningAppDoesNotStopTheInstall is a Conn.app another account runs on the same
-// machine: it is another bundle, so only this user's processes count.
 func TestAnotherUsersRunningAppDoesNotStopTheInstall(t *testing.T) {
 	t.Parallel()
 	needUnzip(t)
@@ -1017,9 +976,6 @@ func TestOnlyANotFoundMeansTheReleaseHasNoApp(t *testing.T) {
 	}
 }
 
-// TestInstallAndBuildAgreeOnTheAppNames fails when install.sh and scripts/build-app.sh, which
-// makes the files install.sh downloads, name the app's files differently: a rename in one alone
-// would make every release look like one without an app.
 func TestInstallAndBuildAgreeOnTheAppNames(t *testing.T) {
 	t.Parallel()
 
@@ -1028,7 +984,6 @@ func TestInstallAndBuildAgreeOnTheAppNames(t *testing.T) {
 		"scripts/build-app.sh": readText(t, "../../scripts/build-app.sh"),
 	}
 
-	// The program's place inside the bundle: build-app.sh writes it under "$app/".
 	names := []string{appZipName, appSumsName, strings.TrimPrefix(appBinary, "Conn.app/")}
 
 	for script, text := range scripts {
@@ -1040,9 +995,6 @@ func TestInstallAndBuildAgreeOnTheAppNames(t *testing.T) {
 	}
 }
 
-// TestUpdateNoticeTextsAgreeWithTheInstaller fails when the text the app's update notice shows
-// (the install command and the releases address) is not what install.sh and the README say: the
-// notice tells people to run the command, so a change to the script alone would leave it wrong.
 func TestUpdateNoticeTextsAgreeWithTheInstaller(t *testing.T) {
 	t.Parallel()
 
@@ -1055,15 +1007,13 @@ func TestUpdateNoticeTextsAgreeWithTheInstaller(t *testing.T) {
 		want string
 	}{
 		{"install.sh header names the command", script, update.Command},
-		// On a line of its own, so the --cli-only variant, which starts with the same text,
-		// does not satisfy it.
-		{
-			"README install section names the command",
-			readme, "\n" + update.Command + "\n",
-		},
 		{
 			"install.sh header names the default address",
 			script, "(default: " + update.ReleasesURL + ")",
+		},
+		{
+			"README install section names the command",
+			readme, "\n" + update.Command + "\n",
 		},
 		{
 			"install.sh code uses the default address",
@@ -1082,21 +1032,14 @@ func TestUpdateNoticeTextsAgreeWithTheInstaller(t *testing.T) {
 	}
 }
 
-// whereTheOldAppIs is where a failed install leaves the app that was there before it.
 type whereTheOldAppIs int
 
 const (
-	// nowhere is no old app at all: there was none.
 	nowhere whereTheOldAppIs = iota
-	// backInPlace is the old app at Conn.app again.
 	backInPlace
-	// asideInTheFolder is the old app under a name of its own beside Conn.app: it could not be put
-	// back, and it must not be deleted.
 	asideInTheFolder
 )
 
-// TestAFailedMoveIntoPlaceSaysWhatBecameOfTheOldApp is the last step of the app's install failing:
-// the message must say whether the old app was put back, and the old app is never lost.
 func TestAFailedMoveIntoPlaceSaysWhatBecameOfTheOldApp(t *testing.T) {
 	t.Parallel()
 	needUnzip(t)
@@ -1155,8 +1098,6 @@ func TestAFailedMoveIntoPlaceSaysWhatBecameOfTheOldApp(t *testing.T) {
 	}
 }
 
-// checkOldApp fails the test unless the old app is where it should be, and nothing but the old
-// app (never the staged new one) is left beside it.
 func checkOldApp(t *testing.T, folder string, want whereTheOldAppIs) {
 	t.Helper()
 
@@ -1212,8 +1153,6 @@ func checkAppAside(t *testing.T, aside []string) {
 	}
 }
 
-// TestEveryDownloadHasTimeLimits fails when a call of curl in a full install has no limit on
-// connecting or on the whole transfer.
 func TestEveryDownloadHasTimeLimits(t *testing.T) {
 	t.Parallel()
 	needUnzip(t)
@@ -1225,7 +1164,6 @@ func TestEveryDownloadHasTimeLimits(t *testing.T) {
 		t.Fatalf("install failed: %s", got.output)
 	}
 
-	// The latest tag, the archive, its checksums, the app's checksums and the app.
 	const minCalls = 5
 	if len(got.curlCalls) < minCalls {
 		t.Fatalf("curl was called %d times, want at least %d: %q",

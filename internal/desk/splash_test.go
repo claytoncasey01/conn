@@ -8,7 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/desk"
 )
 
-// shellTimedOut stands in for the reason shellenv.Load gives when the login shell is too slow.
 const shellTimedOut = "login shell /bin/zsh: timed out after 10s"
 
 func TestSplashText(t *testing.T) {

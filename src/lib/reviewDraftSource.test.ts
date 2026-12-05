@@ -1,5 +1,3 @@
-// The draft panel's markup, held as text like the other source tests: model and PR text is data, Select all shows a partial
-// tick, Approve is disabled with its reason, and a row shows the panel only when it has a draft.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'

@@ -9,17 +9,11 @@ import (
 )
 
 var (
-	// errGraceOver is a wait that the program's group outlived.
 	errGraceOver = errors.New("the group outlived the wait")
-	// errGaveUp is a stop whose caller stopped waiting.
-	errGaveUp = errors.New("the caller stopped waiting")
+	errGaveUp    = errors.New("the caller stopped waiting")
 )
 
-// Stop stops the session's program and everything in its process group: a polite stop, then, if
-// anything in the group is left after the grace, a kill, then a wait for the group to empty. It
-// returns once the session has ended, or with ctx's error if ctx ends first, having sent the
-// kill. A session whose group is known to be empty is not signalled again: its number may belong
-// to a new program by now.
+// Stop stops the session's program and its process group, or returns ctx's error if ctx ends.
 func (h *Host) Stop(ctx context.Context, sessionID ID) error {
 	stopping, err := h.find(sessionID)
 	if err != nil {
@@ -29,12 +23,7 @@ func (h *Host) Stop(ctx context.Context, sessionID ID) error {
 	return h.stopSession(ctx, stopping)
 }
 
-// StopIfStill is Stop, but only if the screen read that gave mark still stands once the session's
-// write turn is taken, by WriteIfStill's checks (no input since the read, the program in the
-// foreground and not reading a line, the bottom count lines still passing still); otherwise it
-// returns why, as WriteIfStill does, and signals nothing. The polite stop is sent inside the
-// turn, so no input reaches the program between the check and it; the rest of the stop (the
-// grace, the kill, the wait) runs after the turn is given back, as Stop's does.
+// StopIfStill is Stop, but only if the screen read that gave mark still stands.
 func (h *Host) StopIfStill(
 	ctx context.Context, sessionID ID, mark ScreenMark, count int,
 	still func(lines []string) bool,
@@ -70,9 +59,6 @@ func (h *Host) StopIfStill(
 	return h.stopSession(ctx, stopping)
 }
 
-// terminateUnlessStopped sends the polite stop, unless the group is known to be empty or has no
-// member now (its number may belong to a new program by then), as stopGroup does. stopSession,
-// after the turn, sends its own polite stop as well; a second SIGTERM is harmless.
 func (h *Host) terminateUnlessStopped(stopping *session) error {
 	if h.isGroupStopped(stopping) {
 		return nil
@@ -90,10 +76,7 @@ func (h *Host) terminateUnlessStopped(stopping *session) error {
 	return nil
 }
 
-// StopAll refuses every Start from now on, waits for the Starts already spawning (for at most
-// ctx), then stops every session whose group is not known to be empty, all at once, and waits
-// for them. It is what quitting Conn does. It returns every problem, joined. (The plan had it
-// return nothing; quitting can now say what did not stop.)
+// StopAll refuses new Starts, waits for those in flight, stops every session and joins errors.
 func (h *Host) StopAll(ctx context.Context) error {
 	var problems []error
 
@@ -124,8 +107,6 @@ func (h *Host) StopAll(ctx context.Context) error {
 	return errors.Join(problems...)
 }
 
-// closeStarts refuses every Start from now on and waits, for at most ctx, until no Start is
-// still spawning: one that finishes now kills its program itself.
 func (h *Host) closeStarts(ctx context.Context) error {
 	h.mu.Lock()
 	h.closed = true
@@ -141,7 +122,6 @@ func (h *Host) closeStarts(ctx context.Context) error {
 	}
 }
 
-// unstoppedSessions is every session whose group is not known to be empty.
 func (h *Host) unstoppedSessions() []*session {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -157,9 +137,7 @@ func (h *Host) unstoppedSessions() []*session {
 	return unstopped
 }
 
-// stopSession is Stop for one session. A group already known to be empty is not signalled
-// again, but the stop still waits for the session to end: another stop may have emptied it a
-// moment ago and still be waiting, and a caller told "stopped" may forget the session at once.
+// A group known empty is not signalled again, but the stop still waits for the session to end.
 func (h *Host) stopSession(ctx context.Context, stopping *session) error {
 	if h.isGroupStopped(stopping) {
 		return waitEnded(ctx, stopping)
@@ -181,7 +159,6 @@ func (h *Host) stopSession(ctx context.Context, stopping *session) error {
 	return waitEnded(ctx, stopping)
 }
 
-// markStopping records that a stop of the session has begun.
 func (h *Host) markStopping(held *session) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -189,10 +166,7 @@ func (h *Host) markStopping(held *session) {
 	held.stopping = true
 }
 
-// stopGroup stops whatever is in the program's group: a polite stop, then a kill if anything is
-// left after grace, or as soon as giveUp delivers, then a wait of at most killWait for the group
-// to empty. A signal is sent only while the group has a member, so its number is still its own.
-// A group with members no signal reaches is waited through, never taken for gone.
+// stopGroup signals only while the group has a member, as its number may be a new program's.
 func stopGroup(giveUp <-chan struct{}, process Process, grace time.Duration) error {
 	if process.Group() == GroupGone {
 		return nil
@@ -216,8 +190,6 @@ func stopGroup(giveUp <-chan struct{}, process Process, grace time.Duration) err
 	}
 }
 
-// killGroup kills the program's group if anything is left in it, and waits at most killWait for
-// it to empty.
 func killGroup(giveUp <-chan struct{}, process Process) error {
 	if process.Group() == GroupGone {
 		return nil
@@ -240,8 +212,6 @@ func killGroup(giveUp <-chan struct{}, process Process) error {
 	return errTimedOut
 }
 
-// waitGroupGone waits until nothing is left in the program's group, for at most limit. Members
-// no signal reaches count as left.
 func waitGroupGone(giveUp <-chan struct{}, process Process, limit time.Duration) error {
 	deadline := time.NewTimer(limit)
 	defer deadline.Stop()
@@ -262,7 +232,6 @@ func waitGroupGone(giveUp <-chan struct{}, process Process, limit time.Duration)
 	return nil
 }
 
-// waitEnded waits for the session to end, for at most killWait.
 func waitEnded(ctx context.Context, stopping *session) error {
 	deadline := time.NewTimer(killWait)
 	defer deadline.Stop()

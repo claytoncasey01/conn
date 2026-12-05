@@ -1,5 +1,3 @@
-// The tests run without a browser, so the menu is not mounted here. Its decisions are pure (theme/menu.ts, theme/theme.svelte.ts);
-// these checks pin, as text, what the markup must keep: the roles, the consent step, the keys and no hard-coded color.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -11,19 +9,17 @@ const markup = menu.slice(menu.indexOf('</script>'), menu.indexOf('<style>'))
 const script = menu.slice(0, menu.indexOf('</script>'))
 
 test('mode and accent are radiogroups of native radios, and a theme with variants gets one for them too', () => {
-  assert.equal(markup.match(/role="radiogroup"/g)?.length, 3) // mode, swatches, variants
+  assert.equal(markup.match(/role="radiogroup"/g)?.length, 3)
   assert.match(markup, /class="seg" role="radiogroup" aria-labelledby="\{uid\}-mode"/)
   assert.match(markup, /class="swatches" role="radiogroup" aria-labelledby="\{uid\}-acc"/)
   assert.match(markup, /class="seg" role="radiogroup" aria-labelledby="\{uid\}-var"/)
   assert.ok((markup.match(/<input type="radio"/g)?.length ?? 0) >= 3)
-  // each swatch is named for a screen reader
   assert.match(markup, /aria-label=\{s\.name\}/)
 })
 
 test('the accent control is shown for a free accent, variants for a variant theme, and nothing for a fixed accent', () => {
   assert.match(markup, /\{#if model\.accent === 'free'\}[\s\S]*?\{:else if model\.accent === 'variants'\}[\s\S]*?\{\/if\}/)
   assert.match(markup, /\{#each SWATCHES as s \(s\.name\)\}/)
-  // keyed by position: a repeated name (validated away, but a stale list can carry one) must not throw each_key_duplicate
   assert.match(markup, /\{#each model\.variants as v, i \(i\)\}/)
   assert.doesNotMatch(markup, /\{#each model\.variants as v \(v\)\}/)
 })
@@ -37,7 +33,6 @@ test('Effects is a real button with aria-pressed that sets an explicit on or off
   assert.match(markup, /<button type="button" class="fx" aria-pressed=\{effectsOn\}/)
   assert.match(markup, /onclick=\{\(\) => setEffects\(effectsOn \? 'off' : 'on'\)\}/)
   assert.doesNotMatch(markup, /role="switch"/)
-  // the name stays "Effects": the state is aria-pressed's, so the On/Off text is hidden from the name
   assert.match(markup, /aria-labelledby="\{uid\}-fx" aria-describedby/)
   assert.match(markup, /<span aria-hidden="true">\{effectsOn \? 'On' : 'Off'\}<\/span>/)
 })
@@ -46,7 +41,6 @@ test('the theme list is keyed by source and id, never by id alone, and the pure 
   assert.match(markup, /\{#each model\.themes as t \(t\.key\)\}/)
   assert.doesNotMatch(markup, /\(t\.id\)|\(theme\.id\)|\(e\.id\)/)
   assert.match(model, /key: unique\(`\$\{e\.source\}:\$\{e\.id\}`\)/)
-  // an option carries the key, so a same-id invalid row is never confused with the built-in
   assert.match(markup, /<option value=\{t\.key\} selected=\{t\.active\} disabled=\{t\.disabled\}>/)
 })
 
@@ -56,12 +50,9 @@ test('a user theme with custom CSS asks first, with the spec\'s wording, Cancel 
   assert.match(markup, />Cancel<\/button>/)
   assert.match(markup, />Use anyway<\/button>/)
   const choose = script.slice(script.indexOf('function choose('), script.indexOf('function accept('))
-  // the consent check comes before the one selectTheme call, and a pending row returns without applying
   assert.ok(choose.indexOf('needsCssConsent(row.id)') > 0 && choose.indexOf('needsCssConsent(row.id)') < choose.indexOf('selectTheme('))
   assert.match(choose, /pending = \{[^}]*\}[\s\S]*?showCurrent\(\)[\s\S]*?return/)
-  // counted over the whole file, so an inline handler in the markup would add one
   assert.equal(menu.match(/selectTheme\(/g)?.length, 1)
-  // only the button accepts, and Cancel puts the select back on the theme that is applied
   assert.equal(menu.match(/acceptCss\(/g)?.length, 1)
   assert.match(markup, /onclick=\{accept\}>Use anyway/)
   assert.match(markup, /onclick=\{leavePrompt\}>Cancel/)
@@ -76,7 +67,6 @@ test('the panel is a popover in the top layer, so no stacking context on the pag
 })
 
 test('the panel rests on an opaque base: bg underneath, the theme\'s panel colour layered over it', () => {
-  // --panel is translucent in CRT and Matrix, so on its own the page (and the rain) prints through the popover
   const rule = menu.match(/\.panel \{[^}]*\}/)?.[0] ?? ''
   assert.match(rule, /background-color: var\(--bg\);/)
   assert.match(rule, /background-image: linear-gradient\(var\(--panel\), var\(--panel\)\);/)
@@ -89,14 +79,12 @@ test('an unlisted stored choice shows as a disabled placeholder option, so the s
 })
 
 test('after Cancel or Use anyway the select follows the store and keeps focus, and the sync runs whenever the model changes', () => {
-  // the select is unbound and a touched option ignores `selected`, so the DOM is set by hand, from an effect on the model too
   assert.match(script, /\$effect\(showCurrent\)/)
   assert.match(script, /function showCurrent\(\) \{[\s\S]*?model\.themes\.findIndex\(\(t\) => t\.active\)[\s\S]*?picker\.selectedIndex/)
   const leave = script.slice(script.indexOf('async function leavePrompt('), script.indexOf('async function accept('))
   assert.match(leave, /pending = null\s+showCurrent\(\)\s+await tick\(\)\s+picker\?\.focus\(\)/)
   const accept = script.slice(script.indexOf('async function accept('), script.indexOf('function keydown('))
   assert.match(accept, /await leavePrompt\(\)/)
-  // Cancel is leavePrompt too; the consent focus waits for the block to render
   assert.match(markup, /onclick=\{leavePrompt\}>Cancel/)
   assert.match(script, /await tick\(\)\s+cancel\?\.focus\(\)/)
   assert.doesNotMatch(script, /Promise\.resolve\(\)\.then/)
@@ -118,22 +106,16 @@ test('the select and the trigger name the look on screen: the stored choice with
   assert.match(script, /const shownMode = \$derived\(model\.modeEnabled \? shown\.mode : theme\.resolved\.mode\)/)
   assert.match(markup, /\{current\?\.label \?\? shown\.id\}/)
   assert.match(markup, /<option value="" selected disabled>\{shown\.id\}/)
-  // the saved choice is what a change goes back to: the note names it, in plain text, tied to the select
   assert.match(script, /pinNote\(theme\.pin, \{ theme: current\?\.label \?\? shown\.id, mode: shown\.mode \}, \{ id: theme\.choice\.id, theme: savedName, mode: theme\.choice\.mode \}\)/)
   assert.match(markup, /\{#if pinText\}<p class="hint" id="\{uid\}-pin">\{pinText\}<\/p>\{\/if\}/)
   assert.match(markup, /aria-describedby=\{pinText \? `\$\{uid\}-pin` : undefined\}/)
-  // the pin comes from the store; the menu never parses the URL itself
   assert.doesNotMatch(menu, /readPin|location\b|URLSearchParams|\.search\b/)
-  // nothing is labelled from the stored id alone any more
   assert.doesNotMatch(menu, /menuModel\(list, theme\.choice\.id\)\s*\)?\s*\n\s*const current/)
 })
 
 test('the three small leftovers of the menu review: long names wrap, a checked segment shows in forced colors, and the Effects line follows the OS setting live', () => {
-  // a long theme name in the prompt or a hint must wrap inside the panel, not push it wider
   assert.match(menu, /\.panel \{[^}]*overflow-wrap: anywhere;/)
-  // forced colors drop every background, so the checked segment is told apart by an outline (a system color, no literal)
   assert.match(menu, /@media \(forced-colors: active\) \{\s+\.opt:has\(input:checked\) \{\s+outline: 2px solid CanvasText;/)
-  // reduced() is read once per derivation; the OS setting can change with the panel open, so a listener feeds a state
   assert.match(script, /let motionOff = \$state\(reduced\(\)\)/)
   assert.match(script, /matchMedia\('\(prefers-reduced-motion: reduce\)'\)[\s\S]*?addEventListener\('change', on\)[\s\S]*?removeEventListener\('change', on\)/)
   assert.match(script, /const quiet = \$derived\(theme\.choice\.effects === 'auto' && motionOff\)/)
@@ -169,9 +151,7 @@ test('an active theme whose CSS changed shows a hint, as text, and its button op
   const block = markup.slice(markup.indexOf('{#if review && !pending}'), markup.indexOf('{#if pending}'))
   assert.ok(block.length > 0, 'the hint sits between the select and the prompt, hidden while the prompt is open')
   assert.match(block, /<p class="hint warn" role="status">This theme's CSS changed\. Review it to use it again\.<\/p>/)
-  // the button goes through choose(), so the hash pinning and canAccept guard are the pick's own
   assert.match(block, /<button type="button" class="btn" onclick=\{\(\) => review && choose\(review\.key\)\}>Review CSS<\/button>/)
-  // one place sets a prompt, one applies, one accepts: counted over the whole file
   assert.equal(menu.match(/pending = \{/g)?.length, 1)
   assert.equal(menu.match(/selectTheme\(/g)?.length, 1)
   assert.equal(menu.match(/acceptCss\(/g)?.length, 1)

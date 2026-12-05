@@ -1,7 +1,5 @@
 package reviews_test
 
-// Auto-close: a review session Conn launched is closed once it is finished, and only that one.
-
 import (
 	"slices"
 	"testing"
@@ -11,7 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
-// bSame fails the test when got is not want.
 func bSame(t *testing.T, label string, got, want []string) {
 	t.Helper()
 
@@ -20,7 +17,6 @@ func bSame(t *testing.T, label string, got, want []string) {
 	}
 }
 
-// bNone fails the test when nothing was read, closed or run is not so.
 func bNone(t *testing.T, label string, fakes *world) {
 	t.Helper()
 
@@ -29,7 +25,6 @@ func bNone(t *testing.T, label string, fakes *world) {
 	bSame(t, label+": git", bGits(fakes), []string{})
 }
 
-// bClosed fails the test unless the launch is closed.
 func bClosed(t *testing.T, label string, launch *reviews.Launch) {
 	t.Helper()
 
@@ -38,7 +33,6 @@ func bClosed(t *testing.T, label string, launch *reviews.Launch) {
 	}
 }
 
-// bOpen fails the test unless the launch is open.
 func bOpen(t *testing.T, label string, launch *reviews.Launch) {
 	t.Helper()
 
@@ -47,7 +41,6 @@ func bOpen(t *testing.T, label string, launch *reviews.Launch) {
 	}
 }
 
-// bClosedAtMin fails the test unless the launch closed min minutes after worldT0.
 func bClosedAtMin(t *testing.T, launch *reviews.Launch, minutes float64) {
 	t.Helper()
 
@@ -60,7 +53,6 @@ func bClosedAtMin(t *testing.T, launch *reviews.Launch, minutes float64) {
 	}
 }
 
-// bPinned fails the test unless the launch is pinned to id ("" for not pinned).
 func bPinned(t *testing.T, launch *reviews.Launch, sessionID string) {
 	t.Helper()
 
@@ -86,7 +78,6 @@ func TestBIdleWithReviewAndEmptyBoxIsClosedOnceAndWorktreeLeft(t *testing.T) {
 	run.at(1)
 	bPinned(t, run.launch(), bSession)
 
-	// The screen is not read before a threshold is met on time alone.
 	run.at(bAfterMin - 1)
 	run.at(bAfterMin)
 	bSame(t, "reads before", bInputs(run.fakes), []string{})
@@ -96,10 +87,8 @@ func TestBIdleWithReviewAndEmptyBoxIsClosedOnceAndWorktreeLeft(t *testing.T) {
 	bSame(t, "reads", bInputs(run.fakes), []string{bPidText})
 	bSame(t, "closes", bCloses(run.fakes), []string{bPidText})
 	bClosedAtMin(t, run.launch(), bAfterMin+1)
-	// No git call at all: a close never removes the worktree.
 	bSame(t, "git", bGits(run.fakes), []string{})
 
-	// Once.
 	run.at(bAfterMin + 5)
 	run.at(bAfterMin + 60)
 
@@ -111,7 +100,6 @@ func TestBIdleWithReviewAndEmptyBoxIsClosedOnceAndWorktreeLeft(t *testing.T) {
 		t.Errorf("reads %d", got)
 	}
 
-	// A later poll, with the PR still open, leaves it too.
 	run.refresh()
 	run.at(bAfterMin + 70)
 
@@ -122,8 +110,6 @@ func TestBIdleWithReviewAndEmptyBoxIsClosedOnceAndWorktreeLeft(t *testing.T) {
 	bSame(t, "git after", bGits(run.fakes), []string{})
 }
 
-// TestBAHostedReviewIsReadAndClosedByItsIssuedID: a review session Conn hosts is read and closed
-// under the id its host issued, never its process id, so the close reaches the host and not cmux.
 func TestBAHostedReviewIsReadAndClosedByItsIssuedID(t *testing.T) {
 	t.Parallel()
 
@@ -152,8 +138,6 @@ func TestBFirstPinNeedsTheLaunchName(t *testing.T) {
 	bSame(t, "reads", bInputs(run.fakes), []string{})
 	bSame(t, "closes", bCloses(run.fakes), []string{})
 
-	// It never appeared under the name claude was started with: given up after five minutes,
-	// and nothing is closed.
 	run.at(6)
 	bClosed(t, "after five minutes", run.launch())
 	bSame(t, "closes after", bCloses(run.fakes), []string{})
@@ -164,7 +148,6 @@ func TestBSecondLaunchIsPinnedOnlyToTheSessionNamedForIt(t *testing.T) {
 
 	run := bLaunched(t, bLaunchOpts{number: 0, sessions: nil})
 	run.at(1)
-	// The first session ends; the second review is launched; the old name is not adopted by it.
 	run.fakes.with(func(fakes *world) { fakes.sessions = nil })
 	run.at(2)
 	bClosed(t, "first", run.launch())
@@ -242,7 +225,6 @@ func TestBTypedDraftBlocksTheCloseAndTheScreenIsNotReadEveryTick(t *testing.T) {
 		t.Errorf("reads %d", got)
 	}
 
-	// 600 ms ticks for a while: no more reads.
 	for range 20 {
 		run.fakes.advance(600)
 		run.tab.Tick()
@@ -260,7 +242,6 @@ func TestBTypedDraftBlocksTheCloseAndTheScreenIsNotReadEveryTick(t *testing.T) {
 		t.Errorf("reads by the cap %d", got)
 	}
 
-	// The draft is sent or cleared: closed at the next look.
 	run.fakes.with(func(fakes *world) { fakes.inputState = "empty" })
 	run.at(bCapMin + 40)
 	bSame(t, "closes after", bCloses(run.fakes), []string{bPidText})
@@ -307,7 +288,6 @@ func TestBBusyOrWaitingResetsTheIdleTimer(t *testing.T) {
 			run.at(bAfterMin + 1)
 			run.fakes.with(func(fakes *world) { fakes.sessions = bOnly(fakes.dir, nil) })
 			run.at(bAfterMin + 2)
-			// Ten minutes since the first idle, but only eight since it went idle again.
 			run.at(bAfterMin + 2 + bAfterMin - 1)
 			bSame(t, "reads", bInputs(run.fakes), []string{})
 			bSame(t, "closes", bCloses(run.fakes), []string{})
@@ -324,9 +304,7 @@ func TestBScreenReadChangesStopTheClose(t *testing.T) {
 		name   string
 		change func(session *sessions.LiveSession)
 	}{
-		// A session that turns busy while the screen is read is not closed.
 		{name: "busy", change: func(session *sessions.LiveSession) { session.Status = bBusy }},
-		// A session whose folder changes during the screen read is not closed.
 		{name: "folder", change: func(session *sessions.LiveSession) {
 			session.Cwd = "/Users/someone/elsewhere"
 		}},
@@ -387,8 +365,6 @@ func TestBManualSessionInAnotherFolderIsNeverClosedOrPinned(t *testing.T) {
 	}
 
 	bNone(t, "manual", run.fakes)
-	// The launch's own session never appeared: after five minutes it is marked closed, with no
-	// close call.
 	bPinned(t, run.launch(), "")
 	bClosed(t, "never appeared", run.launch())
 }
@@ -447,8 +423,6 @@ func TestBPinnedSessionGoneIsClosedWithNothingRemoved(t *testing.T) {
 		bSame(t, "git", bGits(run.fakes), []string{})
 	})
 
-	// A registry that dropped the session for one pass reads the same: closed, nothing deleted
-	// under a session that comes back.
 	t.Run("back", func(t *testing.T) {
 		t.Parallel()
 
@@ -493,7 +467,6 @@ func TestBSessionOfAnotherProcessInTheWorktreeIsNotAdopted(t *testing.T) {
 	run := bLaunched(t, bLaunchOpts{number: 0, sessions: nil})
 	run.at(1)
 	bPinned(t, run.launch(), bSession)
-	// Jane's own claude, run in the review folder.
 	run.fakes.with(func(fakes *world) {
 		fakes.sessions = bOnly(fakes.dir, func(session *sessions.LiveSession) {
 			session.SessionID, session.PID = "s-jane", 999
@@ -534,7 +507,6 @@ func TestBAfterRestartNoSessionIsAdoptedByAPinnedLaunch(t *testing.T) {
 		bNone(t, "not adopted", run.fakes)
 	})
 
-	// One that still has the pinned id carries on.
 	t.Run("same id", func(t *testing.T) {
 		t.Parallel()
 

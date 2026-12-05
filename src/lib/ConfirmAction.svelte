@@ -29,8 +29,7 @@
   let okBtn = $state<HTMLButtonElement>()
   let statusEl = $state<HTMLSpanElement>()
 
-  // Each step swaps the buttons and removes the one that had focus, which would drop it to the page: the next control takes it.
-  // After a run it does so only if focus is still adrift, so a page that moved it itself (a card that replaced this one) keeps its choice.
+  // Removing the button that had focus drops it to the page, so the next control takes it.
   async function move(next: Step, to: () => HTMLElement | undefined, onlyIfAdrift = false) {
     step = next
     await tick()
@@ -47,7 +46,6 @@
   }
 
   async function go() {
-    // the status line is in the document once the block has rendered, hence the tick; the action starts first
     step = 'working'
     const started = run()
     await tick()

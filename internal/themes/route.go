@@ -17,14 +17,13 @@ const (
 	RouteCSS
 )
 
-// Route is a path under /api/themes. ID is decoded, so CSS judges what was meant.
+// Route is a path under /api/themes.
 type Route struct {
 	Kind RouteKind
 	ID   string
 }
 
-// RouteOf reads an escaped path: /api/themes (or with a trailing slash) is the list, and
-// /api/themes/<id>/theme.css a stylesheet. It is false for a path outside /api/themes.
+// RouteOf reads an escaped path: the list, or /api/themes/<id>/theme.css.
 func RouteOf(escaped string) (Route, bool) {
 	rest, found := strings.CutPrefix(escaped, routePrefix)
 	if !found {
@@ -37,7 +36,6 @@ func RouteOf(escaped string) (Route, bool) {
 
 	rest, found = strings.CutPrefix(rest, "/")
 	if !found {
-		// /api/themesx is another path.
 		return Route{}, false
 	}
 
@@ -45,7 +43,6 @@ func RouteOf(escaped string) (Route, bool) {
 		return Route{Kind: RouteList, ID: ""}, true
 	}
 
-	// <id>/theme.css
 	const cssSegments = 2
 
 	segments := strings.Split(rest, "/")

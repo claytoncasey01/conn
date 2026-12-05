@@ -7,9 +7,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/config"
 )
 
-// TestTheReviewPromptWritesTheReviewForConn: a review session writes its review to
-// .conn/review.json and posts nothing, so the prompt names the file and no longer tells the
-// session to comment or approve on GitHub.
 func TestTheReviewPromptWritesTheReviewForConn(t *testing.T) {
 	t.Parallel()
 

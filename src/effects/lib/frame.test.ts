@@ -12,7 +12,6 @@ afterEach(() => {
   else delete g.document
 })
 
-// A clock and a raf queue that only move when the test moves them; document is a bare event target
 function rig() {
   let clock = 0
   let hidden = false
@@ -47,7 +46,6 @@ function rig() {
       hidden = h
       listeners.get('visibilitychange')?.forEach((f) => f())
     },
-    // one display refresh: time moves, and whatever was queued runs
     tick(ms = 1000 / 60) {
       clock += ms
       const run = [...pending.entries()]
@@ -91,7 +89,7 @@ test('while hidden no frame is queued, and one is queued again when the tab show
   createLoop(r.env, () => draws++, 60).start()
   r.tick()
   r.setHidden(true)
-  r.tick() // the frame already queued fires: it draws nothing and queues nothing
+  r.tick()
   const raf = r.stats.raf
   const drawn = draws
   for (let i = 0; i < 10; i++) r.tick()

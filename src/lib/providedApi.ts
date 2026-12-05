@@ -1,22 +1,16 @@
-// The agents and skills conn provides: typed wrappers over /api/provided. Not post() in live.svelte.ts: the page needs the server's
-// own words when an install is refused (a file of the user's is in the way), so every wrapper answers a result and never throws.
 import { api, type ApiInit } from './api.ts'
 
-/** What is at the place a link goes: nothing, a link of conn's, or anything else (never replaced). */
 export type ProvidedState = 'notInstalled' | 'installed' | 'conflict'
 export interface ProvidedRow {
   name: string
   state: ProvidedState
-  /** What is in the way, when the state is a conflict */
   note?: string
 }
 export interface ProvidedView {
   agents: ProvidedRow[]
   skills: ProvidedRow[]
-  /** Claude Code's folder the links go in, and conn's folder the copies are in */
   linkDir: string
   copyDir: string
-  /** False in a dry run: INSTALL and REMOVE do nothing */
   writable: boolean
 }
 export type ProvidedResult = { ok: true; view: ProvidedView } | { ok: false; error: string }
@@ -35,7 +29,6 @@ function parseRows(value: unknown): ProvidedRow[] | null {
   return rows
 }
 
-/** The server's answer read into a view, or null for a body that is not one. Never throws. */
 export function parseProvided(body: unknown): ProvidedView | null {
   const j = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
   const agents = parseRows(j.agents)
@@ -45,7 +38,6 @@ export function parseProvided(body: unknown): ProvidedView | null {
   return { agents, skills, linkDir: j.linkDir, copyDir: j.copyDir, writable: j.writable }
 }
 
-/** `status` is the HTTP status, `body` the parsed JSON or null. A refusal carries the server's sentence. Never throws. */
 export function parseProvidedResult(status: number, body: unknown): ProvidedResult {
   if (status >= 200 && status < 300) {
     const view = parseProvided(body)
@@ -64,9 +56,7 @@ async function call(path: string, init: ApiInit): Promise<ProvidedResult> {
   }
 }
 
-/** Read the state from the disk. */
 export const loadProvided = (): Promise<ProvidedResult> => call('/api/provided', { method: 'GET' })
 
-/** INSTALL or REMOVE one skill; the answer is the new state of everything. */
 export const changeSkill = (action: 'install' | 'remove', name: string): Promise<ProvidedResult> =>
   call(`/api/provided/${action}`, { method: 'POST', headers: { 'x-conn': '1', 'content-type': 'application/json' }, body: JSON.stringify({ name }) })

@@ -42,9 +42,6 @@ func TestOpenHandsBackTheCommandToPaste(t *testing.T) {
 	}
 }
 
-// TestCmuxIsNotGivenACommandItCannotTypeSafely: cmux types its command into a shell, so a command
-// holding a byte other than printable ASCII is not handed to it: nothing is opened, and the
-// error says why and where it can still start.
 func TestCmuxIsNotGivenACommandItCannotTypeSafely(t *testing.T) {
 	t.Parallel()
 
@@ -70,8 +67,6 @@ func TestCmuxIsNotGivenACommandItCannotTypeSafely(t *testing.T) {
 	}
 }
 
-// TestCmuxIsHandedAFolderAsAnArgument: the folder goes to cmux as its --cwd argument, not in the
-// command it types, so a folder beyond ASCII with a command of printable ASCII opens.
 func TestCmuxIsHandedAFolderAsAnArgument(t *testing.T) {
 	t.Parallel()
 

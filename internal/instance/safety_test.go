@@ -10,9 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/instance"
 )
 
-// The lock file holds the secret, so it is opened only when it is the user's own plain file in a
-// folder no one else can write to: a planted link would hand the secret to whoever planted it,
-// and a folder others can write to lets them plant one.
 func TestTheLockFileMustBeTheUsersOwn(t *testing.T) {
 	t.Parallel()
 
@@ -25,7 +22,6 @@ func TestTheLockFileMustBeTheUsersOwn(t *testing.T) {
 		{"a fresh folder", func(*testing.T, string) {}, os.Getuid(), nil},
 		{"a folder others may read", chmodFolder(0o755), os.Getuid(), nil},
 		{"a symbolic link at the lock path", plantLink, os.Getuid(), instance.ErrUnsafe},
-		// Seen by another user, the folder is someone else's: refused before the file is opened.
 		{"a folder another user owns", plantFile, os.Getuid() + 1, instance.ErrUnsafe},
 		{"a hard-linked lock file", plantHardLink, os.Getuid(), instance.ErrUnsafe},
 		{"a folder the group may write to", chmodFolder(0o770), os.Getuid(), instance.ErrUnsafe},
@@ -65,7 +61,6 @@ func TestTheLockFileMustBeTheUsersOwn(t *testing.T) {
 	}
 }
 
-// The refusal of a folder others can write to says how to fix it.
 func TestAWritableFolderSaysWhatToRun(t *testing.T) {
 	t.Parallel()
 

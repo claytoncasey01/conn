@@ -9,10 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// The route parser and the handler. The handler is a method of Reviews, so it runs over the dry
-// view, which calls nothing.
-
-// TestDRouteOfParsesTheThreeRoutes: and nothing else under the prefix is one.
 func TestDRouteOfParsesTheThreeRoutes(t *testing.T) {
 	t.Parallel()
 
@@ -83,8 +79,6 @@ func dHandle(t *testing.T, tab *reviews.Reviews, route, body string) string {
 	return js.Number(float64(reply.Code)) + " " + dMarshal(reply.Body)
 }
 
-// TestDHandlePassesStartTheBodyAsSent: the repo, number and model as sent (an extra field is
-// ignored, a missing one is absent), answering what Start says.
 func TestDHandlePassesStartTheBodyAsSent(t *testing.T) {
 	t.Parallel()
 
@@ -120,8 +114,6 @@ func TestDHandlePassesStartTheBodyAsSent(t *testing.T) {
 	}
 }
 
-// TestDHandleRefreshLegacyAndNone: refresh answers ok with its number; legacy passes the number
-// and repo (the dry view keeps nothing); an unknown route is a 404 that runs nothing.
 func TestDHandleRefreshLegacyAndNone(t *testing.T) {
 	t.Parallel()
 

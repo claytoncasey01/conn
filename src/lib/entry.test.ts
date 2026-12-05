@@ -4,7 +4,6 @@ import { fetchEntry, fetchEntryAgent } from './entry.ts'
 
 const UUID = '0f3c2a9e-1b2d-4c5e-8f70-123456789abc'
 
-/** A fetch that records the URLs it was asked for and answers with `reply`. */
 const fake = (reply: () => Response | Promise<Response>) => {
   const urls: string[] = []
   const f = async (url: string) => {

@@ -24,11 +24,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
-// The recorded answers in testdata/answers/myprs/pure.json.gz cover text cleaning, GitHub answers
-// parsed, the searches and thread reads (argv and results), the rules, the replies file, the
-// writes, the Slack draft runs, the launches (every git, write and cmux call), myprs.json files
-// read, saved and pruned, the scope and the order of repo names.
-
 const trigger = "@greptile review"
 
 var (
@@ -108,7 +103,6 @@ func cases(t *testing.T, data *js.Object, name string) []any {
 	return list
 }
 
-// decode reads a recorded value into a Go value through JSON.
 func decode[T any](t *testing.T, value any) T {
 	t.Helper()
 
@@ -122,7 +116,6 @@ func decode[T any](t *testing.T, value any) T {
 	return out
 }
 
-// same compares got, as JSON.stringify would write it, with the recorded answer.
 func same(t *testing.T, what string, index int, got, want any) {
 	t.Helper()
 
@@ -184,7 +177,6 @@ func TestParsingMatchesTheRecording(t *testing.T) {
 	}
 }
 
-// script answers gh calls as the recorder's fake did, and logs them.
 type script struct {
 	steps []any
 	calls [][]string
@@ -480,8 +472,6 @@ func TestDraftsMatchTheRecording(t *testing.T) {
 	}
 }
 
-// draftRun is the recorder's fake helper run for mode; asked gets the options as the recorder's
-// fake kept them.
 func draftRun(mode string, asked *any) reviews.Run {
 	answers := map[string]any{"ok": okAnswer(true), "notok": okAnswer(false)}
 
@@ -581,7 +571,6 @@ func TestLaunchNamesMatchTheRecording(t *testing.T) {
 	}
 }
 
-// launchWorld is the recorder's fake launch deps for one case.
 type launchWorld struct {
 	answers *js.Object
 	present map[string]bool

@@ -1,8 +1,5 @@
 package reviews_test
 
-// The worktree sweep: a review's worktree stays after its session is closed (RESUME works while
-// the PR is open) and is removed once the PR's own read says it ended.
-
 import (
 	"os"
 	"path/filepath"
@@ -14,17 +11,14 @@ import (
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
-// wt7 is PR 7's worktree in the harness's data folder.
 func (run *bHarness) wt7() string { return worktreeOf(run.fakes.dir, worldRepo, bPR) }
 
-// bSwept fails the test unless git was asked to check and remove the worktree, and nothing else.
 func bSwept(t *testing.T, fakes *world, worktree string) {
 	t.Helper()
 
 	bSame(t, "git", bGits(fakes), []string{bStatusOf(worktree), bRemoveOf(worktree)})
 }
 
-// bWork is someone's session working in cwd.
 func bWork(cwd, status string) []sessions.LiveSession {
 	return []sessions.LiveSession{{
 		Name: "work", Cwd: cwd, Status: status, SessionID: "other", PID: 777,
@@ -43,8 +37,6 @@ func TestBClosedReviewOfAnOpenPRKeepsItsWorktree(t *testing.T) {
 
 	bSame(t, "git", bGits(run.fakes), []string{})
 
-	// No longer asking me, or a draft again, or merely missing from a search: its own read says
-	// open, so it stays.
 	run.fakes.with(func(fakes *world) {
 		fakes.open = []*reviews.PR{prOf(func(pr *reviews.PR) { pr.IsDraft = true })}
 	})
@@ -94,7 +86,6 @@ func TestBEndedPRCleanWorktreeIsRemovedWithItsEmptyFolder(t *testing.T) {
 		t.Error("the empty PR folder is still there")
 	}
 
-	// The folder is gone from the disk: the next poll has nothing to do.
 	run.fakes.with(func(fakes *world) {
 		fakes.exists = func(path string) bool {
 			_, err := os.Stat(path)
@@ -149,18 +140,14 @@ func TestBSessionInTheFolderKeepsTheWorktree(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		cwd  func(worktree string) string
-		// sibling is the session that does not keep the worktree, at the next poll ("" for
-		// none).
+		name    string
+		cwd     func(worktree string) string
 		sibling func(worktree string) string
 	}{
-		// Anyone's session, whatever its name, status or pid.
 		{name: "in the folder", cwd: func(worktree string) string { return worktree }},
 		{
-			name: "in a subfolder",
-			cwd:  func(worktree string) string { return worktree + "/packages/api" },
-			// A sibling whose name merely starts the same is not inside it.
+			name:    "in a subfolder",
+			cwd:     func(worktree string) string { return worktree + "/packages/api" },
 			sibling: func(worktree string) string { return worktree + "-copy" },
 		},
 	}
@@ -230,7 +217,6 @@ func TestBFailedReadByNumberKeepsTheWorktree(t *testing.T) {
 	run.tab.Settle()
 	bSame(t, "git", bGits(run.fakes), []string{})
 
-	// The read answers: merged, and swept.
 	run.fakes.with(func(fakes *world) { clear(fakes.readFails) })
 	run.refresh()
 	run.at(4)
@@ -282,8 +268,6 @@ func TestBOpenLaunchKeepsTheWorktreeUntilItIsClosed(t *testing.T) {
 	run.at(4)
 	bSame(t, "git at four minutes", bGits(run.fakes), []string{})
 
-	// Five minutes: the launch is closed in this tick, before that tick's poll ends, so that
-	// poll's sweep takes the folder.
 	run.refresh()
 	run.at(5)
 	bClosed(t, "five minutes in", run.launch())

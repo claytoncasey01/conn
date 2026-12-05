@@ -8,39 +8,31 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// MarshalJSON lets the tests check the JSON text without a route that returns user text.
 func MarshalJSON(v any) []byte { return marshalJSON(v) }
 
-// ServeWith is ServeHTTP with next in place of the API's routes.
 func ServeWith(s *Server, next func(http.ResponseWriter, *http.Request, string)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.serve(w, r, next) })
 }
 
-// The terminal route's limits a test goes up to or past.
 const (
-	MaxInputFrameBytes = maxInputFrameBytes
-	MaxFrameBytes      = maxFrameBytes
-	InputBytesBurst    = inputBytesBurst
-	InputFramesBurst   = inputFramesBurst
-	MaxConnections     = maxConnections
-	// The bounds of fix round 1.
+	MaxInputFrameBytes     = maxInputFrameBytes
+	MaxFrameBytes          = maxFrameBytes
+	InputBytesBurst        = inputBytesBurst
+	InputFramesBurst       = inputFramesBurst
+	MaxConnections         = maxConnections
 	MaxInputQueueFrames    = maxInputQueueFrames
 	InputResizesBurst      = inputResizesBurst
 	MaxReplayBytesInFlight = maxReplayBytesInFlight
 )
 
-// TerminalTimes are the terminal route's waits and its clock, which a test shortens or stops.
-// A zero wait keeps the route's own.
 type TerminalTimes struct {
-	PingInterval      time.Duration
-	PingTimeout       time.Duration
-	FrameWriteTimeout time.Duration
-	// ReplayWriteTimeout bounds the writing of a whole replay.
+	PingInterval       time.Duration
+	PingTimeout        time.Duration
+	FrameWriteTimeout  time.Duration
 	ReplayWriteTimeout time.Duration
 	Now                func() time.Time
 }
 
-// NewTerminalsTimed is NewTerminals with the waits and clock times gives.
 func NewTerminalsTimed(ctx context.Context, host TerminalHost, times TerminalTimes) *Terminals {
 	terminals := NewTerminals(ctx, host)
 
@@ -68,17 +60,12 @@ func NewTerminalsTimed(ctx context.Context, host TerminalHost, times TerminalTim
 	return terminals
 }
 
-// InterruptRepeatWindow is interruptRepeatWindow.
 const InterruptRepeatWindow = interruptRepeatWindow
 
-// BudgetsKept is how many sessions' input budgets terminals keeps.
 func BudgetsKept(terminals *Terminals) int { return terminals.budgets.count() }
 
-// SetTerminalEnded has terminals tell ended each session whose terminal is told to end. Set it
-// before any terminal is opened.
 func SetTerminalEnded(terminals *Terminals, ended func(pty.ID)) { terminals.ended = ended }
 
-// ActiveTerminals is how many terminals are being served.
 func ActiveTerminals(terminals *Terminals) int {
 	terminals.activeMu.Lock()
 	defer terminals.activeMu.Unlock()

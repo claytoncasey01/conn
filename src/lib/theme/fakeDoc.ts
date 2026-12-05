@@ -1,4 +1,3 @@
-// A document with just the parts apply.ts touches, for tests: head is an ordered list so insertion order can be asserted.
 import type { Doc, El } from './apply.ts'
 
 export type FakeDoc = Doc & { attrs: Record<string, string>; order(): string[]; el(id: string): El | undefined; hrefWrites(el: El): number }
@@ -34,7 +33,6 @@ export function fakeDoc(): FakeDoc {
       get lastElementChild() {
         return children.at(-1) ?? null
       },
-      // as in the DOM, appending an element already in the head moves it to the end
       appendChild: (e) => {
         const i = children.indexOf(e)
         if (i >= 0) children.splice(i, 1)

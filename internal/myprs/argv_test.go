@@ -12,9 +12,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// TestTheSelfReviewSessionsArgvIsGolden: a self-review hands the opener claude, the rules it
-// can never use (closed by --name), its name and model, the instruction to read the prompt from
-// its file, the worktree and the round's name. CONN_UPDATE_GOLDEN=1 rewrites the file.
 func TestTheSelfReviewSessionsArgvIsGolden(t *testing.T) {
 	t.Parallel()
 

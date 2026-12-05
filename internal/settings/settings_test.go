@@ -40,14 +40,12 @@ func parse(t *testing.T, text string) any {
 
 func quiet() *log.Logger { return log.New(io.Discard, "", 0) }
 
-// folder is a data folder that does not exist yet.
 func folder(t *testing.T) string {
 	t.Helper()
 
 	return filepath.Join(t.TempDir(), "d")
 }
 
-// withFile is a data folder holding a settings.json of text.
 func withFile(t *testing.T, text string) string {
 	t.Helper()
 
@@ -98,8 +96,6 @@ func mustUpdate(t *testing.T, store *settings.Store, name, body string) {
 	}
 }
 
-// The recorded answers: the page's own checks and the settings reader's cases
-// (testdata/answers/settings.json).
 func TestRecordedParseBranchAnswers(t *testing.T) {
 	t.Parallel()
 
@@ -363,7 +359,6 @@ func checkMode(t *testing.T, path string, want os.FileMode) {
 	}
 }
 
-// checkOnlyTheFile fails when a temporary file is left beside settings.json.
 func checkOnlyTheFile(t *testing.T, dir string) {
 	t.Helper()
 
@@ -406,7 +401,6 @@ func TestSaveIsAtomic(t *testing.T) {
 func TestSaveTightensALooseDataFolder(t *testing.T) {
 	t.Parallel()
 
-	// A folder others may read: Save makes it the owner's alone.
 	dir := filepath.Join(t.TempDir(), "d")
 
 	err := os.Mkdir(dir, 0o750)

@@ -12,11 +12,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/openwork"
 )
 
-// The rules over a run's legs that outlive one press: one review move at a time, each press's
-// error kept, a run file whose legs are usable, the run's PR state for History, the worktree's
-// origin before a push, the shared session's reach, and the page's per-leg rules held to the
-// server's.
-
 func TestTwoPressesInQuickSuccessionMoveTheTicketOnce(t *testing.T) {
 	t.Parallel()
 
@@ -180,8 +175,6 @@ func TestTheSharedSessionReachesOnlyTheWorktreesStillThere(t *testing.T) {
 	same(t, "gone", gone.cmuxLines(), []string{resumeLine(worktrees.worktrees[0])})
 }
 
-// The page's per-leg rules (src/lib/runLegs.ts) and the server's, held to the same answers in
-// testdata/answers/openwork/legs.json.
 func TestTheLegRulesMatchTheRecordedAnswers(t *testing.T) {
 	t.Parallel()
 
@@ -195,8 +188,6 @@ func TestTheLegRulesMatchTheRecordedAnswers(t *testing.T) {
 	}
 }
 
-// shownPR is whether PROJ-1's leg at index has a PR, as the page is shown it (read under the
-// lock, so it may be asked while a press is out).
 func (w *world) shownPR(index int) bool {
 	for _, run := range listOf(runsOf(w.t, w.work)) {
 		if get(run, "key") == "PROJ-1" {

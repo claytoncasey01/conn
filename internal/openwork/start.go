@@ -12,24 +12,18 @@ import (
 )
 
 const (
-	// reposNotNames refuses a START whose repos is not a list of repository names.
-	reposNotNames = "repos must be a list of repository names"
-	modelHaiku    = "haiku"
-	modelSonnet   = "sonnet"
-	// categoryNew is Jira's to-do status category; categoryInProgress its in-progress one.
+	reposNotNames      = "repos must be a list of repository names"
+	modelHaiku         = "haiku"
+	modelSonnet        = "sonnet"
 	categoryNew        = "new"
 	categoryInProgress = "indeterminate"
-	// shTimeout is a git or gh call's limit when its caller names none.
-	shTimeout = 120 * time.Second
+	shTimeout          = 120 * time.Second
 )
 
-// textError is an error that is its text.
 type textError string
 
 func (e textError) Error() string { return string(e) }
 
-// sh runs a command for the work in flight: it is not stopped by a cancelled run (git and gh
-// finish what they started), only by the server stopping.
 func (w *Work) sh(name string, args []string, dir string, timeout time.Duration) (string, error) {
 	if timeout == 0 {
 		timeout = shTimeout
@@ -38,7 +32,6 @@ func (w *Work) sh(name string, args []string, dir string, timeout time.Duration)
 	return w.deps.Sh(w.ctx, name, args, dir, timeout)
 }
 
-// isActive is whether a run is in one of its working states.
 func isActive(state string) bool {
 	switch state {
 	case stateStarting, stateResearching, stateAsking, stateBuilding:
@@ -48,11 +41,8 @@ func isActive(state string) bool {
 	return false
 }
 
-// Start starts a run for a ticket of the list: refused while Open work is off, for a key that is
-// not one of the projects', a model that is not haiku or sonnet, a ticket that already has a
-// run, or one not in the list; a ticket that is someone else's or not to do asks to confirm.
+// Start starts a run for a ticket of the list.
 func (w *Work) Start(key string, body *js.Object) Reply {
-	// The places to build are read from disk before the lock is taken.
 	all := w.targetsNow(namesIn(body))
 
 	w.mu.Lock()
@@ -62,8 +52,6 @@ func (w *Work) Start(key string, body *js.Object) Reply {
 		return notFound(jira.Off)
 	}
 
-	// Checked against the pattern built from the projects in Settings: the key reaches a branch
-	// name, a folder name and prompts.
 	if !jira.IsKey(w.settings(), key) {
 		return badRequest(key + " is not a ticket key in a Jira project listed in Settings")
 	}
@@ -98,9 +86,6 @@ func (w *Work) Start(key string, body *js.Object) Reply {
 	return w.startTicket(key, model, had, js.Truthy(field(body, "force")), choice)
 }
 
-// choice is what a START chose: the repositories by name, in order (none: the default
-// repository), the layout of their sessions and their advisor ("" when the START chose none);
-// with the places a run may build now, which the choice is checked against.
 type choice struct {
 	repos   []string
 	layout  string
@@ -108,8 +93,6 @@ type choice struct {
 	all     []Target
 }
 
-// namesIn are the repository names a START's body lists, its other entries left out; choiceOf
-// refuses a body whose repos is not a list of names.
 func namesIn(body *js.Object) []string {
 	list, _ := field(body, "repos").([]any)
 	names := make([]string, 0, len(list))
@@ -123,10 +106,6 @@ func namesIn(body *js.Object) []string {
 	return names
 }
 
-// choiceOf is the choice a START's body makes, or a refusal of a body that is not one, naming
-// every problem at once: repos that is not a list of names, a layout that is neither shared nor
-// split, or an advisor that is not one of advisor.Choices. An absent layout is the one Settings
-// starts the picker on, and an absent advisor is the one Settings has when a session launches.
 func (w *Work) choiceOf(body *js.Object) (choice, Reply, bool) {
 	problems := []string{}
 
@@ -152,7 +131,6 @@ func (w *Work) choiceOf(body *js.Object) (choice, Reply, bool) {
 	return choice{repos: chosen, layout: layout, advisor: chosenAdvisor, all: nil}, Reply{}, false
 }
 
-// namesOf is a START's repos (nil for none) as names, and false when it is not a list of text.
 func namesOf(value any) ([]string, bool) {
 	chosen := []string{}
 	if value == nil {
@@ -176,8 +154,6 @@ func namesOf(value any) ([]string, bool) {
 	return chosen, true
 }
 
-// layoutOf is a START's layout, or the one Settings starts the picker on when it sends none, and
-// false for one that is neither shared nor split.
 func (w *Work) layoutOf(body *js.Object) (string, bool) {
 	value, present := body.Get("layout")
 	if !present {
@@ -224,8 +200,6 @@ func (w *Work) ticket(key string) *js.Object {
 	return nil
 }
 
-// confirm refuses a start until the person confirms what: a ticket someone else's, or one not
-// to do.
 func confirm(message, what string) Reply {
 	reply := conflict(message)
 	reply.Body.Set("needsConfirm", what)
@@ -262,8 +236,6 @@ func (w *Work) startTicket(key, model string, had *Record, force bool, chose cho
 	return ok()
 }
 
-// startedLine is the log line a run starts with: the branch's base and the research model, and
-// with several repositories, each with its base.
 func startedLine(record *Record) string {
 	research := ", research on " + strings.ToUpper(record.Model)
 	if len(record.Repos) == 1 {
@@ -278,8 +250,6 @@ func startedLine(record *Record) string {
 	return "Run started for " + record.Key + " in " + strings.Join(where, ", ") + research
 }
 
-// leftAsItWas names the worktrees of the run a START replaces that the new run does not build
-// in: they stay on disk as they are, for the person to keep or remove.
 func (w *Work) leftAsItWas(had *Record, targets []Target) string {
 	if had == nil {
 		return ""
@@ -306,10 +276,6 @@ func (w *Work) leftAsItWas(had *Record, targets []Target) string {
 	return said.String() + "."
 }
 
-// sharedTarget is the target of a new run that builds where an old run's leg did: the same
-// repository in any case, or the same worktree. The one leg of a run from before Settings whose
-// repository nothing says (no record of it, no worktree to ask) built in the default
-// repository: the new run's first.
 func (w *Work) sharedTarget(had *Record, leg *Leg, targets []Target) (Target, bool) {
 	repo := w.repoOf(leg)
 	if repo == "" {
@@ -331,9 +297,6 @@ func (w *Work) sharedTarget(had *Record, leg *Leg, targets []Target) (Target, bo
 	return Target{}, false
 }
 
-// baseMoved refuses a new run over an old one, for each repository they share, whose branch was
-// cut from another base than runs start from there now. With several repositories each sentence
-// names its repository.
 func (w *Work) baseMoved(key string, had *Record, targets []Target) []string {
 	if w.deps.Dry {
 		return nil
@@ -373,7 +336,6 @@ func (w *Work) baseMoved(key string, had *Record, targets []Target) []string {
 	return moved
 }
 
-// unconfirmed asks to confirm a ticket assigned to someone else, or not in a to-do status.
 func unconfirmed(key string, ticket *js.Object) (Reply, bool) {
 	if js.Truthy(field(ticket, "assignee")) {
 		if !js.Truthy(field(ticket, "mine")) {
@@ -390,7 +352,6 @@ func unconfirmed(key string, ticket *js.Object) (Reply, bool) {
 	return Reply{}, false
 }
 
-// jsText is a ticket's field as a template literal writes it: undefined when it is absent.
 func jsText(ticket *js.Object, key string) string {
 	value, present := ticket.Get(key)
 	if !present {
@@ -421,10 +382,6 @@ func (w *Work) newRecord(key, model string, ticket *js.Object, targets []Target,
 	category := text(ticket, "statusCategory")
 	lower := strings.ToLower(key)
 
-	// Runs start from the branch Settings names (else the clone's default branch) and the PR
-	// goes back into it. Each worktree is a sibling of its clone, named for the clone and the
-	// ticket; the run records it, and cleanup removes the path the run recorded. Every leg's
-	// branch has the same name.
 	legs := make([]*Leg, 0, len(targets))
 	for _, target := range targets {
 		legs = append(legs, &Leg{
@@ -435,7 +392,6 @@ func (w *Work) newRecord(key, model string, ticket *js.Object, targets []Target,
 		})
 	}
 
-	// One repository has one session whatever was asked.
 	if len(legs) == 1 {
 		layout = layoutShared
 	}
@@ -453,7 +409,6 @@ func siblingOf(clone, lowerKey string) string {
 	return joinPath(dirOf(clone), baseOf(clone)+"-"+lowerKey)
 }
 
-// pipeline makes the worktrees, moves the ticket into progress and researches it.
 func (w *Work) pipeline(record *Record) {
 	w.running[record.Key] = true
 
@@ -471,8 +426,6 @@ func (w *Work) pipeline(record *Record) {
 	})
 }
 
-// pipelineRefusal is why the pipeline may not run: Open work off, a key not of a listed
-// project, or (not dry) a build problem.
 func (w *Work) pipelineRefusal(record *Record) error {
 	if !w.on() {
 		return textError(jira.Off)
@@ -510,9 +463,6 @@ func (w *Work) runPipeline(step *task, record *Record) error {
 		return err
 	}
 
-	// Atlassian can be turned off while a git call is out: the move and the research each
-	// refuse to call it then. A ticket that was to do goes into an in-progress status, whatever
-	// the workflow calls it.
 	if record.TicketCategory != nil {
 		if *record.TicketCategory == categoryNew {
 			w.moveJira(step, record, jira.MoveStarted())
@@ -526,10 +476,6 @@ func (w *Work) runPipeline(step *task, record *Record) error {
 	return w.research(step, record)
 }
 
-// makeWorktrees makes the worktree of every leg that has none yet, in order, so a Retry resumes
-// where the last try stopped and the worktrees already made stay. False when the pipeline stops
-// here: a leg failed (its error, naming the repository when the run has several) or the run
-// ended meanwhile (nil).
 func (w *Work) makeWorktrees(step *task, record *Record) (bool, error) {
 	for _, leg := range record.Repos {
 		if leg.WorktreeReady {
@@ -554,15 +500,11 @@ func (w *Work) makeWorktrees(step *task, record *Record) (bool, error) {
 }
 
 func (w *Work) makeWorktree(step *task, record *Record, leg *Leg) error {
-	// The branch it starts from is read from a record on disk: only a name git can take as one
-	// argument.
 	from, valid := settings.ParseBranch(leg.Base)
 	if !valid {
 		return textError(leg.Base + " is not a branch name")
 	}
 
-	// The clone is looked up again, never taken from the record: a repository that has left
-	// the allowlist is not fetched, and a changed setting is followed.
 	clone, problem := w.cloneOf(leg)
 	if problem != "" {
 		return textError(problem)
@@ -661,7 +603,6 @@ func moveWhat(move jira.Move) string {
 	return "its review status"
 }
 
-// moveJira moves the run's ticket; a failure is logged, never the run's.
 func (w *Work) moveJira(step *task, record *Record, move jira.Move) {
 	what := moveWhat(move)
 
@@ -693,7 +634,6 @@ func (w *Work) moveJira(step *task, record *Record, move jira.Move) {
 	w.moved(record, move, moved)
 }
 
-// reviewMove is whether a move is the one to the ticket's review status.
 func reviewMove(move jira.Move) bool {
 	if move.Named() {
 		return false
@@ -714,8 +654,6 @@ func (w *Work) moved(record *Record, move jira.Move, moved jira.Moved) {
 	record.TicketCategory = &category
 	w.record(moduleAtlassian, true, "Open work moved a Jira ticket")
 
-	// Jira answered the review move (moved, already there, or no single review status): it is
-	// made, and no later PR asks again.
 	if reviewMove(move) {
 		record.ReviewMoved = true
 	}
@@ -735,9 +673,6 @@ func (w *Work) moved(record *Record, move jira.Move, moved jira.Moved) {
 		record.JiraStatus)
 }
 
-// moveFailed logs a move that failed. A move stopped because the run was interrupted says
-// nothing about the connector, nor does one refused before any call; one the workflow refused
-// is the connector answering.
 func (w *Work) moveFailed(record *Record, what string, err error) {
 	if !live(record) {
 		return
@@ -759,8 +694,7 @@ func (w *Work) moveFailed(record *Record, what string, err error) {
 	w.log(record, logError, "Could not move "+record.Key+" to "+what+": "+err.Error())
 }
 
-// Cancel stops a run that is working: its helper runs are stopped, and the branch, the worktree
-// and a build session stay.
+// Cancel stops a run that is working.
 func (w *Work) Cancel(key string) Reply {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -813,8 +747,6 @@ func (w *Work) Retry(key string) Reply {
 		return conflict(key + " is " + record.State)
 	}
 
-	// An interrupted stage whose git call is still out is the same run: a second pipeline would
-	// race it, so wait for the first to end.
 	if w.running[key] {
 		return conflict("the last stage of " + key + " is still ending: try again in a moment")
 	}

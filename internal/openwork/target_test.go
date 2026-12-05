@@ -9,23 +9,15 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// Where a run may build, and which of those places a START chose: plain values in, plain values
-// out, with the clone lookup and the default branch read standing in for the disk.
-
-// targetWorld is what BuildTargets is given: the settings, the clones that exist and the default
-// branch each clone's git config names.
 type targetWorld struct {
 	allow        []string
 	clones       []string
 	buildRepo    string
 	base         string
 	baseBranches map[string]string
-	// seen are the repositories found on this machine, in the order found.
-	seen []string
-	// found are the clones on disk, by lowercase repository.
-	found map[string]string
-	// defaults are the default branches the clones name, by clone folder.
-	defaults map[string]string
+	seen         []string
+	found        map[string]string
+	defaults     map[string]string
 }
 
 func (world targetWorld) targets() []openwork.Target {
@@ -60,7 +52,6 @@ func (world targetWorld) targets() []openwork.Target {
 	return openwork.BuildTargets(current, world.seen, find, defaultOf)
 }
 
-// twoRepos is acme/* allowed, with clones of widgets and gadgets set in Settings and on disk.
 func twoRepos() targetWorld {
 	return targetWorld{
 		allow:        []string{"acme/*"},
@@ -274,8 +265,6 @@ func TestChooseTargetsReturnsTheChosenOnesOrEveryProblemAtOnce(t *testing.T) {
 	}
 }
 
-// seenWorld is an allowlist of patterns only, with nothing named in Settings, and clones on disk
-// of acme/a, acme/b and other/a; seen are the repositories found on this machine.
 func seenWorld(allow, seen []string) targetWorld {
 	return targetWorld{
 		allow: allow, clones: []string{}, buildRepo: "", base: "", baseBranches: nil, seen: seen,
@@ -351,8 +340,6 @@ func TestBuildTargetsListAtMostBuildReposMax(t *testing.T) {
 
 	same(t, "listed", len(seenWorld([]string{"acme/*"}, seen).targets()), openwork.MaxBuildRepos)
 
-	// The cap keeps the allowlist's order, not the order found: other/a, found first, is under
-	// the second pattern, after every acme repository.
 	world := seenWorld([]string{"acme/*", "other/*"}, append([]string{"other/a"}, seen...))
 	listed := world.targets()
 	same(t, "capped", len(listed), openwork.MaxBuildRepos)

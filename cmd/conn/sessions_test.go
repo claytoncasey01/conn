@@ -11,7 +11,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/secret"
 )
 
-// serveFor starts conn with an empty home and data folder and gives its address and secret.
 func serveFor(t *testing.T) (context.Context, served) {
 	t.Helper()
 
@@ -35,8 +34,6 @@ func serveFor(t *testing.T) (context.Context, served) {
 	return ctx, waitForPage(t, &stdout)
 }
 
-// call sends method path to the server as its own page does: from its own origin, with Conn's
-// header and the secret.
 func call(ctx context.Context, t *testing.T, method string, page served, path, body string) string {
 	t.Helper()
 
@@ -84,8 +81,6 @@ func flags(ctx context.Context, t *testing.T, page served) snapshotFlags {
 	return got
 }
 
-// TestSnapshotSetupFollowsTheAllowlist: with no settings file the snapshot says setup, and a PUT
-// of the repos section ends it at once (a saved setting moves the snapshot's version).
 func TestSnapshotSetupFollowsTheAllowlist(t *testing.T) {
 	t.Parallel()
 

@@ -4,15 +4,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// ResumeAtLaunch is the session that resumes, when Conn launches again, the build session that
-// ran in worktree for the run key at the last quit, and true; or false when this module would not
-// open it now. Only the run's own record is read: the session is the one RESUME SESSION opens
-// (ResumeSpec), and only when every check RESUME SESSION makes passes (Open work is on, the run
-// is building or has its PR open and nothing else changes it, worktree is one of its session
-// slots, launched and not cleaned up, the worktree exists, its repository is still allowed and
-// cloned, and no session runs there), and the slot's own Claude session id is a UUID: at launch
-// there is no falling back to the folder's last conversation. A session it gives starts the gap
-// a reopen leaves, so a RESUME SESSION before the session shows up opens no second one.
+// ResumeAtLaunch is the session that resumes a run's build session when Conn launches again.
 func (w *Work) ResumeAtLaunch(key, worktree string) (pty.Spec, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -50,7 +42,6 @@ func (w *Work) ResumeAtLaunch(key, worktree string) (pty.Spec, bool) {
 	return spec, true
 }
 
-// slotIn is the session slot of record whose worktree is worktree.
 func (w *Work) slotIn(record *Record, worktree string) (*Leg, bool) {
 	for _, slot := range w.sessionSlots(record) {
 		if slot.Worktree == worktree {
@@ -61,8 +52,6 @@ func (w *Work) slotIn(record *Record, worktree string) (*Leg, bool) {
 	return nil, false
 }
 
-// slotResumable is whether slot's session may be resumed at launch: launched and not cleaned
-// up, refused by none of the checks a reopen makes, and with a session id that is a UUID.
 func (w *Work) slotResumable(record *Record, slot *Leg) bool {
 	if slot.cleaned() {
 		return false

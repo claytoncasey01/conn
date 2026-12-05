@@ -9,32 +9,26 @@ import (
 	"github.com/claytoncasey01/conn/internal/prstatus"
 )
 
-// The dry run's steps, in ms.
 const (
-	dryBranchMs   = 900
-	dryMoveMs     = 700
-	dryAgentMs    = 1400
-	dryFindingsMs = 1200
-	dryChecks     = 5
-	prOpen        = "open"
-	reviewNeeded  = "REVIEW_REQUIRED"
-	reviewDone    = "APPROVED"
-	mergeBlocked  = "BLOCKED"
-	// The dry PR's polls: pending (two checks running), pending (one), green, approved; merged
-	// after that. Odd tickets fail their checks until FIX CHECKS.
+	dryBranchMs     = 900
+	dryMoveMs       = 700
+	dryAgentMs      = 1400
+	dryFindingsMs   = 1200
+	dryChecks       = 5
+	prOpen          = "open"
+	reviewNeeded    = "REVIEW_REQUIRED"
+	reviewDone      = "APPROVED"
+	mergeBlocked    = "BLOCKED"
 	dryPollFirst    = 0
 	dryPollPending  = 1
 	dryPollPassing  = 2
 	dryPollApproved = 3
 	dryPendingFirst = 2
 	dryOddTickets   = 2
-	// dryAhead and dryDirty are the dry build session's commits and changed files.
-	dryAhead = 3
-	dryDirty = 2
+	dryAhead        = 3
+	dryDirty        = 2
 )
 
-// dryPipeline is the whole pipeline on timers, touching nothing outside this process. Each step
-// waits, then stops if the run was cancelled meanwhile.
 func (w *Work) dryPipeline(step *task, record *Record) {
 	wait := func(ms int) bool {
 		step.outside(func() { w.deps.Sleep(w.ctx, time.Duration(ms)*time.Millisecond) })
@@ -125,8 +119,6 @@ func (w *Work) dryAsk(record *Record) {
 	w.log(record, logAsk, "2 questions need you")
 }
 
-// dryStatus is a leg's dry PR: pending, then green (or red on odd tickets until FIX CHECKS is
-// pressed), approved, merged. Each leg walks it on its own.
 func (w *Work) dryStatus(record *Record, leg *Leg) prstatus.Status {
 	polled := legKey(record.Key, leg.Repo)
 	poll := w.dryPolls[polled]
@@ -165,7 +157,6 @@ func (w *Work) dryStatus(record *Record, leg *Leg) prstatus.Status {
 	return status(prMerged, checks(checksPassing, 0), reviewDone, "")
 }
 
-// dryTickets are the dry run's sprint: synthetic, in the project PROJ.
 func dryTickets() []any {
 	parsed, err := js.Parse([]byte(dryList))
 	if err != nil {
@@ -177,7 +168,6 @@ func dryTickets() []any {
 	return tickets
 }
 
-// dryFindings are what the dry run's research settles and asks (KEY is the run's key).
 const dryFindings = `{"answered":[{"q":"Why does this happen?","a":"The export closes the ` +
 	`file before the last batch is written, so the final rows are lost.","src":"SLACK",` +
 	`"where":"#team, last week","conf":"HIGH"},{"q":"Which formats are in scope?","a":"Every ` +
@@ -191,7 +181,6 @@ const dryFindings = `{"answered":[{"q":"Why does this happen?","a":"The export c
 	`mentions both. The spec is silent.","answer":null,"choices":[{"id":"c1","label":"THE ` +
 	`ORIGINAL TIMESTAMP"},{"id":"c2","label":"THE TIME OF THE RETRY"}]}]}`
 
-// dryList is the dry run's sprint.
 const dryList = `[{"key":"PROJ-1","title":"Export saves an empty file when the range is ` +
 	`narrow","type":"Bug","status":"In Progress","statusCategory":"indeterminate","priority":` +
 	`"High","assignee":"Jane Doe","mine":true,"desc":"A narrow date range can save the export ` +

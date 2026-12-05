@@ -11,7 +11,6 @@ import (
 
 const openedID = pty.ID("000000000000000000000000000000cc")
 
-// openedRecorder is a recorder over a host whose one session, openedID, runs.
 func openedRecorder(t *testing.T) *hosted.Recorder {
 	t.Helper()
 
@@ -24,12 +23,10 @@ func openedRecorder(t *testing.T) *hosted.Recorder {
 	})
 }
 
-// opensInside is an opener that starts every session inside Conn as openedID.
 func opensInside(context.Context, pty.Spec) launch.Opened {
 	return launch.Opened{OK: true, HostedID: openedID}
 }
 
-// ownerOpened is the owner a session opened through open is recorded under.
 func ownerOpened(t *testing.T, recorder *hosted.Recorder, open launch.Opener) string {
 	t.Helper()
 
@@ -46,7 +43,6 @@ func ownerOpened(t *testing.T, recorder *hosted.Recorder, open launch.Opener) st
 	return records[0].Owner
 }
 
-// Each module's sessions are recorded under it, so the next launch hands each to its own check.
 func TestEachModulesSessionsAreRecordedUnderIt(t *testing.T) {
 	t.Parallel()
 
@@ -74,7 +70,6 @@ func TestEachModulesSessionsAreRecordedUnderIt(t *testing.T) {
 	}
 }
 
-// My PRs launches through Reviews' launch, with its own opener: its sessions are its own.
 func TestMyPrsLaunchesRecordUnderMyPrs(t *testing.T) {
 	t.Parallel()
 
@@ -87,8 +82,6 @@ func TestMyPrsLaunchesRecordUnderMyPrs(t *testing.T) {
 	}
 }
 
-// A resumed session is recorded under its record's owner, on its record's conversation, in its
-// record's place: the next quit records it for the same check.
 func TestAResumedSessionIsRecordedAsItsRecord(t *testing.T) {
 	t.Parallel()
 

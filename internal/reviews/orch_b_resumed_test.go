@@ -7,11 +7,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
-// bAppearMin is how long a launched session may take to appear, in minutes (appearMs).
 const bAppearMin = 5
 
-// launchedInStore is whether the store on disk still holds the harness's launch open, as the
-// next launch of Conn reads it to resume the review.
 func launchedInStore(run *bHarness) bool {
 	launch := run.launch()
 	if launch.SessionID == nil {
@@ -24,8 +21,6 @@ func launchedInStore(run *bHarness) bool {
 	return found
 }
 
-// relaunch is Conn launching again: its sessions stopped by the quit, the session list empty,
-// and the launch resuming its recorded sessions until settle.
 func (run *bHarness) relaunch() {
 	run.fakes.with(func(fakes *world) {
 		fakes.sessions = nil
@@ -33,8 +28,6 @@ func (run *bHarness) relaunch() {
 	})
 }
 
-// settle is the launch done resuming at minutes, with the resumed session back on its own
-// conversation and worktree.
 func (run *bHarness) settle(minutes float64, back bool) {
 	run.fakes.with(func(fakes *world) {
 		fakes.resuming = false
@@ -46,8 +39,6 @@ func (run *bHarness) settle(minutes float64, back bool) {
 	})
 }
 
-// A review a launch resumes is not closed while the launch resumes nor before its session can
-// register, so it stays open and resumes again at every later launch.
 func TestBAResumedReviewStaysOpenAcrossRelaunches(t *testing.T) {
 	t.Parallel()
 
@@ -68,8 +59,6 @@ func TestBAResumedReviewStaysOpenAcrossRelaunches(t *testing.T) {
 	}
 }
 
-// A session that does not come back once the launch has settled is gone: its launch is closed
-// after the time a session takes to appear.
 func TestBASessionNotBackAfterTheLaunchSettledIsClosed(t *testing.T) {
 	t.Parallel()
 
@@ -84,8 +73,6 @@ func TestBASessionNotBackAfterTheLaunchSettledIsClosed(t *testing.T) {
 	bClosedAtMin(t, run.launch(), 2+bAppearMin)
 }
 
-// While a launch resumes, and until its sessions have had the time to appear, REVIEW opens no
-// second review beside one that may be coming back.
 func TestBNoSecondReviewWhileTheLaunchMayResumeOne(t *testing.T) {
 	t.Parallel()
 
@@ -110,8 +97,6 @@ func TestBNoSecondReviewWhileTheLaunchMayResumeOne(t *testing.T) {
 	}
 }
 
-// A review whose launch was closed before the launch of Conn is not one it resumes: REVIEW
-// opens a new one while the launch resumes.
 func TestBAClosedReviewIsNotHeldWhileTheLaunchResumes(t *testing.T) {
 	t.Parallel()
 

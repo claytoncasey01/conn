@@ -11,30 +11,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// What the defence against a command that draws a fake frame relies on about the terminal
-// renderer:
-//
-// VERIFIED (captured from real sessions):
-//   - every row of a multi-line command is drawn with the ` │ ` prefix, even rows that look like
-//     rules, dotted rules or `Do you want to proceed?`;
-//   - the frame's rules and dotted rules start at column 0 (title, description, question and
-//     options at one space);
-//   - the real permission dialog ends with its footer followed by one full-width rule (and blank
-//     rows); in a named session that border carries the name near its right end;
-//   - in the transcript view a wrapped, over-long command row continues indented, not at
-//     column 0.
-//
-// ASSUMED (not captured from a permission dialog):
-//   - the question picker's footer is followed by the same one bottom rule;
-//   - wrapped rows inside a permission dialog's command are also indented, not at column 0;
-//   - a \r or an escape sequence in a command cannot put a rule at column 0;
-//   - an Edit or Write permission draws its content inside its own frame (such a screen is
-//     unknown here, since it has no dotted pair);
-//   - a digit picks the numbered option whatever row the picker's cursor is on. The id ignores
-//     the ❯ by design; only the numbered options are ever offered, never `Type something.`.
-//
-// The caller should read at least 80 lines of screen, so the real top rule stays in view for a
-// long command; a screen whose top rule has scrolled off is unknown.
+// The renderer prefixes every row of a command with ` │ `, so a command cannot draw a frame rule.
 
 // Ask kinds.
 const (
@@ -72,8 +49,7 @@ type Option struct {
 	Role  string `json:"role"`
 }
 
-// Ask is what a waiting session's screen asks. ID names this exact prompt (a click is honoured
-// only while the screen still shows it); Since is when the store first saw it, 0 from the parser.
+// Ask is what a waiting session's screen asks.
 type Ask struct {
 	Kind    string   `json:"kind"`
 	ID      string   `json:"id"`
@@ -83,12 +59,9 @@ type Ask struct {
 	Since   float64  `json:"since"`
 }
 
-// squash is the text with each run of whitespace one space, trimmed.
 func squash(text string) string { return js.Trim(js.CollapseSpace(text)) }
 
-// ID names one prompt. Every wrapped or padded variant of the same screen squashes to the same
-// words, so it hashes alike; a different command, question, option or stamp does not. The ❯ is
-// never part of the input, so moving it does not change the id.
+// ID names one prompt.
 func ID(kind, title, text string, options []Option, statusStamp float64) string {
 	rows := make([]any, 0, len(options))
 	for _, option := range options {
@@ -108,10 +81,8 @@ func build(kind, title, text string, options []Option, statusStamp float64) *Ask
 	}
 }
 
-// isRule is /^─{10,}\s*$/: a whole-line rule from column 0.
 func isRule(line string) bool { return wholeRun(line, ruleChar) }
 
-// isDotted is /^╌{10,}\s*$/.
 func isDotted(line string) bool { return wholeRun(line, dottedChar) }
 
 func wholeRun(line string, char rune) bool {
@@ -123,8 +94,6 @@ func wholeRun(line string, char rune) bool {
 	return js.Trim(line[count*utf8.RuneLen(char):]) == ""
 }
 
-// isBorder is /^─{10,}(?: [^─\r\n]{1,80} ─+)?\s*$/: the rule under a footer, which may carry
-// the session's name near its right end.
 func isBorder(line string) bool {
 	count := leadingRun(line, ruleChar)
 	if count < minRule {
@@ -163,7 +132,6 @@ func isBorder(line string) bool {
 	return !strings.ContainsAny(label, string(ruleChar)+"\r\n")
 }
 
-// isHeader is /^\s*(←\s*)?[☐☒]\s/: a question's tab line.
 func isHeader(line string) bool {
 	rest := trimSpace(line)
 	if after, found := strings.CutPrefix(rest, "←"); found {
@@ -182,7 +150,6 @@ func isHeader(line string) bool {
 	return js.IsSpace(next)
 }
 
-// isWant is /^ ?Do you want\b/.
 func isWant(line string) bool {
 	rest := strings.TrimPrefix(line, " ")
 	if !strings.HasPrefix(rest, wantText) {
@@ -217,7 +184,6 @@ func wordByte(char byte) bool {
 	return false
 }
 
-// option reads /^\s*(❯\s*)?(\d+)\.\s/: an option's key and the line after the match.
 func option(line string) (string, string, bool) {
 	rest := trimSpace(line)
 	if after, found := strings.CutPrefix(rest, string(inputChar)); found {
@@ -264,18 +230,12 @@ func isOption(line string) bool {
 
 func isFooter(line string) bool { return strings.Contains(line, footerText) }
 
-// parsed is one option as read: its key, its lines, and whether a full-width rule sits right
-// above its row.
 type parsed struct {
 	key   string
 	lines []string
 	ruled bool
 }
 
-// optionBlock is ONE contiguous block of numbered options starting at start: numbered rows plus
-// the indented lines that continue them. It ends at the first line that is neither. With
-// allowRule a single full-width rule may sit between two rows (the picker draws one above
-// `Chat about this`). end is the first line after the block.
 func optionBlock(lines []string, start int, allowRule bool) ([]parsed, int, bool) {
 	if !isOption(at(lines, start)) {
 		return nil, 0, false
@@ -331,8 +291,6 @@ func optionBlock(lines []string, start int, allowRule bool) ([]parsed, int, bool
 	return options, index, true
 }
 
-// continues is whether a line carries on the option above: text, not a rule, indented past the
-// option's digit.
 func continues(line string, digitAt int) bool {
 	if js.Trim(line) == "" {
 		return false
@@ -359,7 +317,6 @@ func isASCIIDigit(char rune) bool {
 
 func notSpace(char rune) bool { return !js.IsSpace(char) }
 
-// at is lines[index], or "" past either end.
 func at(lines []string, index int) string {
 	if index < 0 {
 		return ""
@@ -372,7 +329,6 @@ func at(lines []string, index int) string {
 	return lines[index]
 }
 
-// consecutive is whether the keys run 1, 2, 3 ... with no gap and no repeat.
 func consecutive(options []parsed) bool {
 	for index, option := range options {
 		number, err := strconv.ParseFloat(option.key, 64)
@@ -388,7 +344,6 @@ func consecutive(options []parsed) bool {
 	return true
 }
 
-// onlyFooter is whether, after the options, only the dialog footer follows (blank lines aside).
 func onlyFooter(lines []string, end int) bool {
 	rest := []string{}
 
@@ -415,7 +370,6 @@ func lastRuleBefore(lines []string, end int) int {
 	return -1
 }
 
-// gutter is l.replace(/^ /, ”).trimEnd().
 func gutter(line string) string {
 	return strings.TrimRightFunc(strings.TrimPrefix(line, " "), js.IsSpace)
 }
@@ -442,8 +396,6 @@ func trimBlank(lines []string) []string {
 	return lines[first:end]
 }
 
-// withoutCursor is l.replace(/^(\s*)❯\s*/, '$1'): the ❯ and the spaces after it dropped, the
-// indentation kept.
 func withoutCursor(line string) string {
 	rest := trimSpace(line)
 
@@ -455,8 +407,6 @@ func withoutCursor(line string) string {
 	return line[:len(line)-len(rest)] + trimSpace(after)
 }
 
-// shown is the lines as the page shows an unread dialog: no cursor, no gutter, no blank edges,
-// at most 20 lines and 1500 UTF-16 units.
 func shown(lines []string) string {
 	cleaned := make([]string, 0, len(lines))
 	for _, line := range lines {
@@ -468,8 +418,6 @@ func shown(lines []string) string {
 	return js.Cut(strings.Join(kept[:min(len(kept), maxLines)], "\n"), maxChars)
 }
 
-// unknownText is what a dialog this does not read says: the area under the rule above its anchor
-// (from), or without one the area under the last full-width rule, never the whole screen.
 func unknownText(lines []string, from int) string {
 	last := from
 	if last < 0 {
@@ -491,9 +439,7 @@ func unknown(lines []string, statusStamp float64, from int) *Ask {
 	return build(KindUnknown, "", unknownText(lines, from), []Option{}, statusStamp)
 }
 
-// Unread is what a waiting session's screen says when it is not a dialog this package reads
-// (Parse gave nothing): the bottom of the screen as plain text, with no options, so the page can
-// show it and offer the terminal rather than say nothing.
+// Unread is what a waiting session's screen says when it is not a dialog this package reads.
 func Unread(screen string, statusStamp float64) *Ask {
 	lines := strings.Split(screen, "\n")
 	lines = dropBorder(trimTail(lines))
@@ -503,7 +449,6 @@ func Unread(screen string, statusStamp float64) *Ask {
 		return found
 	}
 
-	// Nothing under the last rule: show the bottom lines instead, never an empty text.
 	cleaned := make([]string, 0, len(lines))
 	for _, line := range lines {
 		cleaned = append(cleaned, gutter(withoutCursor(line)))
@@ -527,8 +472,6 @@ func trimTail(lines []string) []string {
 	return lines
 }
 
-// dropBorder drops the bottom border that directly follows a footer line (blank lines may sit
-// around it). Anything else is left.
 func dropBorder(lines []string) []string {
 	if len(lines) <= 1 {
 		return lines
@@ -550,8 +493,6 @@ func dropBorder(lines []string) []string {
 	return rest
 }
 
-// commandLine is a command's own line: exactly the 3-character ` │ ` prefix of a multi-line
-// command dropped, or the one-space gutter of a single line; its own indentation stays.
 func commandLine(line string) string {
 	switch {
 	case strings.HasPrefix(line, commandBar):

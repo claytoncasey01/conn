@@ -23,26 +23,18 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// The lifecycle of the hosted sessions across a quit and a launch, with History as the owner:
-// its archive is a file in the data folder, so a launch's owner check runs on real state.
-
 const (
 	claudeProgram = "/opt/conn-test/bin/claude"
-	// lifeWait bounds each wait of the lifecycle tests.
-	lifeWait = 10 * time.Second
-	// pidLifeFirst is the first process id a lifecycle fake reports.
-	pidLifeFirst = 7000
-	lifeFileMode = 0o600
-	lifeDirMode  = 0o700
+	lifeWait      = 10 * time.Second
+	pidLifeFirst  = 7000
+	lifeFileMode  = 0o600
+	lifeDirMode   = 0o700
 )
 
-// archived is one session History holds: its id, name and folder.
 type archived struct {
 	id, name, folder string
 }
 
-// lifeWorld is a data folder whose settings allow acme/* with GitHub off (nothing polls), and
-// whose History holds sessions, each in a folder of acme/widgets with its transcript.
 type lifeWorld struct {
 	env      map[string]string
 	sessions []archived
@@ -84,8 +76,6 @@ func writeLifeFile(t *testing.T, path, text string) {
 	}
 }
 
-// widgetsFolder is a new folder whose origin is acme/widgets, by its real path, as claude records
-// its folder (History resumes only in a folder reached through no link).
 func widgetsFolder(t *testing.T) string {
 	t.Helper()
 
@@ -94,8 +84,6 @@ func widgetsFolder(t *testing.T) string {
 		t.Fatal(err)
 	}
 
-	// Private whatever the umask, as Conn's own folders are: a test folder another user could
-	// write would rightly be refused.
 	err = os.Chmod(base, 0o700)
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +96,6 @@ func widgetsFolder(t *testing.T) string {
 	return folder
 }
 
-// archive puts the world's sessions in History, each with a transcript.
 func (w lifeWorld) archive(t *testing.T) {
 	t.Helper()
 
@@ -138,7 +125,6 @@ func (w lifeWorld) archive(t *testing.T) {
 	}
 }
 
-// record is the record of the index-th session as the last launch would have left it.
 func (w lifeWorld) record(index int) hosted.Record {
 	session := w.sessions[index]
 
@@ -148,7 +134,6 @@ func (w lifeWorld) record(index int) hosted.Record {
 	}
 }
 
-// resumeSpec is what History's RESUME opens for the index-th session.
 func (w lifeWorld) resumeSpec(index int) pty.Spec {
 	session := w.sessions[index]
 	name := session.name
@@ -162,8 +147,6 @@ func (w lifeWorld) resumeSpec(index int) pty.Spec {
 
 func (w lifeWorld) data() string { return w.env["CONN_DATA"] }
 
-// lifeProgram is a hosted fake: it runs until it is stopped or ends by itself, and when it is
-// stopped it says whether the record named its session then.
 type lifeProgram struct {
 	pid    int
 	output chan []byte
@@ -171,7 +154,6 @@ type lifeProgram struct {
 	exited chan struct{}
 	end    sync.Once
 	shut   sync.Once
-	// atStop is called once, at the first stop.
 	atStop func()
 }
 
@@ -221,20 +203,15 @@ func (p *lifeProgram) Close() error {
 	return nil
 }
 
-// exit ends the program by itself, as a session that ended before the quit.
 func (p *lifeProgram) exit() { p.end.Do(func() { close(p.exited) }) }
 
-// spawns is a launch's host: every spec it was asked to start, and each program it started.
 type spawns struct {
-	mu       sync.Mutex
-	specs    []pty.Spec
-	programs []*lifeProgram
-	// recordAtStop is, for each program stopped, whether the record named a session in its
-	// folder when it was stopped.
+	mu           sync.Mutex
+	specs        []pty.Spec
+	programs     []*lifeProgram
 	recordAtStop []bool
 	data         string
-	// atSpawn is called at each spawn, when it is set.
-	atSpawn func()
+	atSpawn      func()
 }
 
 func newSpawns(data string) *spawns {
@@ -266,9 +243,7 @@ func (s *spawns) spawn(spec pty.Spec) (pty.Process, error) {
 	return program, nil
 }
 
-// stopped notes whether the record names a session in folder now.
 func (s *spawns) stopped(folder string) {
-	// A record that cannot be read names nothing: Read returns no records with its error.
 	records, _ := hosted.Read(s.data)
 	named := slices.ContainsFunc(records, func(record hosted.Record) bool {
 		return record.Dir == folder
@@ -287,7 +262,6 @@ func (s *spawns) started() []pty.Spec {
 	return slices.Clone(s.specs)
 }
 
-// launch starts a Conn on world over spawned, and is it and what quits it.
 func launch(t *testing.T, world lifeWorld, spawned *spawns) (*app.Server, func()) {
 	t.Helper()
 
@@ -311,7 +285,6 @@ func launch(t *testing.T, world lifeWorld, spawned *spawns) (*app.Server, func()
 
 	t.Cleanup(quit)
 
-	// The launch serves at once and resumes while it serves: the tests look once it is done.
 	select {
 	case <-server.Resumed():
 	case <-time.After(testtime.Scaled(lifeWait)):
@@ -349,7 +322,6 @@ func sameSpecs(t *testing.T, got, want []pty.Spec) {
 	}
 }
 
-// specLines are specs as text to compare: each one's folder and arguments.
 func specLines(specs []pty.Spec) []string {
 	lines := make([]string, 0, len(specs))
 	for _, spec := range specs {
@@ -359,7 +331,6 @@ func specLines(specs []pty.Spec) []string {
 	return lines
 }
 
-// snapshotResumed is the resumed sessions the page's snapshot lists.
 func snapshotResumed(t *testing.T, server *app.Server) []hosted.Resumed {
 	t.Helper()
 

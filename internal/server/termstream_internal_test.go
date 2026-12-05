@@ -12,13 +12,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// errBroken is a failure the terminal does not know.
 var errBroken = errors.New("broken")
 
-// The host's answer to input or a resize decides whether the terminal goes on: a program that
-// has ended (its end is reported on the output side), is not taking input, or is no longer held
-// leaves the terminal open; a size out of range closes it as the client's fault; anything else
-// is the server's failure.
 func TestOutcomeOfTheHostsAnswer(t *testing.T) {
 	t.Parallel()
 
@@ -37,7 +32,6 @@ func TestOutcomeOfTheHostsAnswer(t *testing.T) {
 			"a size out of range", fmt.Errorf("resizing: %w", pty.ErrInvalidSize),
 			websocket.StatusPolicyViolation, false,
 		},
-		// The host turns these into ErrEnded and ErrInputBlocked; unturned, they are failures.
 		{
 			"an EIO the host did not turn", fmt.Errorf("w: %w", syscall.EIO),
 			websocket.StatusInternalError, false,
@@ -65,7 +59,6 @@ func TestOutcomeOfTheHostsAnswer(t *testing.T) {
 	}
 }
 
-// How a terminal ends once its viewer's Output has closed follows from why the host closed it.
 func TestTheEndOfOutputFollowsTheHostsReason(t *testing.T) {
 	t.Parallel()
 

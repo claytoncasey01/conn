@@ -11,9 +11,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// The dry run (CONN_WORK_DRY): the whole pipeline on timers, touching nothing outside this
-// process, from START to a merged PR, the ticket move and the cleanup.
-
 func TestTheDryRunFollowsThePipelineToAMergedPR(t *testing.T) {
 	t.Parallel()
 
@@ -29,8 +26,6 @@ func TestTheDryRunFollowsThePipelineToAMergedPR(t *testing.T) {
 	until(t, "the questions", func() bool { return made.state("PROJ-2") == "asking" })
 	same(t, "answers", made.work.Answer("PROJ-2", body(t, `{"q1":"c1","q2":"own words"}`)).Code,
 		200)
-	// The build's dry session has opened before Resume is pressed: a press made while it is
-	// still opening starts none of its own.
 	made.work.Settle()
 
 	lead := made.record("PROJ-2").Repos[0]
@@ -71,8 +66,6 @@ func TestTheDryRunFollowsThePipelineToAMergedPR(t *testing.T) {
 	same(t, "a dry session for the build and for the resume", made.count("dry-session"), 2)
 }
 
-// TestADryResumeReusesItsRunningSession: Resume in a dry run opens no second session while the
-// run's dry session still runs, so presses cannot fill the host.
 func TestADryResumeReusesItsRunningSession(t *testing.T) {
 	t.Parallel()
 
@@ -99,9 +92,6 @@ func TestADryResumeReusesItsRunningSession(t *testing.T) {
 	same(t, "one dry session", made.count("dry-session"), 1)
 }
 
-// TestADryResumeWhileOneOpensOpensNoSecond: a press of Resume while another press's dry session
-// is still being opened (the lock let go for the host) opens no second one, as one that runs
-// does not.
 func TestADryResumeWhileOneOpensOpensNoSecond(t *testing.T) {
 	t.Parallel()
 
@@ -147,8 +137,6 @@ func TestADryResumeWhileOneOpensOpensNoSecond(t *testing.T) {
 	same(t, "one dry session opened by the presses", made.count("dry-session"), 2)
 }
 
-// TestADryOpenThatFailedLeavesTheSlotFree: a dry session that could not be opened leaves
-// nothing marked, so the next Resume opens one.
 func TestADryOpenThatFailedLeavesTheSlotFree(t *testing.T) {
 	t.Parallel()
 
@@ -176,8 +164,6 @@ func TestADryOpenThatFailedLeavesTheSlotFree(t *testing.T) {
 	same(t, "the failed open, then the resume's", made.count("dry-session"), 2)
 }
 
-// TestADryOpenWithNoHostedIDLeavesTheSlotFree: an open that says it started but names no hosted
-// session leaves nothing that reads as still opening, so the next Resume opens one.
 func TestADryOpenWithNoHostedIDLeavesTheSlotFree(t *testing.T) {
 	t.Parallel()
 
@@ -200,11 +186,8 @@ func TestADryOpenWithNoHostedIDLeavesTheSlotFree(t *testing.T) {
 	same(t, "the build's open, then the resume's", made.count("dry-session"), 2)
 }
 
-// secondPressWait is how long a second press may take to answer without opening anything.
 const secondPressWait = 5 * time.Second
 
-// TestTheDryRunOpensItsSessionOnlyInsideConn: set to open sessions elsewhere, the dry run opens
-// no session at all, as before there was one inside Conn.
 func TestTheDryRunOpensItsSessionOnlyInsideConn(t *testing.T) {
 	t.Parallel()
 

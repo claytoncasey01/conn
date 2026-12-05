@@ -12,14 +12,11 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// refreshCount is the REFRESH presses counted: seq is the last one pressed, done the last one
-// whose poll (and scan) has finished.
 type refreshCount struct {
 	Seq  int `json:"seq"`
 	Done int `json:"done"`
 }
 
-// viewSources are which review sources are on, so the page can say what it lists.
 type viewSources struct {
 	Requested bool     `json:"requested"`
 	Channels  []string `json:"channels"`
@@ -27,8 +24,7 @@ type viewSources struct {
 	AllOpen   bool     `json:"allOpen"`
 }
 
-// LegacyReview is an old record the migration could not place: the newest launch's clone
-// folder is the hint.
+// LegacyReview is an old record the migration could not place.
 type LegacyReview struct {
 	Number float64 `json:"number"`
 	Folder *string `json:"folder"`
@@ -37,7 +33,6 @@ type LegacyReview struct {
 
 // View is the Reviews tab's state, as the snapshot carries it.
 type View struct {
-	// Channel is the chosen channels joined for display ("" when the channel scan is off).
 	Channel        string          `json:"channel"`
 	Enabled        bool            `json:"enabled"`
 	DisabledReason *string         `json:"disabledReason"`
@@ -58,7 +53,6 @@ type View struct {
 	Legacy         []LegacyReview  `json:"legacy"`
 }
 
-// dryView is the fixed view of a dry run: it has no store, failures or pause to show.
 type dryView struct {
 	Channel        string         `json:"channel"`
 	Enabled        bool           `json:"enabled"`
@@ -77,7 +71,6 @@ type dryView struct {
 	Legacy         []LegacyReview `json:"legacy"`
 }
 
-// rowFor is a PR's row, against its record (a fresh one when there is none).
 func (r *Reviews) rowFor(
 	pull *PR, now float64, live map[string]*RowSession, sources Sources,
 ) *Row {
@@ -106,9 +99,6 @@ func (r *Reviews) rowFor(
 	}, key)
 }
 
-// shownSources are the sources the page lists by now: a Slack source whose last read failed
-// lists nothing until a read succeeds. The records stay, so its rows come back with the next good
-// scan.
 func (r *Reviews) shownSources(current *settings.Settings) Sources {
 	src := SourcesOf(current)
 
@@ -123,8 +113,6 @@ func (r *Reviews) shownSources(current *settings.Settings) Sources {
 	return src
 }
 
-// disabledReason says why the tab is off: in setup, while GitHub is off, and while GitHub has
-// never been read at all.
 func (r *Reviews) disabledReason(current *settings.Settings) *string {
 	if r.deps.Settings.Setup() {
 		why := "No repositories are allowed yet. Choose them in Settings."
@@ -145,7 +133,6 @@ func (r *Reviews) disabledReason(current *settings.Settings) *string {
 	return nil
 }
 
-// legacy are the old records the migration could not place, newest first.
 func (r *Reviews) legacy() []LegacyReview {
 	out := []LegacyReview{}
 
@@ -194,8 +181,6 @@ func (r *Reviews) legacy() []LegacyReview {
 	return out
 }
 
-// liveSessions are the review sessions by key: the one its launch record names, never one found
-// by its name.
 func (r *Reviews) liveSessions() map[string]*RowSession {
 	out := map[string]*RowSession{}
 	live := r.deps.Sessions()
@@ -277,8 +262,6 @@ func (r *Reviews) view(now float64, current *settings.Settings, refresh refreshC
 	return view
 }
 
-// rows are the rows the page lists, checked against the list as it is now: a repo removed a
-// moment ago is gone from the page at once.
 func (r *Reviews) rows(now float64, current *settings.Settings) []*Row {
 	rows := []*Row{}
 	if !r.githubOn(current) {
@@ -314,8 +297,6 @@ func (r *Reviews) rows(now float64, current *settings.Settings) []*Row {
 	return rows
 }
 
-// dryView is the fixed view for a dry run: every state, both kinds of re-ask, a bot, a merged
-// PR, an UPDATED one, two repos and one with no clone. No gh, Slack or file.
 func (r *Reviews) dryView(now float64, refresh refreshCount) dryView {
 	hour := float64(dryHourMs)
 	rows := dryRows(now, hour)

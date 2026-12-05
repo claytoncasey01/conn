@@ -19,8 +19,6 @@ var (
 	errTimedOut   = errors.New("timed out after 60s")
 )
 
-// fakeRun answers a probe's run with structured (a JSON text) or err, after reporting the
-// connectors in auth as signed out. It keeps the options it was given.
 type fakeRun struct {
 	structured string
 	err        error
@@ -175,8 +173,6 @@ func TestConnectorProbeRunsOneReadTool(t *testing.T) {
 	}
 }
 
-// TestConnectorProbeCommandLine holds each probe's whole command line and prompt in a golden
-// file. CONN_UPDATE_GOLDEN=1 rewrites them.
 func TestConnectorProbeCommandLine(t *testing.T) {
 	t.Parallel()
 

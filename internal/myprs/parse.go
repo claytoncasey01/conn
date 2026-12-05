@@ -8,16 +8,14 @@ import (
 	"github.com/claytoncasey01/conn/internal/repos"
 )
 
-// sameLogin compares two logins whatever their case, as their toLowerCase compares:
-// strings.EqualFold also folds letters lowercasing leaves apart (a long s and an s).
+// sameLogin lowercases as the page does: strings.EqualFold folds more letters.
 func sameLogin(first, second string) bool {
 	lower := strings.ToLower(first)
 
 	return lower == strings.ToLower(second)
 }
 
-// IsOwnAsk is whether an issue comment is Conn's own Greptile ask: written by me (any case) and
-// saying exactly the trigger.
+// IsOwnAsk is whether an issue comment is Conn's own Greptile ask.
 func IsOwnAsk(comment Comment, me, trigger string) bool {
 	if me == "" {
 		return false
@@ -30,9 +28,7 @@ func IsOwnAsk(comment Comment, me, trigger string) bool {
 	return js.Trim(comment.Body) == trigger
 }
 
-// ParsePRs reads a `gh api graphql` answer as PRs. A malformed node is dropped; anything that is
-// not a search result gives none. me is the login whose Greptile asks (trigger) are left out of
-// LastCommentAt.
+// ParsePRs reads a `gh api graphql` answer as PRs, dropping a malformed node.
 func ParsePRs(answer any, me, trigger string) []*PR {
 	out := []*PR{}
 
@@ -45,7 +41,6 @@ func ParsePRs(answer any, me, trigger string) []*PR {
 	return out
 }
 
-// searchNodes are the search nodes of an answer; nil when it has no search result.
 func searchNodes(answer any) []any {
 	found, _ := field(field(field(answer, "data"), "search"), "nodes").([]any)
 
@@ -58,16 +53,12 @@ func hasSearch(answer any) bool {
 	return found
 }
 
-// prHead are the fields of a PR that must all be there, or it is not listed.
 type prHead struct {
 	repo, title, url, headRef, headSha, baseRef string
 	number, createdAt, updatedAt                float64
 }
 
 func readHead(pull *js.Object) (prHead, bool) {
-	// The name as GitHub sent it must already be one by the grammar: cleaning first could turn a
-	// lookalike (a bidi or zero-width character inside it) into a valid name. Every later use of
-	// the repo (a path, a prompt, a write) trusts this check.
 	repo, _ := text(field(field(pull, "repository"), "nameWithOwner"))
 	if !repos.IsName(repo) {
 		return prHead{}, false
@@ -161,9 +152,8 @@ func parseOne(value any, login, trigger string) *PR {
 		HeadRef: head.headRef, HeadSha: head.headSha, HeadDate: headDate,
 		BaseRef:       head.baseRef,
 		DefaultBranch: defaultBranch(pull),
-		// A head repository that is gone (a deleted fork) is a fork too.
-		Fork:    isFork(headRepo, head.repo),
-		Threads: threads, Reviews: reviews, Comments: comments, Partial: partial(pull),
+		Fork:          isFork(headRepo, head.repo),
+		Threads:       threads, Reviews: reviews, Comments: comments, Partial: partial(pull),
 	}
 }
 
@@ -171,6 +161,7 @@ func defaultBranch(pull *js.Object) *string {
 	return textOrNil(field(field(field(pull, "repository"), "defaultBranchRef"), "name"))
 }
 
+// isFork counts a head repository that is gone, a deleted fork, as a fork.
 func isFork(headRepo *string, repo string) bool {
 	if headRepo == nil {
 		return true
@@ -211,8 +202,6 @@ func eachReview(value any) []Review {
 	return out
 }
 
-// lastCommentAt is the newest comment, review or thread; Conn's own ask is not a comment anyone
-// made to me: it would put every PR just asked about at the top.
 func lastCommentAt(comments []Comment, reviews []Review, threads []Thread, login,
 	trigger string,
 ) float64 {
@@ -244,8 +233,6 @@ func lastCommentAt(comments []Comment, reviews []Review, threads []Thread, login
 	return newest
 }
 
-// partial is whether what the rules read may be short. Without GitHub's word on older threads,
-// a full page may have been cut (counted before any thread is dropped as unreadable).
 func partial(pull *js.Object) bool {
 	for _, key := range []string{"reviewThreads", "reviews", "comments", "firstComments"} {
 		if !answered(field(pull, key)) {
@@ -261,8 +248,6 @@ func partial(pull *js.Object) bool {
 	return len(nodes(threads)) >= ThreadsLast
 }
 
-// parseThreadInfo reads a `gh api graphql` answer as a review thread with its PR; nil when it is
-// not one.
 func parseThreadInfo(answer any) *ThreadInfo {
 	thread := object(field(field(answer, "data"), "node"))
 	pull := object(field(thread, "pullRequest"))
@@ -326,10 +311,7 @@ func isFinite(value float64) bool {
 	return !math.IsInf(value, 0)
 }
 
-// SearchFor is the search text for one pattern: `owner/*` is every repo of the owner (`user:`
-// matches an organization's repos too, as `gh search --owner` relies on), `owner/repo` is that
-// repo. False for anything that is not a pattern by the allowlist's grammar, so no text of
-// unknown shape ever reaches a search string.
+// SearchFor is the search text for one pattern, false for anything that is not one.
 func SearchFor(login, pattern string) (string, bool) {
 	var scope string
 
@@ -340,6 +322,7 @@ func SearchFor(login, pattern string) (string, bool) {
 			return "", false
 		}
 
+		// user: matches an organization's repos too, as `gh search --owner` relies on.
 		scope = "user:" + owner
 	case repos.IsName(pattern):
 		scope = "repo:" + pattern
@@ -350,8 +333,7 @@ func SearchFor(login, pattern string) (string, bool) {
 	return searchText + login + " " + scope, true
 }
 
-// SearchPatterns are the patterns one search each is made for: lowercase, a repeat once, and no
-// `owner/repo` that an `owner/*` already covers.
+// SearchPatterns are the patterns one search each is made for.
 func SearchPatterns(patterns []string) []string {
 	all := []string{}
 	seen := map[string]bool{}

@@ -17,7 +17,6 @@ var (
 	errRateLimited = errors.New("rate limited")
 )
 
-// ghSaidError is an error in gh's own words, which start with a capital.
 type ghSaidError string
 
 func (g ghSaidError) Error() string { return string(g) }

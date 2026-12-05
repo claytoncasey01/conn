@@ -1,8 +1,5 @@
 package reviews_test
 
-// The DM scan: its own schedule and cursor, its own error, and a signed-out Slack shared with the
-// channel scan, from a refresh pressed while GitHub is off.
-
 import (
 	"testing"
 
@@ -240,13 +237,11 @@ func TestOrchCFailedDMScanSetsDMErrorAndKeepsTheCursor(t *testing.T) {
 	tickAndSettle(tab)
 	cIs(t, "DM scans before its interval", len(cDMs(fakes)), 2)
 
-	// A plain error is a failure too.
 	fakes.advance(cDMScanMs)
 	fakes.with(func(state *world) { state.dmResult = cDMFails(errCPlain) })
 	tickAndSettle(tab)
 	cIs(t, "dmError", cText(view(t, tab).DMError), "plain")
 
-	// The next success clears it and moves the cursor to 15 minutes before that run started.
 	fakes.advance(cDMScanMs)
 	fakes.with(func(state *world) { state.dmResult = cDMOnly() })
 	tickAndSettle(tab)
@@ -292,7 +287,6 @@ func TestOrchCDMSuccessWhileSignedOutMakesSlackOK(t *testing.T) {
 	cIs(t, "slack", view(t, tab).Slack, "needs-auth")
 	cIs(t, "dmError", cText(view(t, tab).DMError), "<null>")
 
-	// A failure changes nothing.
 	fakes.advance(cDMScanMs)
 	fakes.with(func(state *world) { state.dmResult = cDMFails(errCBoom) })
 	tickAndSettle(tab)
@@ -337,7 +331,6 @@ func TestOrchCDMSuccessResetsTheSignedOutWait(t *testing.T) {
 	fakes.with(func(state *world) { state.scanResult = cPosts(cPost(7)) })
 	tickAndSettle(tab)
 
-	// Three signed-out DM runs in a row: the waits double (3, 6, 12 minutes).
 	fakes.with(func(state *world) { state.dmResult = cDMFails(cSlackOut(cSignedOut)) })
 
 	for range 3 {
@@ -352,8 +345,6 @@ func TestOrchCDMSuccessResetsTheSignedOutWait(t *testing.T) {
 	tickAndSettle(tab)
 	cIs(t, "slack", view(t, tab).Slack, "ok")
 
-	// Signed out again: the first wait is a poll interval again, so the DM scan is not pushed
-	// past its own 10 minutes.
 	fakes.with(func(state *world) { state.dmResult = cDMFails(cSlackOut(cSignedOut)) })
 	fakes.advance(cDMScanMs)
 	tickAndSettle(tab)
@@ -373,9 +364,6 @@ func TestOrchCSignedOutDMScanBacksOffWithTheChannelScan(t *testing.T) {
 	tickAndSettle(tab)
 	fakes.with(func(state *world) { state.dmResult = cDMFails(cSlackOut(cSignedOut)) })
 
-	// The channel scan's wait after each signed-out outcome is 3, 6, 12, 24 and 48 minutes; the
-	// DM scan is never due sooner than its own 10 (the first run is the success above, the next
-	// five are signed out).
 	for _, gap := range []float64{10, 10, 10, 12, 24} {
 		fakes.advance(gap*minuteMs - 1)
 
@@ -411,7 +399,6 @@ func TestOrchCSignedOutDMScanTakesTheSharedPath(t *testing.T) {
 	cIs(t, "the cursor stays", cText(reviews.LoadFile(fakes.file).DMCursorTS), cursor)
 	cIs(t, "DM scans", len(cDMs(fakes)), 2)
 
-	// No fallback: the row that requests me is listed as before, and nothing else is.
 	if len(shown.Rows) == 0 {
 		t.Fatal("no rows")
 	}
@@ -439,7 +426,6 @@ func TestOrchCSignedOutDMScanClearsDMErrorAndHoldsTheChannelScan(t *testing.T) {
 		}
 	})
 
-	// The channel scan due in the same tick finishes before the DM scan.
 	tab.Tick()
 	held.reached(t)
 	cWaitFor(t, "the channel scan", cScannedAt(t, tab, fakes.clock()))
@@ -458,7 +444,6 @@ func TestOrchCSignedOutDMScanClearsDMErrorAndHoldsTheChannelScan(t *testing.T) {
 	cIs(t, "no channel scan until the wait is over", cScans(fakes), afterSignedOut)
 }
 
-// cScannedAt is whether the last channel scan finished at now.
 func cScannedAt(t *testing.T, tab *reviews.Reviews, now float64) func() bool {
 	t.Helper()
 

@@ -1,6 +1,3 @@
-// The tests run without a browser, so the block is not mounted here. These checks pin, as text, the rule it exists to keep: a skill
-// is installed only by a press. Reading the state may happen on mount; changeSkill may be called only from press(), and press()
-// only from a button's onclick.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'

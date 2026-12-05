@@ -6,7 +6,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// launchedFile is a reviews.json whose one PR has launches.
 func launchedFile(launches ...*reviews.Launch) *reviews.File {
 	file := reviews.EmptyFile()
 	file.PRs.Set("acme/widgets#12", &reviews.Entry{Launches: launches})
@@ -14,7 +13,6 @@ func launchedFile(launches ...*reviews.Launch) *reviews.File {
 	return file
 }
 
-// openLaunch is a launch of the session resumeName in worktree that still runs.
 func openLaunch(worktree string, sessionID *string) *reviews.Launch {
 	return &reviews.Launch{
 		At: 1, Model: resumeModel, Name: resumeName, HeadSha: "abc", Worktree: worktree,
@@ -22,7 +20,6 @@ func openLaunch(worktree string, sessionID *string) *reviews.Launch {
 	}
 }
 
-// A launch resumes a review only as the module launched it, on the model it launched with.
 func TestLaunchedIn(t *testing.T) {
 	t.Parallel()
 

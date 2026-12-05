@@ -20,9 +20,7 @@ const (
 
 // Layout is where the copies and the links are.
 type Layout struct {
-	// Data is the data folder: the copies are in its agents and skills folders.
-	Data string
-	// Claude is Claude Code's folder: the links are in its agents and skills folders.
+	Data   string
 	Claude string
 }
 
@@ -54,7 +52,6 @@ func copyName(item Item) string {
 type Found struct {
 	Exists bool
 	IsLink bool
-	// Target is where the link points, as written, when it is one.
 	Target string
 }
 

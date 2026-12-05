@@ -68,7 +68,6 @@ test('numeric ranges: radius 24px ok, 25px refused; glow, tracking and blur limi
   assert.ok(slotIn(errorsOf(manifest({}, { blur: '17px' })), 'blur'))
 })
 
-// a rem or em grows with the reader's font size, so 1.25rem is 40px at a 32px font: past the cut every card's padding clears
 test('card-cut is px only, so the reader\'s font size cannot take a cut past its 20px bound', () => {
   assert.equal(validateManifest(manifest({}, { 'card-cut': '20px' }), ctx).ok, true)
   for (const v of ['1.25rem', '1rem', '.5em', '1em']) {
@@ -175,11 +174,9 @@ test('accent: free, fixed, variants; a variant carries tokens that are checked',
 test('accent: a variant name used twice is refused, so the menu never lists two of one name', () => {
   const twice = manifest({ accent: { variants: [{ name: 'Green', tokens: {} }, { name: 'Amber', tokens: {} }, { name: 'Green', tokens: {} }] } })
   assert.deepEqual(errorsOf(twice), ['accent.variants: name "Green" is used twice'])
-  // the name is clipped like any other name from the file
   const long = 'G'.repeat(40)
   const clipped = errorsOf(manifest({ accent: { variants: [{ name: long, tokens: {} }, { name: long, tokens: {} }] } }))
   assert.deepEqual(clipped, [`accent.variants: name ${JSON.stringify(long)} is used twice`])
-  // names are compared exactly: case or spacing makes another name
   assert.equal(validateManifest(manifest({ accent: { variants: [{ name: 'Green', tokens: {} }, { name: 'green', tokens: {} }] } }), ctx).ok, true)
 })
 
@@ -207,8 +204,6 @@ test('parseManifest refuses text over 64 KB and text that is not JSON', () => {
   assert.equal(nj.ok, false)
   assert.equal(parseManifest(JSON.stringify(manifest()), ctx).ok, true)
 })
-
-// contrast ---------------------------------------------------------------
 
 const full = (over: TokenSet = {}): TokenSet => ({
   bg: '#05060d', panel: '#0a0c18', raise: '#10142a', line2: '#3a4160', tx: '#d6dcf0', mu: '#98a2bd', ac: '#6ee7ff', onac: '#05060d', ...over,
@@ -239,14 +234,11 @@ test('checkContrast flags onac on ac, line2 on panel and mu on bg', () => {
 
 test('checkContrast measures omitted slots with the fallback values', () => {
   const sparse = asManifest({ tx: '#0a0c18' })
-  // panel comes from the fallback, so tx equal to it still fails
   assert.ok(checkContrast(sparse, fallback).some((e) => e.includes('tx') && e.includes('panel')))
-  // and a sparse manifest that only brightens text passes against the fallback
   assert.deepEqual(checkContrast(asManifest({ tx: '#ffffff' }), fallback), [])
 })
 
 test('checkContrast composites a translucent surface over bg before measuring', () => {
-  // panel at 0 alpha shows bg through; tx equal to bg then fails against it
   const m = asManifest(full({ panel: 'rgba(0,0,0,0)', tx: '#05060d' }))
   assert.ok(checkContrast(m, fallback).some((e) => e.includes('tx') && e.includes('panel')))
 })
@@ -296,7 +288,6 @@ test('slotProblem checks one value against its slot', () => {
   assert.ok(slotProblem('constructor', '#fff'))
 })
 
-// the look's worst cases: a wash, a glass card, the backdrop's pattern and orbs can sit under text
 const dim = (over: TokenSet = {}) => full({ bg: '#000000', panel: '#000000', raise: '#000000', tx: '#777777', mu: '#777777', line2: '#777777', warn: '#ffffff', edge: '#ffffff', ...over })
 
 test('checkContrast measures tx and mu over the strongest card wash, so a wash that drowns the text is refused', () => {
@@ -308,12 +299,10 @@ test('checkContrast measures tx and mu over the strongest card wash, so a wash t
 })
 
 test('checkContrast measures a wash over the page it is painted on, not over a panel the wash does not paint', () => {
-  // a dark panel under a lighter page: the wash's gradient is see-through at its start, so the page shows under the text there
   const page = dim({ bg: '#353535', panel: '#000000', raise: '#000000', tx: '#a8a8a8', mu: '#a8a8a8', edge: '#000000' })
   assert.deepEqual(checkContrast(asManifest({ ...page, 'card-fill': 'plain' }), fallback), [], 'the same palette on plain cards passes')
   const msgs = checkContrast(asManifest({ ...page, 'card-fill': 'wash' }), fallback)
   assert.ok(msgs.some((e) => /tx on the strongest card wash \(warn\)/.test(e)), msgs.join(' | '))
-  // and the other way round: where the wash ends, it lies over the panel
   const panel = { ...page, bg: '#000000', panel: '#353535', raise: '#353535', 'card-fill': 'wash' }
   const ends = checkContrast(asManifest(panel), fallback)
   assert.ok(ends.some((e) => /tx on the strongest card wash \(warn\)/.test(e)), ends.join(' | '))

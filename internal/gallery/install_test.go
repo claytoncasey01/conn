@@ -38,7 +38,6 @@ func write(t *testing.T, name, text string) {
 	}
 }
 
-// listed is how the theme list sees themeID after an install.
 func listed(t *testing.T, env *world, themeID string) themes.Entry {
 	t.Helper()
 
@@ -85,7 +84,6 @@ func TestInstallWritesThemeJSONAndSourceJSONOnly(t *testing.T) {
 		t.Errorf(".source.json = %s", read(t, filepath.Join(env.user, "ember", ".source.json")))
 	}
 
-	// A fresh index first, then the theme at the pin.
 	expectList(t, env.host.urls(), indexAt, raw+"/"+commit+"/ember/theme.json")
 
 	entry := listed(t, env, "ember")
@@ -105,7 +103,6 @@ func TestAnInstalledThemeGetsTheModesAHandMadeOneGets(t *testing.T) {
 	env := newWorld(t, served(t, text))
 	env.host.files["ember"] = text
 
-	// What this process makes by hand in the same place, whatever the umask.
 	hand := filepath.Join(env.user, "hand")
 
 	err := os.Mkdir(hand, 0o777)
@@ -272,7 +269,6 @@ func TestRefusedInstallsWriteNothing(t *testing.T) {
 
 			expectList(t, listing(t, env.user))
 
-			// A bad id never reaches the network.
 			if tt.entries == nil {
 				expectList(t, env.host.urls())
 			}
@@ -408,7 +404,6 @@ func TestAFolderOfYourOwnIsNeverReplaced(t *testing.T) {
 		t.Errorf("body = %s", body(result))
 	}
 
-	// Refused before the download, not after it.
 	expectList(t, env.host.urls(), indexAt)
 
 	if read(t, filepath.Join(own, "theme.json")) != "mine" {
@@ -417,7 +412,6 @@ func TestAFolderOfYourOwnIsNeverReplaced(t *testing.T) {
 
 	expectList(t, listing(t, own), "theme.css", "theme.json")
 
-	// A link in its place is the user's too.
 	err := os.RemoveAll(own)
 	if err != nil {
 		t.Fatal(err)
@@ -449,7 +443,6 @@ func TestAFolderThatBecameYoursDuringTheDownloadIsNotReplaced(t *testing.T) {
 	themeURL := raw + "/" + commitA + "/ember/theme.json"
 	marker := filepath.Join(env.user, "ember", ".source.json")
 
-	// The user removes the marker while theme.json is on its way.
 	env.host.serve(themeURL, func(request *http.Request) (*http.Response, error) {
 		_ = os.Remove(marker)
 
@@ -586,7 +579,6 @@ func TestWhenTheOldVersionCannotBePutBackItIsKept(t *testing.T) {
 	text2 := themeText(t, "ember", "version", "2.0.0")
 	env.host.put(text2, served(t, text2, "version", "2.0.0"))
 
-	// The first rename (old aside) works; the next two (new in, old back) fail.
 	files := failOn("Rename", 1)
 	files.onward = true
 	env.files = files
@@ -847,7 +839,6 @@ func TestTheLimitOfUserThemes(t *testing.T) {
 	expectCode(t, result, http.StatusConflict)
 	matches(t, body(result), `at most 100 themes of yours.*ember was not installed`)
 
-	// Only the index was read: the refusal is before the download.
 	if len(env.host.urls()) != 1 {
 		t.Errorf("asked %q", env.host.urls())
 	}
@@ -859,7 +850,6 @@ func TestTheLimitOfUserThemes(t *testing.T) {
 
 	expectCode(t, env.install(t, "ember"), http.StatusOK)
 
-	// An update of an installed theme is not new, so it is let through at the limit.
 	mkdir(t, filepath.Join(env.user, "zz-last"))
 	expectCode(t, env.install(t, "ember"), http.StatusOK)
 }

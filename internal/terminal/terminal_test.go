@@ -8,7 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/terminal"
 )
 
-// TestIs: a pipe and a file are not a terminal, so the secret is not printed to them.
 func TestIs(t *testing.T) {
 	t.Parallel()
 

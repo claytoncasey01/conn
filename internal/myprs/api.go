@@ -9,9 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// The My PRs HTTP API: a pure handler over MyPrs, with no HTTP server in here (the server routes
-// and guards, as for Reviews).
-
 // The routes under /api/myprs.
 const (
 	RouteRefresh = "refresh"
@@ -40,9 +37,7 @@ func RouteOf(path string) (string, bool) {
 	return RouteNone, true
 }
 
-// Handle answers one route with a POST body: SELF-REVIEW or RE-REVIEW (start), POST AND RESOLVE
-// or RESOLVE (thread), REFRESH. Any value can come in: each validates it and refuses before any
-// git, cmux or GitHub call. The error is always nil: the server answers 500 for one.
+// Handle answers one route with a POST body, refusing a bad value before any call.
 func (m *MyPrs) Handle(ctx context.Context, route string, body *js.Object) (
 	reviews.Reply, error,
 ) {

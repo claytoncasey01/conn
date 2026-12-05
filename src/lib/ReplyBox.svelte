@@ -3,11 +3,8 @@
   import { href } from './router.svelte.ts'
   import type { SessionSummary } from './types.ts'
 
-  // `ask` can be missing on a row from older history
   let { s }: { s: Pick<SessionSummary, 'id' | 'name' | 'status' | 'waitingFor' | 'canReply' | 'hosted'> & { ask?: SessionSummary['ask'] } } = $props()
 
-  /** A dialog (a question, a permission, anything not understood) is answered on the agent page, not typed into. */
-  // A waiting session whose screen has not been read yet may be on a permission prompt: no REPLY for the server to refuse.
   const dialog = $derived(s.ask ? s.ask.kind !== 'text' : s.status === 'waiting')
 
   let open = $state(false)
@@ -33,7 +30,6 @@
   const btn = 'font: inherit; font-size: 11px; letter-spacing: calc(var(--tracking) * 0.8571); padding: 4px 10px; border-radius: calc(var(--radius) * 0.75); cursor: pointer; background: transparent;'
 </script>
 
-<!-- No terminal first: the agent page cannot answer such a session either. A hosted session has one until it ends -->
 {#if !s.canReply}
   {#if s.hosted}
     <span style="font-size: 11px; letter-spacing: calc(var(--tracking) * 0.4286); color: color-mix(in oklab, var(--mu) 70%, var(--bg))" title="This session has ended, so nothing can be typed into it" class="cap">Ended</span>
@@ -56,7 +52,6 @@
     />
     <button type="submit" disabled={!text.trim() || step === 'sending'} style="{btn} color: var(--onac); background: color-mix(in oklab, var(--edge) 55%, var(--bright)); border: 1px var(--border-style) color-mix(in oklab, var(--edge) 55%, var(--bright)); font-weight: 700" class="cap">{step === 'sending' ? 'Sending…' : 'Send'}</button>
     <button type="button" onclick={() => ((open = false), (step = 'edit'))} style="{btn} color: var(--tx); border: 1px var(--border-style) color-mix(in oklch, var(--edge) 30%, transparent)" class="cap">Close</button>
-    <!-- always there while the form is, so a screen reader says SENT once -->
     <span role="status" style="font-size: 11px; color: var(--ok)" class="cap">{step === 'sent' ? 'Sent ✓' : ''}</span>
     {#if step === 'error'}<span role="alert" style="font-size: 11px; color: color-mix(in oklab, var(--bad) 55%, var(--bright))">{error}</span>{/if}
   </form>

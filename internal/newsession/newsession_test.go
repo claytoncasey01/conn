@@ -24,37 +24,28 @@ import (
 )
 
 const (
-	allowedRepo = "acme/widgets"
-	hostedID    = "0123456789abcdef0123456789abcdef"
-	// maxSessions is the most sessions the rig's host runs, and sessionsFull a host at it.
+	allowedRepo  = "acme/widgets"
+	hostedID     = "0123456789abcdef0123456789abcdef"
 	maxSessions  = 12
 	sessionsFull = maxSessions
 	cooldown     = time.Minute
-	// waitLimit bounds each wait of a test on another goroutine, so a regression fails the test
-	// rather than hanging it.
-	waitLimit = 10 * time.Second
+	waitLimit    = 10 * time.Second
 )
 
 var errNoRandom = errors.New("no random bytes")
 
-// rig is what an API reads and what it opened, each of which a case may change before api
-// builds it. Its clones are real folders, under a link on macOS (/var), checked and resolved
-// as the app does.
 type rig struct {
-	mu      sync.Mutex
-	current settings.Settings
-	clones  map[string]string
-	running int
-	dry     bool
-	now     time.Time
-	opened  []pty.Spec
-	answer  launch.Opened
-	idErr   error
-	// origins are the origins of folders that are not clones of allowedRepo.
-	origins map[string]string
-	// resolve stands in for realpath.Resolve when a case sets it.
-	resolve func(path string) string
-	// afterCheck runs after the folder's first check and before the start.
+	mu         sync.Mutex
+	current    settings.Settings
+	clones     map[string]string
+	running    int
+	dry        bool
+	now        time.Time
+	opened     []pty.Spec
+	answer     launch.Opened
+	idErr      error
+	origins    map[string]string
+	resolve    func(path string) string
 	afterCheck func()
 	repoList   []string
 }
@@ -74,7 +65,6 @@ func newRig(t *testing.T) *rig {
 	}
 }
 
-// makeClone is a folder at path with a .git folder in it, each the person's own.
 func makeClone(t *testing.T, path string) string {
 	t.Helper()
 
@@ -96,7 +86,6 @@ func (r *rig) resolveOf() func(string) string {
 	return realpath.Resolve
 }
 
-// deps are the API's deps over the rig.
 func (r *rig) deps() newsession.Deps {
 	return newsession.Deps{
 		Settings: func() settings.Settings { return r.current },
@@ -124,7 +113,6 @@ func (r *rig) deps() newsession.Deps {
 		},
 		Claude: claudeProgram, Dry: r.dry, Room: roomOf(r.running),
 		NewID: func() (string, error) {
-			// The seam between the first check of the folder and the start.
 			if r.afterCheck != nil {
 				r.afterCheck()
 			}
@@ -153,7 +141,6 @@ func start(t *testing.T, api *newsession.API, body string) newsession.Reply {
 	return reply
 }
 
-// errorOf is a refusal's message, "" for a reply that is not one.
 func errorOf(reply newsession.Reply) string {
 	text := string(js.Marshal(reply.Body))
 	parsed, _ := js.Parse([]byte(text))
@@ -164,7 +151,6 @@ func errorOf(reply newsession.Reply) string {
 	return said
 }
 
-// TestStartRefusesAndOpensNothing: each refusal answers its code and message, and opens nothing.
 func TestStartRefusesAndOpensNothing(t *testing.T) {
 	t.Parallel()
 
@@ -262,7 +248,6 @@ func TestStartRefusesAndOpensNothing(t *testing.T) {
 	}
 }
 
-// realClone is the rig's clone with every link resolved, as the API checks it.
 func realClone(t *testing.T, setting *rig) string {
 	t.Helper()
 
@@ -315,8 +300,6 @@ func writableParent(t *testing.T, setting *rig) {
 	}
 }
 
-// linkedParent is a clone reached through a link that the clone's own path does not resolve: the
-// folder CloneFor names is real, but a folder above it is swapped for a link to a copy.
 func linkedParent(t *testing.T, setting *rig) {
 	t.Helper()
 
@@ -332,8 +315,6 @@ func linkedParent(t *testing.T, setting *rig) {
 	setting.resolve = func(path string) string { return path }
 }
 
-// linkedToOther is a clone set as a link to a safe clone of another repository: the allowlist
-// judged acme/widgets, so the session may not start in the clone of acme/other.
 func linkedToOther(t *testing.T, setting *rig) {
 	t.Helper()
 
@@ -349,8 +330,6 @@ func linkedToOther(t *testing.T, setting *rig) {
 	setting.origins = map[string]string{other: "acme/other"}
 }
 
-// swappedAfterCheck swaps the checked clone for a link to another clone once the first check is
-// done: the check right before the start refuses it.
 func swappedAfterCheck(t *testing.T, setting *rig) {
 	t.Helper()
 
@@ -376,8 +355,6 @@ func realTempFolder(t *testing.T) string {
 		t.Fatal(err)
 	}
 
-	// Private whatever the umask, as Conn's own folders are: a test folder another user could
-	// write would rightly be refused.
 	err = os.Chmod(folder, 0o700)
 	if err != nil {
 		t.Fatal(err)
@@ -405,8 +382,6 @@ func goneClone(t *testing.T, setting *rig) {
 	setting.clones[allowedRepo] = filepath.Join(t.TempDir(), "gone")
 }
 
-// TestStartOpensClaudeInTheClonesRealFolder: the session opened is Spec's, in the clone's real
-// path (the folder claude reports, which History's row holds), and the reply names the session.
 func TestStartOpensClaudeInTheClonesRealFolder(t *testing.T) {
 	t.Parallel()
 
@@ -444,9 +419,6 @@ func TestStartOpensClaudeInTheClonesRealFolder(t *testing.T) {
 	}
 }
 
-// TestASecondStartInTheRepositoryWaitsForTheCooldown: a double press opens one session; once the
-// cooldown has passed, a start there opens another, and a start in another repository never
-// waits.
 func TestASecondStartInTheRepositoryWaitsForTheCooldown(t *testing.T) {
 	t.Parallel()
 
@@ -480,7 +452,6 @@ func TestASecondStartInTheRepositoryWaitsForTheCooldown(t *testing.T) {
 	}
 }
 
-// TestTwoStartsAtOnceOpenOne: the check and the mark of a start are one step.
 func TestTwoStartsAtOnceOpenOne(t *testing.T) {
 	t.Parallel()
 
@@ -551,9 +522,6 @@ func TestTwoStartsAtOnceOpenOne(t *testing.T) {
 	}
 }
 
-// TestTheCapCountsOnlySessionsInsideConn: with sessions opening in a terminal or as a command,
-// the host's sessions do not stop a start; a start that only shows the command starts no
-// cooldown.
 func TestTheCapCountsOnlySessionsInsideConn(t *testing.T) {
 	t.Parallel()
 
@@ -609,7 +577,6 @@ func TestACommandToPasteIsTheReply(t *testing.T) {
 	}
 }
 
-// TestADryRunStartsNothing: it says what it would run, opens nothing and starts no cooldown.
 func TestADryRunStartsNothing(t *testing.T) {
 	t.Parallel()
 
@@ -654,8 +621,6 @@ func TestAnIDThatCannotBeDrawnIsAnError(t *testing.T) {
 	}
 }
 
-// TestChoicesOfferOnlyWhereAStartWouldWork: a repository with no clone, or not allowed, is not
-// offered; the answer says where sessions open and whether the run is dry.
 func TestChoicesOfferOnlyWhereAStartWouldWork(t *testing.T) {
 	t.Parallel()
 
@@ -672,8 +637,6 @@ func TestChoicesOfferOnlyWhereAStartWouldWork(t *testing.T) {
 	}
 }
 
-// TestACloneSetAsALinkOpensInTheFolderItPointsTo: the link is resolved first and the real folder
-// is what is checked and started in.
 func TestACloneSetAsALinkOpensInTheFolderItPointsTo(t *testing.T) {
 	t.Parallel()
 
@@ -698,7 +661,6 @@ func TestACloneSetAsALinkOpensInTheFolderItPointsTo(t *testing.T) {
 	}
 }
 
-// checkClone is the app's clone check: newsession.CheckClone over safefolder.Check.
 func checkClone(folder string) error {
 	err := newsession.CheckClone(folder, safefolder.Check)
 	if err != nil {
@@ -708,14 +670,10 @@ func checkClone(folder string) error {
 	return nil
 }
 
-// roomOf is a host with running sessions running, at most maxSessions.
 func roomOf(running int) func() pty.Room {
 	return func() pty.Room { return pty.Room{Running: running, MaxSessions: maxSessions} }
 }
 
-// TestCheckCloneReportsEveryProblemOfTheCloneAndTheFoldersItTrusts: the folder, its .git, and
-// the .claude and .git/hooks folders a session trusts, each when it exists, and every problem
-// said at once, each once.
 func TestCheckCloneReportsEveryProblemOfTheCloneAndTheFoldersItTrusts(t *testing.T) {
 	t.Parallel()
 
@@ -786,7 +744,6 @@ func TestCheckCloneReportsEveryProblemOfTheCloneAndTheFoldersItTrusts(t *testing
 	}
 }
 
-// problemsIn is how many problems err says: the errors an errors.Join holds, or none for nil.
 func problemsIn(err error) int {
 	var joined interface{ Unwrap() []error }
 	if !errors.As(err, &joined) {
@@ -832,9 +789,6 @@ func mustChmod(t *testing.T, path string, mode os.FileMode) {
 	}
 }
 
-// TestARequestReadsWhoRunsConnOnce: one Choices, however many repositories it checks, and one
-// Start, which checks its clone twice, each make one clone check, so who runs Conn (the account
-// files) is read once per request.
 func TestARequestReadsWhoRunsConnOnce(t *testing.T) {
 	t.Parallel()
 

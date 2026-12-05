@@ -9,9 +9,7 @@ type Settings interface {
 	ModuleEnabled(name string) bool
 }
 
-// ScopeOf is the scope of current. Setup is true while there is no allowlist; the modules are
-// the settings' own switches, all off in setup; the draft channel is the setting, else the
-// first Slack channel, else nil (no draft); the advisor is the sessions' setting.
+// ScopeOf is the scope of current.
 func ScopeOf(current settings.Settings, setup bool, enabled func(name string) bool) Scope {
 	allow := current.Repos.Allow
 	if allow == nil {

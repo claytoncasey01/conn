@@ -1,14 +1,8 @@
 package claude
 
-// The claude.ai connectors' write tools, by exact name. A run that only reads denies them by name
-// (deny beats any permission rule added later), so a rule that one day allows a connector's tools
-// cannot open them to a run that reads untrusted text. The allow list and dontAsk already keep
-// every other tool out; this is the backstop. A name a connector does not have, or a connector
-// that is not signed in, denies nothing and costs nothing. Exact names only: a rule for a whole
-// server is not relied on.
+// A run that only reads denies these write tools by name: deny beats any permission rule.
 
-// SlackRead are the Slack connector's tools that only read: nothing here can post, react or
-// edit.
+// SlackRead are the Slack connector's tools that only read: nothing here can post, react or edit.
 func SlackRead() []string {
 	return connectorTools("Slack", []string{
 		"slack_search_public_and_private", "slack_search_public", "slack_read_channel",
@@ -28,8 +22,7 @@ func SlackWrite() []string {
 	})
 }
 
-// OtherConnectorWrite are the other connectors' tools that create, change, share or delete
-// something: Jira, Confluence, Compass, Drive files and Docs.
+// OtherConnectorWrite are the other connectors' tools that create, change, share or delete.
 func OtherConnectorWrite() []string {
 	tools := connectorTools("Atlassian", []string{
 		"addCommentToJiraIssue", "addWorklogToJiraIssue", "addTeamworkGraphContext",
@@ -50,7 +43,6 @@ func OtherConnectorWrite() []string {
 	return append(tools, connectorTools("Google_Docs", []string{"update_doc"})...)
 }
 
-// connectorTools are a claude.ai connector's tool names: mcp__claude_ai_<server>__<name>.
 func connectorTools(server string, names []string) []string {
 	tools := make([]string, 0, len(names))
 	for _, name := range names {

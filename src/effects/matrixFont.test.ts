@@ -63,9 +63,6 @@ test('build.py opens with a docstring that names its usage', () => {
   assert.match(doc, /usage: python \S+\.py MPLUS1Code\[wght\]\.ttf out\.woff2/)
 })
 
-// The shipped file is read the way a browser reads it (WOFF2 spec, section 5): header, table directory, one brotli
-// stream, then the tables back to back. node:zlib has brotli, so no dependency is added. Only cmap and maxp are read,
-// and neither is ever transformed, so the glyf/loca transform is not decoded.
 const TAGS = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm', 'glyf', 'loca', 'prep']
 
 function base128(b: Buffer, at: number): [number, number] {
@@ -103,7 +100,6 @@ function woff2(b: Buffer) {
     } else tag = TAGS[index] ?? `#${index}`
     let size: number
     ;[size, at] = base128(b, at)
-    // glyf and loca are transformed at version 0 (3 is the null transform), every other table at any version but 0
     const transformed = tag === 'glyf' || tag === 'loca' ? version !== 3 : version !== 0
     if (transformed) [size, at] = base128(b, at)
     dir.push({ tag, size })
@@ -118,7 +114,6 @@ function woff2(b: Buffer) {
   return { header, dir, streamLength: stream.length, tables, directoryEnd: at }
 }
 
-// every code point a cmap maps, from its format 4 and 12 subtables (the two a subset font has)
 function mapped(cmap: Buffer): Set<number> {
   const out = new Set<number>()
   for (let i = 0; i < cmap.readUInt16BE(2); i++) {
@@ -159,9 +154,7 @@ test('the woff2 header and table directory are well formed and describe the whol
   const tags = dir.map((d) => d.tag)
   for (const need of ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'glyf', 'loca']) assert.ok(tags.includes(need), `no ${need} table in ${tags}`)
   assert.equal(new Set(tags).size, tags.length, 'a table is listed twice')
-  // no metadata or private block: the compressed stream runs to the end of the file (padded to 4)
   assert.ok(bytes.length - (directoryEnd + header.totalCompressedSize) < 4, 'bytes after the compressed stream')
-  // the brotli stream holds exactly the tables the directory declares, and the font they rebuild to is larger than that
   assert.equal(streamLength, dir.reduce((n, d) => n + d.size, 0))
   assert.ok(header.totalSfntSize >= streamLength)
 })

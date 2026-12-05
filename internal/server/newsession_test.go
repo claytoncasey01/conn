@@ -23,17 +23,12 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// The New session route through a server: the handler over a New session API whose opener only
-// counts what it was asked to open, over a real clone folder.
-
 const (
 	newSessionPath = "/api/sessions/new"
 	newSessionID   = "0b6c4f7e-2d1a-4c3b-9e8f-112233445566"
-	// startBody is a start the API accepts.
-	startBody = `{"repo":"acme/widgets","name":"fix it"}`
+	startBody      = `{"repo":"acme/widgets","name":"fix it"}`
 )
 
-// newSessionRig is a server answering /api/sessions/new, and the sessions it opened.
 type newSessionRig struct {
 	handler *server.Server
 	mu      sync.Mutex
@@ -45,7 +40,6 @@ func newNewSessionRig(t *testing.T) *newSessionRig {
 
 	base := t.TempDir()
 
-	// Private whatever the umask: a folder another user could write would rightly be refused.
 	err := os.Chmod(base, 0o700)
 	if err != nil {
 		t.Fatal(err)
@@ -93,13 +87,11 @@ func (r *newSessionRig) openedCount() int {
 	return len(r.opened)
 }
 
-// newSessionCall is one request; a header set to "" is left off.
 type newSessionCall struct {
 	method, path, body string
 	headers            map[string]string
 }
 
-// ownStart is a start as the page sends it.
 func ownStart(body string) newSessionCall {
 	return newSessionCall{
 		method: http.MethodPost, path: newSessionPath, body: body,
@@ -134,7 +126,6 @@ func (r *newSessionRig) send(t *testing.T, call newSessionCall) (int, string) {
 	return recorder.Code, recorder.Body.String()
 }
 
-// without is call with header left off.
 func without(call newSessionCall, header string) newSessionCall {
 	headers := maps.Clone(call.headers)
 
@@ -144,7 +135,6 @@ func without(call newSessionCall, header string) newSessionCall {
 	return call
 }
 
-// with is call with header set to value.
 func with(call newSessionCall, header, value string) newSessionCall {
 	headers := maps.Clone(call.headers)
 
@@ -154,8 +144,6 @@ func with(call newSessionCall, header, value string) newSessionCall {
 	return call
 }
 
-// TestNewSessionIsRefusedOutsideItsGuard: each request that is not the page's own start is
-// refused with its code, and opens nothing.
 func TestNewSessionIsRefusedOutsideItsGuard(t *testing.T) {
 	t.Parallel()
 
@@ -268,7 +256,6 @@ func TestNewSessionListsItsChoices(t *testing.T) {
 	}
 }
 
-// TestNewSessionIsOnlyItsOwnPath: a path below it, or a trailing slash, is not the route.
 func TestNewSessionIsOnlyItsOwnPath(t *testing.T) {
 	t.Parallel()
 
@@ -291,7 +278,6 @@ func TestNewSessionIsOnlyItsOwnPath(t *testing.T) {
 	}
 }
 
-// checkClone is the app's clone check: newsession.CheckClone over safefolder.Check.
 func checkClone(folder string) error {
 	err := newsession.CheckClone(folder, safefolder.Check)
 	if err != nil {
@@ -301,15 +287,12 @@ func checkClone(folder string) error {
 	return nil
 }
 
-// roomOf is a host with running sessions running, at most pty.DefaultLimits().MaxSessions.
 func roomOf(running int) func() pty.Room {
 	return func() pty.Room {
 		return pty.Room{Running: running, MaxSessions: pty.DefaultLimits().MaxSessions}
 	}
 }
 
-// TestNewSessionsListThatFailsIsA500: a GET whose handler panics answers 500, as every route does,
-// and the server goes on.
 func TestNewSessionsListThatFailsIsA500(t *testing.T) {
 	t.Parallel()
 

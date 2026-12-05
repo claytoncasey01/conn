@@ -43,7 +43,6 @@ test('a version compares by dotted numbers only; anything else has no order and 
   assert.equal(act('1.0', '1.0.0'), 'Installed')
   assert.equal(act('1.0.0', '1.0'), 'Installed')
   assert.equal(act('1.0', '1.0.1'), 'Update')
-  // a prerelease, a v prefix, an exponent and a hex number are not numbers: a number against one is left alone
   assert.equal(act('1.0.0', '1.0.0-beta'), 'Installed')
   assert.equal(act('1.0.0-beta', '1.0.0'), 'Installed')
   assert.equal(act('1.0', 'v2'), 'Installed')
@@ -117,7 +116,6 @@ test('the accent is what the preview paints: the first variant over the mode ac,
   const variants = indexed('multi', { accent: { variants: [{ name: 'One', tokens: { ac: '#112233' } }, { name: 'Two', tokens: { ac: '#445566' } }] }, tokens: { dark: { ac: '#999999' } } })
   const [c] = cardsModel([variants], [], 'all', '')
   assert.equal(c.accent, '#112233')
-  // the same manifest the card reads is painted with that ac
   assert.ok(previewDoc(variants.manifest, 'dark', variants.manifest).includes(`--ac:${c.accent};`))
   const bare = indexed('bare', { tokens: { dark: {} } })
   assert.equal(cardsModel([bare], [], 'all', '')[0].accent, '')
@@ -137,7 +135,6 @@ test('index-only themes come after the installed ones, sorted by name', () => {
   assert.deepEqual(cardsModel(index, [builtin], 'all', '').map((c) => c.id), ['default', 'a1', 'm1', 'z1'])
 })
 
-// A hostile list (the browser trusts nothing it is handed): none of these shapes may throw, and the installed themes keep their cards.
 const withBad = (bad: unknown[]) => cardsModel([...(bad as IndexEntry[]), indexed('aurora')], [builtin, entry('frost', 'gallery')], 'all', '')
 
 test('a null or non-object index entry is skipped, and installed themes still have cards', () => {
@@ -155,7 +152,6 @@ test('an index entry with no manifest, or one that is not an object or lacks wha
     { ...ok, id: 'numname', manifest: { ...ok.manifest, name: 3 } },
   ])
   assert.deepEqual(cards.map((c) => `${c.source}:${c.id}`), ['builtin:default', 'gallery:frost', 'community:aurora'])
-  // the search reads names, so a hostile one must not reach it
   assert.doesNotThrow(() => cardsModel([{ ...ok, id: 'numname', manifest: { ...ok.manifest, name: 3 } } as unknown as IndexEntry], [builtin], 'all', 'x'))
 })
 
@@ -184,6 +180,5 @@ test('an index entry with a numeric, missing or null commit (or a non-string ver
     { ...ok, id: 'nullfiles', files: null, manifest: { ...ok.manifest, id: 'nullfiles' } },
   ])
   assert.deepEqual(cards.map((c) => `${c.source}:${c.id}`), ['builtin:default', 'gallery:frost', 'community:aurora', 'community:nullfiles'])
-  // what the page reads off a community card's entry is a string, so it cannot throw
   for (const c of cards.filter((x) => x.entry)) assert.equal(typeof c.entry?.commit.slice(0, 7), 'string')
 })

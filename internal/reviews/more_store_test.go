@@ -13,9 +13,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// The store on the file system: the save, its modes and its failures, what loads as empty, and
-// the records the recorded answers do not hold.
-
 const (
 	dKey   = "acme/widgets#12"
 	dDayMs = 86_400_000
@@ -23,15 +20,12 @@ const (
 
 var errDSimulated = errors.New("EXDEV: simulated")
 
-// dLaunchJSON is a launch as Go writes one.
 func dLaunchJSON(at float64, name, worktree, closedAt string) string {
 	return fmt.Sprintf(`{"at":%s,"model":"sonnet","name":%s,"headSha":"abc123",`+
 		`"worktree":%s,"sessionId":null,"closedAt":%s}`,
 		js.Number(at), js.Stringify(name), js.Stringify(worktree), closedAt)
 }
 
-// dV1EntryJSON is a record as version 1 wrote it: no channel on the post, none of the version 2
-// fields.
 func dV1EntryJSON(launches string) string {
 	return `{"slack":{"ts":"1700000000.000100","permalink":"https://x.slack.com/archives/C1/p1",` +
 		`"postedAt":1700000000000},"slackAskAt":null,"dm":null,"dmLastAt":null,` +
@@ -39,7 +33,6 @@ func dV1EntryJSON(launches string) string {
 		`"threadScan":{"tries":1,"lastAt":800,"headSha":"abc123"}}`
 }
 
-// dEntryJSON is a version 2 record with the given launches and these fields over the rest.
 func dEntryJSON(launches, over string) string {
 	return `{"slack":null,"slackAskAt":null,"dm":null,"dmLastAt":null,"firstSeenAt":1,` +
 		`"launches":` + launches + `,"scan":{"tries":0,"lastAt":0},` +
@@ -68,8 +61,6 @@ func dEntries(t *testing.T, folder string) []string {
 	return names
 }
 
-// TestDStoreSavedFileLoadsBack: posts, an ended record, a discovery and a legacy record go
-// through a save and a load unchanged.
 func TestDStoreSavedFileLoadsBack(t *testing.T) {
 	t.Parallel()
 
@@ -98,8 +89,6 @@ func TestDStoreSavedFileLoadsBack(t *testing.T) {
 	}
 }
 
-// TestDStoreSaveIsPrivate: the file is 0600 and its folder 0700, a folder that was there looser
-// included. (The umask is never set, so there is none to restore.)
 func TestDStoreSaveIsPrivate(t *testing.T) {
 	t.Parallel()
 
@@ -117,8 +106,6 @@ func TestDStoreSaveIsPrivate(t *testing.T) {
 	}
 }
 
-// TestDStoreLoadsWhatIsNotAFileAsEmpty: a missing path, a folder, and a version 1 file (only
-// OpenFile migrates one) load as empty. (The texts that do not parse replay in the answers.)
 func TestDStoreLoadsWhatIsNotAFileAsEmpty(t *testing.T) {
 	t.Parallel()
 
@@ -133,8 +120,6 @@ func TestDStoreLoadsWhatIsNotAFileAsEmpty(t *testing.T) {
 	}
 }
 
-// TestDStoreFailedRenameLeavesTheOldFile: a rename that fails, simulated or real (the target is
-// a folder), leaves the old file whole and no temp file behind.
 func TestDStoreFailedRenameLeavesTheOldFile(t *testing.T) {
 	t.Parallel()
 
@@ -175,7 +160,6 @@ func TestDStoreFailedRenameLeavesTheOldFile(t *testing.T) {
 	}
 }
 
-// TestDStoreTrackOfCreatesARecordOnce: and returns the same one after.
 func TestDStoreTrackOfCreatesARecordOnce(t *testing.T) {
 	t.Parallel()
 
@@ -203,8 +187,6 @@ func TestDStoreTrackOfCreatesARecordOnce(t *testing.T) {
 	}
 }
 
-// TestDStorePlacingCountsAsATouch: a record long ended and with no worktree is kept 14 days from
-// its placing, through a save and a load, then forgotten; one never placed goes at once.
 func TestDStorePlacingCountsAsATouch(t *testing.T) {
 	t.Parallel()
 

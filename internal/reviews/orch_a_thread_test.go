@@ -7,7 +7,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
-// aPostedRecord saves a record of PR 7 whose post is already known.
 func aPostedRecord(t *testing.T, fakes *world) {
 	t.Helper()
 
@@ -28,7 +27,6 @@ func aPostedRecord(t *testing.T, fakes *world) {
 	}
 }
 
-// aReviewedAt is PR 7 at head, which I reviewed at aaa an hour before T0.
 func aReviewedAt(head string) *reviews.PR {
 	return prOf(func(pr *reviews.PR) {
 		pr.HeadSha = head
@@ -38,8 +36,6 @@ func aReviewedAt(head string) *reviews.PR {
 	})
 }
 
-// A waiting PR whose head moved gets a thread check naming the post and the time of the
-// review.
 func TestHeadMovedGetsThreadCheck(t *testing.T) {
 	t.Parallel()
 
@@ -60,8 +56,6 @@ func TestHeadMovedGetsThreadCheck(t *testing.T) {
 	}})
 }
 
-// A thread ask makes the waiting PR rereview; with no ask it is checked on the back-off,
-// which restarts when the head moves.
 func TestThreadAskMakesRereviewAndBackoffRestarts(t *testing.T) {
 	t.Parallel()
 
@@ -73,7 +67,6 @@ func TestThreadAskMakesRereviewAndBackoffRestarts(t *testing.T) {
 	aEqual(t, "tries", aEntry(t, fakes, keyOf(7)).ThreadScan.Tries, float64(1))
 	aEqual(t, "head", aEntry(t, fakes, keyOf(7)).ThreadScan.HeadSha, "bbb")
 
-	// Same schedule as the post scan: 10, 30 and 90 minutes after the head moved, then nothing.
 	for _, step := range []struct {
 		scans   int
 		minutes float64
@@ -93,11 +86,9 @@ func TestThreadAskMakesRereviewAndBackoffRestarts(t *testing.T) {
 	aAuthorPushesAgain(t, tab, fakes)
 }
 
-// aAuthorPushesAgain is the end of TestThreadAskMakesRereviewAndBackoffRestarts.
 func aAuthorPushesAgain(t *testing.T, tab *reviews.Reviews, fakes *world) {
 	t.Helper()
 
-	// The author pushes again: the schedule starts over.
 	fakes.with(func(fakes *world) {
 		fakes.open = []*reviews.PR{aReviewedAt("ccc")}
 		fakes.now = aMinutes(6000) + pollMs
@@ -123,13 +114,11 @@ func aAuthorPushesAgain(t *testing.T, tab *reviews.Reviews, fakes *world) {
 	row := view(t, tab).Rows[0]
 	aEqual(t, "row", []string{row.State, aText(row.ReAsked)}, []string{"rereview", "slack"})
 
-	// Answered: no more thread checks for it.
 	fakes.advance(1000 * minuteMs)
 	tickAndSettle(tab)
 	aEqual(t, "scans after", aScans(fakes), 5)
 }
 
-// A thread check is not made for a PR whose head is the reviewed commit.
 func TestNoThreadCheckAtTheReviewedCommit(t *testing.T) {
 	t.Parallel()
 
@@ -142,17 +131,13 @@ func TestNoThreadCheckAtTheReviewedCommit(t *testing.T) {
 	aEqual(t, "scans", aScans(fakes), 0)
 }
 
-// aBusy is a busy session named name in cwd.
 func aBusy(name, cwd string) sessions.LiveSession {
 	return aSession(name, cwd, "busy", "sid-"+name, 1)
 }
 
-// A PR is reviewing while the session its launch record names is live; a session merely
-// named like one is not.
 func TestReviewingOnlyWhileTheLaunchSessionIsLive(t *testing.T) {
 	t.Parallel()
 
-	// A session named for PR 8, but Conn launched nothing for it: not a review of 8.
 	tab, fakes := setup(t, setupOpts{
 		noClient: true, open: []*reviews.PR{aRequested(7), aRequested(8)},
 		sessions: []sessions.LiveSession{aBusy("pr-8-acme--widgets", "/w"), aBusy("pr-8", "/w")},
@@ -187,14 +172,12 @@ func TestReviewingOnlyWhileTheLaunchSessionIsLive(t *testing.T) {
 	aEqual(t, "reviewing", reviewing, []int64{7})
 	aEqual(t, "session", aRow(rows, 7).Session, &reviews.RowSession{Name: name, Status: "busy"})
 
-	// The same name in another folder is not the launch's session.
 	fakes.with(func(fakes *world) {
 		fakes.sessions = []sessions.LiveSession{aBusy(name, "/elsewhere")}
 	})
 	aEqual(t, "elsewhere", aRow(view(t, tab).Rows, 7).State, "new")
 }
 
-// A draft PR is not listed and starts no scan.
 func TestDraftIsNotListedAndStartsNoScan(t *testing.T) {
 	t.Parallel()
 

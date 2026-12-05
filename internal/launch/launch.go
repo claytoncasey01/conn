@@ -15,22 +15,17 @@ import (
 )
 
 const (
-	// maxArgumentBytes bounds one argument, and the folder: the most one argument may hold on
-	// Linux (MAX_ARG_STRLEN), so a session macOS would start also starts there.
+	// The most one argument may hold on Linux (MAX_ARG_STRLEN).
 	maxArgumentBytes = 128 << 10
 
-	// The places a session opens, as the logs say them.
 	placeInside = "inside Conn"
 
-	// What a start that failed tried to open, as the logs say it.
 	triedInside = "a session inside Conn"
 
-	// textNotPastable is why a line to paste is not offered.
 	textNotPastable = "; the folder, the name or an argument holds a character other than " +
 		"printable ASCII, so there is no command to paste: a shell's line editor can act on it " +
 		"before any quote is read"
 
-	// commandShown is what a session set to open as a command says instead of an error.
 	commandShown = "sessions open as a command (Settings, Where sessions open): run this in a " +
 		"terminal to start the session"
 )
@@ -42,10 +37,7 @@ var (
 	ErrNoProgram = errors.New("the program was not found")
 )
 
-// Opened is how a start went. OK is a session that started, inside Conn (HostedID is the host's
-// id for it) or in a terminal app. Otherwise ManualCommand is the line to paste, when there is
-// one, and Error says why (for WhereCommand, that the setting asks for the line). Place says
-// where it opened and Tried what a failed start tried, each as a log line words it.
+// Opened is how a start went.
 type Opened struct {
 	OK            bool
 	Where         string
@@ -57,8 +49,7 @@ type Opened struct {
 	Note          string
 }
 
-// Opener starts a session from spec where the settings say, and says how it went. It never
-// fails other than through Opened.
+// Opener starts a session from spec where the settings say, and says how it went.
 type Opener func(ctx context.Context, spec pty.Spec) Opened
 
 // AppOpener opens a program and its arguments in a new window of one terminal app.
@@ -68,16 +59,11 @@ type AppOpener func(
 
 // Deps are what an Opener reads and calls.
 type Deps struct {
-	// Sessions are the sessions settings now: read at each start.
 	Sessions func() settings.Sessions
-	// Start starts a session on a terminal Conn hosts (pty.Host.Start).
-	Start   func(ctx context.Context, spec pty.Spec) (pty.ID, error)
-	Openers map[termapp.App]AppOpener
-	// LookPath finds a program named without a folder, as exec.LookPath does.
+	Start    func(ctx context.Context, spec pty.Spec) (pty.ID, error)
+	Openers  map[termapp.App]AppOpener
 	LookPath func(file string) (string, error)
-	// Environ is the environment a hosted session starts from (the login environment);
-	// pty.ChildEnv takes Conn's own variables out of it.
-	Environ func() []string
+	Environ  func() []string
 }
 
 // New is an Opener over deps.
@@ -112,10 +98,7 @@ func New(deps Deps) Opener {
 	}
 }
 
-// Check returns every problem with spec, each wrapping ErrInvalidSession, or nil: a program and
-// a folder, a name, no NUL anywhere (no program can be given one), no other control character,
-// bidi control or bytes that are not UTF-8 anywhere (argv.Pastable: each would reach the line to
-// paste), and nothing longer than maxArgumentBytes. It never quotes a value.
+// Check returns every problem with spec, each wrapping ErrInvalidSession, or nil.
 func Check(spec pty.Spec) error {
 	var problems []error
 
@@ -140,14 +123,11 @@ func Check(spec pty.Spec) error {
 	return errors.Join(problems...)
 }
 
-// CheckName returns every problem Check finds with a session's name, each wrapping
-// ErrInvalidSession, or nil: so a name a request carries is checked by the same rule before
-// anything is built from it.
+// CheckName returns every problem Check finds with a session's name, or nil.
 func CheckName(name string) error {
 	return errors.Join(nameProblems(name)...)
 }
 
-// nameProblems are what is wrong with a session's name.
 func nameProblems(name string) []error {
 	var problems []error
 
@@ -160,7 +140,6 @@ func nameProblems(name string) []error {
 	return append(problems, checkShown("the name", name)...)
 }
 
-// checkText is what is wrong with one value of a spec, named what.
 func checkText(what, value string) []error {
 	var problems []error
 
@@ -173,8 +152,7 @@ func checkText(what, value string) []error {
 			ErrInvalidSession, what, len(value), maxArgumentBytes))
 	}
 
-	// A NUL is said above; any other control, a bidi control or bytes that are not UTF-8 would
-	// reach the line to paste, where a line editor acts on them before any quote is read.
+	// These reach the line to paste, where a line editor acts on them before any quote is read.
 	if !argv.Pastable(strings.ReplaceAll(value, "\x00", "")) {
 		problems = append(problems, fmt.Errorf("%w: %s holds a control character or is not "+
 			"UTF-8", ErrInvalidSession, what))
@@ -183,8 +161,6 @@ func checkText(what, value string) []error {
 	return problems
 }
 
-// checkShown is what is wrong with a value people read (the folder, the name): a zero-width or
-// tag character, which makes it shown differently from what it is.
 func checkShown(what, value string) []error {
 	for _, char := range value {
 		if argv.Invisible(char) {
@@ -196,15 +172,11 @@ func checkShown(what, value string) []error {
 	return nil
 }
 
-// PasteLine is the line a person pastes into their own shell to start spec: into its folder,
-// then its program, each word through argv.ShellLine. The folder is absolute, so cd never reads
-// it as an option.
+// PasteLine is the line a person pastes into their own shell to start spec.
 func PasteLine(spec pty.Spec) string {
 	return argv.ShellLine([]string{"cd", spec.Dir}) + " && " + argv.ShellLine(spec.Argv)
 }
 
-// pasteOffer is the line to paste for spec, or none and why (to add to the words already
-// shown): a line is offered only when every byte is printable ASCII (argv.PastableLine).
 func pasteOffer(spec pty.Spec) (string, string) {
 	line := PasteLine(spec)
 	if argv.PastableLine(line) {
@@ -214,9 +186,6 @@ func pasteOffer(spec pty.Spec) (string, string) {
 	return "", textNotPastable
 }
 
-// startInside starts spec on a terminal Conn hosts. The program is run as it is when it is an
-// absolute path, and found on PATH otherwise; it must be found at an absolute path, so the
-// process the host starts is the program itself.
 func startInside(ctx context.Context, deps Deps, spec pty.Spec) Opened {
 	failed := func(err error) Opened {
 		line, why := pasteOffer(spec)
@@ -248,10 +217,7 @@ func startInside(ctx context.Context, deps Deps, spec pty.Spec) Opened {
 	}
 }
 
-// findProgram is program as an absolute path: as it is, or found on PATH. It must be claude
-// itself, or a wrapper that execs it in its place: the session list links a hosted session to
-// claude's registry by the process id the host started, so a wrapper that starts claude as a
-// child leaves the row unlinked (the page says so) and its replies and answers refused.
+// A wrapper must exec claude in its place: the session list links a row by the started pid.
 func findProgram(lookPath func(string) (string, error), program string) (string, error) {
 	if filepath.IsAbs(program) {
 		return program, nil
@@ -304,7 +270,6 @@ func startInTerminal(
 	}
 }
 
-// triedFor is what a start in where would have tried.
 func triedFor(where settings.Sessions) string {
 	switch where.Where {
 	case settings.WhereInside:

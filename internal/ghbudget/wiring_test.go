@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// TestTheServerMakesOneBudget: internal/app makes exactly one budget, in the parts both Reviews and
-// My PRs are made from, and each hands that one to its poller.
 func TestTheServerMakesOneBudget(t *testing.T) {
 	t.Parallel()
 
@@ -39,7 +37,6 @@ func TestTheServerMakesOneBudget(t *testing.T) {
 	}
 }
 
-// commandSource is every non-test Go file of internal/app, the server's wiring, joined.
 func commandSource(t *testing.T) string {
 	t.Helper()
 

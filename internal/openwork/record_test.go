@@ -11,9 +11,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/openwork"
 )
 
-// A run's file as the version before legs wrote it: every fact about the repository at the top,
-// the session's counts inside the session, and a key a later version added (futureKey) in the
-// middle.
 const legacyRunText = `{"key":"PROJ-1","title":"Fix the export","base":"main","prBase":"main",` +
 	`"model":"sonnet","branch":"proj-1-fix","worktree":"/x/widgets-proj-1","state":"failed",` +
 	`"stage":"pr","startedAt":1,"updatedAt":2,"jiraStatus":"In Review","agents":[],` +
@@ -24,7 +21,6 @@ const legacyRunText = `{"key":"PROJ-1","title":"Fix the export","base":"main","p
 	`"futureKey":{"kept":true},"ticketCategory":"indeterminate","repo":"acme/widgets",` +
 	`"clone":"/x/widgets","claudeSessionId":"` + sessionUUIDText + `","cleaned":false}`
 
-// legacyWorld is a world whose runs folder holds the legacy run.
 func legacyWorld(t *testing.T) *world {
 	t.Helper()
 
@@ -33,7 +29,6 @@ func legacyWorld(t *testing.T) *world {
 	})
 }
 
-// jsonOf is JSON text, parsed.
 func jsonOf(t *testing.T, text string) any {
 	t.Helper()
 
@@ -45,10 +40,8 @@ func jsonOf(t *testing.T, text string) any {
 	return parsed
 }
 
-// keysOf are an object's keys in order, as one line.
 func keysOf(value any) string { return strings.Join(objectOf(value).Keys(), ",") }
 
-// fileOf is a run's file, parsed.
 func (w *world) fileOf(key string) any {
 	data, err := os.ReadFile(filepath.Join(w.dir, "runs", key+".json"))
 	if err != nil {

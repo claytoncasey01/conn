@@ -10,25 +10,19 @@ import (
 )
 
 const (
-	// pickerExtraRows are the picker's Type something and Chat about this rows.
 	pickerExtraRows = 2
-	// maxKeys is the highest key one digit can press.
-	maxKeys = 9
+	maxKeys         = 9
 )
 
-// AnswerBody is what the page sends to answer a prompt: the id of the prompt it showed, and
-// either the key of a choice or a text. A nil field is one the body leaves out.
+// AnswerBody is the page's answer to a prompt: its id, then a choice key or a text.
 type AnswerBody struct {
-	AskID  any
-	Choice any
-	Text   any
-	// HasChoice and HasText say whether the body has the field at all (a null is there).
+	AskID     any
+	Choice    any
+	Text      any
 	HasChoice bool
 	HasText   bool
 }
 
-// answerStart makes an answer's checks on the loop, before anything is run, and marks the
-// session as sending. Nothing to answer is refused before any ps, lookup or screen read.
 func (s *store) answerStart(pid string, body AnswerBody) (sendPlan, *Reply) {
 	session, shown := s.shown(pid)
 	if !shown {
@@ -43,8 +37,6 @@ func (s *store) answerStart(pid string, body AnswerBody) (sendPlan, *Reply) {
 	return s.answerTarget(pid, session, message)
 }
 
-// answerMessage is the text an answer would type ("" for a choice), or why the body is refused
-// before anything is looked up.
 func answerMessage(body AnswerBody) (string, *Reply) {
 	askID, named := body.AskID.(string)
 	if askID == "" {
@@ -103,15 +95,13 @@ func (s *store) answerTarget(pid string, session *Session, message string) (send
 			textNoTerminal+"there is no terminal to answer in"))
 	}
 
-	// One send per session at a time, shared with reply: two clicks must not both pass the
-	// check before either sends.
+	// Two clicks must not both pass the check before either sends.
 	if s.sending[pid] {
 		return refuse(failure(http.StatusConflict, textSending))
 	}
 
 	s.sending[pid] = true
 
-	// Every live session's terminal is looked up now, not after the read.
 	return sendPlan{
 		pid: session.reg.PID, key: pid, terminal: *terminal, message: message,
 		session: session, stamp: statusStamp(session.reg),
@@ -119,8 +109,6 @@ func (s *store) answerTarget(pid string, session *Session, message string) (send
 	}, nil
 }
 
-// answerSend is what the loop decided from a screen read just before the send: the keys to
-// send, or why nothing is sent.
 type answerSend struct {
 	refused *Reply
 	choice  string
@@ -128,9 +116,7 @@ type answerSend struct {
 	askID   string
 }
 
-// answerCheck reads the screen just read again, on the loop, with the session's current status
-// stamp and the shared-workspace downgrade, and decides. From here to the send nothing is looked
-// up: the key answers the screen just read.
+// From here to the send nothing is looked up: the key answers the screen just read.
 func (s *store) answerCheck(plan sendPlan, screen string, body AnswerBody, now float64,
 ) answerSend {
 	session := plan.session
@@ -163,8 +149,7 @@ func (s *store) answerCheck(plan sendPlan, screen string, body AnswerBody, now f
 	return answerSend{refused: nil, choice: "", text: true, askID: shownAsk.ID}
 }
 
-// readAgain is what the screen just read asks, as the page would be shown it. What was just read
-// is what the page is shown next: after a refusal it must not get the older read back.
+// After a refusal the page must not get the older read back.
 func (s *store) readAgain(plan sendPlan, screen string, stamp, now float64) *ask.Ask {
 	session := plan.session
 	read := s.screenAsk(plan.key, session, screen, stamp)
@@ -181,7 +166,6 @@ func (s *store) readAgain(plan sendPlan, screen string, stamp, now float64) *ask
 		}
 	}
 
-	// A hosted session has a terminal of its own: it shares no terminal app's group.
 	shared := plan.shared
 	if plan.hosted == "" {
 		if !shared {
@@ -192,9 +176,7 @@ func (s *store) readAgain(plan sendPlan, screen string, stamp, now float64) *ask
 	return s.keptSince(plan.key, session, stamp, s.askFor(plan.key, session, read, &shared))
 }
 
-// samePrompt is why the prompt on screen is not the one the page answered, or "". The stamp is
-// also in the id; this also refuses a read made while the stamp moved, whatever id came with the
-// click.
+// A read made while the stamp moved is refused, whatever id the click carried.
 func (s *store) samePrompt(plan sendPlan, shownAsk *ask.Ask, stamp float64, askID string) string {
 	session := plan.session
 
@@ -222,8 +204,6 @@ const (
 	textNotShown = "the prompt on screen is not the one that was shown, so nothing was sent"
 )
 
-// keptSince gives the ask returned with a refusal the since the page showed, while it is the same
-// prompt.
 func (s *store) keptSince(pid string, session *Session, stamp float64, found *ask.Ask) *ask.Ask {
 	if found == nil {
 		return nil
@@ -252,8 +232,6 @@ func (s *store) keptSince(pid string, session *Session, stamp float64, found *as
 	return &kept
 }
 
-// choiceSend picks the key to press: one printed on the screen as read again, one digit, with
-// no Enter; a permission prompt has only its Yes and No to press.
 func (s *store) choiceSend(found *ask.Ask, body AnswerBody,
 	turned func(string) answerSend,
 ) answerSend {
@@ -290,8 +268,7 @@ func (s *store) choiceSend(found *ask.Ask, body AnswerBody,
 		return answerSend{refused: &refused, choice: "", text: false, askID: ""}
 	}
 
-	// With ten rows or more a 1 could be the start of 10: such a list is answered in the
-	// terminal.
+	// With ten rows or more a 1 could start 10, so such a list is answered in the terminal.
 	tooLong := slices.ContainsFunc(found.Options, func(option ask.Option) bool {
 		return !keyPattern.MatchString(option.Key)
 	})
@@ -308,23 +285,18 @@ func (s *store) choiceSend(found *ask.Ask, body AnswerBody,
 	return answerSend{refused: nil, choice: key, text: false, askID: found.ID}
 }
 
-// answered keeps the prompt just answered, so a second click before the terminal redraws does
-// not press again, and drops its ask until the next read.
 func (s *store) answeredAt(plan sendPlan, askID string) {
 	s.answered[plan.key] = answeredPrompt{
 		sessionID: plan.session.reg.SessionID, stamp: statusStamp(plan.session.reg), id: askID,
 	}
 }
 
-// forgetAnswer drops the record of the prompt answered as askID, when nothing of the answer was
-// typed after all.
 func (s *store) forgetAnswer(plan sendPlan, askID string) {
 	if s.answered[plan.key].id == askID {
 		delete(s.answered, plan.key)
 	}
 }
 
-// sendKeys presses what answerCheck decided; a failed program comes back.
 func (s *store) sendKeys(ctx context.Context, plan sendPlan, decided answerSend) *run.Result {
 	var result run.Result
 

@@ -4,12 +4,6 @@
   import type { SessionSource } from './source.svelte.ts'
   import type { Agent } from './types.ts'
 
-  /**
-   * The row of chips that moves between a session's agents and its advisor. With many agents it keeps the lead and
-   * whatever is still going in view and folds the finished ones (and the long-stalled ones, marked) behind one toggle,
-   * the latest finish first. The agent being looked at stays in the list as well, so picking one keeps the list open,
-   * in the same order, with focus on the row that was picked.
-   */
   let { source, roster, labels, selected, advisor = false, waiting = new Set<string>() }: { source: SessionSource; roster: Agent[]; labels: Map<string, string>; selected: string | null; advisor?: boolean; waiting?: ReadonlySet<string> } = $props()
 
   const WAIT = 'var(--warn)'
@@ -38,7 +32,6 @@
   {/if}
 </div>
 {#if open && split.finished.length}
-  <!-- one compact row per agent in a box that scrolls, so ninety finished agents are a short list, not a wall of chips; a stalled one says so -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div id="finished-agents" role="group" tabindex="0" aria-label="Done and stalled agents, latest first" style="display: flex; flex-direction: column; gap: 4px; max-width: 100%; max-height: 260px; overflow-y: auto; margin-top: 8px; padding: 6px; border: 1px var(--border-style) color-mix(in oklch, var(--edge) 18%, transparent); border-radius: var(--radius)">
     {#each split.finished as a (a.id)}

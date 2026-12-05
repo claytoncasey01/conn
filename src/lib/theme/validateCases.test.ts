@@ -1,8 +1,3 @@
-// The theme judgment runs twice: here in the page (validate.ts) and in the Go server (internal/theme). This test holds the
-// two to one set of answers: it builds a few thousand seeded cases (colors, contrast pairs, slot values and whole manifests),
-// works out what validate.ts says of each, and keeps cases and answers in testdata/theme-cases.json. A normal run works the
-// answers out again from the kept inputs and checks they are still the file's; the Go test reads the same file and gives the
-// same answers. CONN_UPDATE_GOLDEN=1 builds the cases afresh (from today's built-in themes) and rewrites the file.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -14,7 +9,6 @@ import { checkTheme, parseManifest, slotProblem } from './validate.ts'
 const root = new URL('../../../', import.meta.url).pathname
 const file = `${root}testdata/theme-cases.json`
 
-// mulberry32: the same seed gives the same cases on every run
 function random(seed: number) {
   let a = seed
   return () => {
@@ -106,7 +100,6 @@ function valueFor(slot: string): string {
   }
 }
 
-// a value the slot takes, so a case built from these reaches the contrast gate
 function goodValueFor(slot: string): string {
   const spec = SLOTS[slot]
   switch (spec.kind) {
@@ -143,7 +136,6 @@ function tokenSet(count: number, contrastMinded: boolean): Record<string, unknow
     out.orbs = pick(['none', 'soft', 'bright'])
     out['orbs-tint'] = pick(['roles', 'accent', 'edge'])
     out['card-bloom'] = pick(['0', decimal(0, 1, 2)])
-    // the glass's own slots, the light on every card and the wallpaper, so the gate's filters and samples get cases too
     if (rand() < 0.5) {
       out['glass-tint'] = pick(['0', decimal(0, 0.6, 2)])
       out['glass-saturate'] = pick(['1', decimal(1, 2.4, 2)])
@@ -156,7 +148,6 @@ function tokenSet(count: number, contrastMinded: boolean): Record<string, unknow
   return out
 }
 
-// Most cases are near-valid, so they reach the contrast gate; a share carry the structural mistakes validateManifest names.
 function manifestCase(): unknown {
   const noisy = rand() < 0.3
   const sometimes = <T>(good: T, bad: () => T): T => (noisy && rand() < 0.3 ? bad() : good)
@@ -192,7 +183,6 @@ function manifestCase(): unknown {
   return base
 }
 
-// the glass's own slots, which a Default from before them leaves out
 const GLASS_SLOTS = ['glass-tint', 'glass-blur', 'glass-saturate', 'glass-edge', 'card-sheen', 'wallpaper-strength', 'wallpaper-1', 'wallpaper-2',
   'wallpaper-3', 'wallpaper-4', 'wallpaper-5']
 function withoutGlass(text: string): string {
@@ -201,8 +191,6 @@ function withoutGlass(text: string): string {
   return JSON.stringify(theme)
 }
 
-// built-in folders as the server reads them: Default is the fallback every theme's missing slots read from. Read only when the
-// cases are built afresh.
 const themesDir = `${root}themes`
 
 function build() {
@@ -233,7 +221,6 @@ function build() {
     const r = checkTheme(text, { source, builtinIds: ids }, fallback)
     return [source, text, r.ok ? { ok: true, manifest: r.manifest } : { ok: false, errors: r.errors }]
   })
-  // the same judgment over a Default without the glass's slots, so a theme that leaves them out reaches the gate's own defaults
   const bareDefault = withoutGlass(defaultText)
   const bare = parseManifest(bareDefault, { source: 'builtin', builtinIds: ids })
   if (!bare.ok) throw new Error('the Default without the glass does not parse')
@@ -259,8 +246,6 @@ function build() {
   }
 }
 
-// Each kept case's answer, worked out again by validate.ts from the inputs the file holds. Built-in ids and Default come from the
-// file too, so an edit to a built-in theme changes nothing here until the file is regenerated on purpose.
 function answers(kept: ReturnType<typeof build>) {
   const ids = new Set(kept.builtinIds)
   const base = parseManifest(kept.default, { source: 'builtin', builtinIds: ids })

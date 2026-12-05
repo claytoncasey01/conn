@@ -5,12 +5,7 @@ import (
 	"strings"
 )
 
-// Map is a JavaScript object (or Map) of one value type: keys in the order JavaScript lists them,
-// which is what decides the order a file or an answer is written in, and the order ties keep in
-// a stable sort. Setting a key that is there keeps its place; deleting it and setting it again
-// moves it to the end. Keys that are array indexes come first, in numeric order, as an object's
-// do; a JavaScript Map keyed by text that is never an index ("owner/repo#7") reads the same.
-// The zero value is an empty map.
+// Map is a JavaScript object of one value type, its keys in the order JavaScript lists them.
 type Map[V any] struct {
 	keys   []string
 	values map[string]V
@@ -94,8 +89,7 @@ func (m *Map[V]) MarshalJSON() ([]byte, error) {
 	return []byte(builder.String()), nil
 }
 
-// OrderKeys is keys in JavaScript's own property order: array indexes first in numeric order,
-// then the rest as written.
+// OrderKeys is keys in JavaScript's own property order.
 func OrderKeys(keys []string) []string {
 	object := Object{keys: keys, values: nil}
 

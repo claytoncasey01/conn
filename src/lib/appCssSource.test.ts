@@ -1,5 +1,3 @@
-// app.css is the calm base every theme gets; these checks pin, as text, the rules that make the type and shape tokens act
-// and keep a theme's `case` and `tracking` off content (a transcript line, a branch, a draft in the reply box).
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -7,7 +5,6 @@ import { LOOK_CSS } from './theme/lookCss.ts'
 
 const raw = readFileSync(new URL('../app.css', import.meta.url), 'utf8')
 const css = raw.replace(/\/\*[\s\S]*?\*\//g, '')
-// Flat rules only: an at-rule's own `{` never matches, so the rules inside a @media come out one by one.
 const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim().replace(/\s+/g, ' '), body: m[2].replace(/\s+/g, '') }))
 const sels = (r: { sel: string }) => r.sel.split(/,(?![^(]*\))/).map((s) => s.trim())
 const find = (sel: string) => rules.filter((r) => sels(r).includes(sel))
@@ -17,7 +14,6 @@ test('no body rule sets text-transform or letter-spacing: case and tracking are 
   assert.deepEqual(bad.map((r) => r.sel), [])
 })
 
-// the chrome rules are the look's (lookCss.ts): case and tracking reach chrome through the chrome token
 const look = LOOK_CSS.replace(/\/\*[\s\S]*?\*\//g, '')
 test('case and tracking apply to the chrome whitelist only', () => {
   const chrome = /:is\(nav,h1,h2,h3,h4,label,th,legend,summary,\.hud\)\{([^}]*)\}/.exec(look)?.[1] ?? ''
@@ -35,10 +31,8 @@ test('content is never cased: pre, code, input and textarea (and the rest) are f
 })
 
 test('the content rule beats the chrome rule: equal weight (one class or attribute each), and it comes later', () => {
-  // the look's sheet is put first in the head (main.ts) and app.css comes after it
   assert.ok(look.includes(':is(nav,h1,h2,h3,h4,label,th,legend,summary,.hud)'), 'the chrome rule is in the look')
   assert.ok(css.includes(':is(pre,code,kbd,samp,input,textarea,select,[data-content])'), 'the content rule is in app.css')
-  // no argument of either list is heavier than one class or attribute (no ids, no compound selectors)
   for (const list of ['nav,h1,h2,h3,h4,label,th,legend,summary,.hud', 'pre,code,kbd,samp,input,textarea,select,[data-content]'])
     for (const arg of list.split(',')) assert.match(arg, /^(?:[a-z][a-z0-9]*|\.[\w-]+|\[[\w-]+\])$/, arg)
 })
@@ -67,7 +61,6 @@ test('the status dot (.led) takes the theme\'s led shape', () => {
 })
 
 test('Neon\'s motion is not in the base: no ring, beam, glint run, lift, pulse, comet, orbit or flow here, and the look is not here at all', () => {
-  // a :not(.surf) only keeps a base rule off the surfaces; it draws nothing on them
   assert.doesNotMatch(css, /(?<!:not\()\.surf|\.page\{|\.stripe|\.brk::after|--look-/, 'the look is lookCss.ts, which the app and the preview share')
   assert.doesNotMatch(css, /@keyframes (spin|lead|pulse|flow|rot|node|beam|glint)\b|@property/)
   assert.doesNotMatch(css, /translate[XY]\(-?\d/, 'no hover lift')
@@ -78,8 +71,6 @@ test('Neon\'s motion is not in the base: no ring, beam, glint run, lift, pulse, 
   assert.match(look, /\.pk\{display:var\(--look-comet, none\)/, 'packets travel only when wire-flow is packets')
 })
 
-// the glass rule (0,2,0) outweighs .page-head and .surf (0,1,0), so it must leave both to their own tokens: the header's frost,
-// and card-fill's blur (Matrix's glass cards were drawn at the 5px of `blur`, not card-fill's 10px, and unlike the preview)
 test('glass frosts panels but not the top bar or a surface, so the header and card-fill tokens decide their own blur', () => {
   const glass = rules.filter((r) => r.sel.startsWith('[data-glass="on"]') && r.body.includes('blur(var(--blur))'))
   assert.equal(glass.length, 1)
@@ -87,7 +78,6 @@ test('glass frosts panels but not the top bar or a surface, so the header and ca
   assert.match(glass[0].sel, /:not\(\.surf\)/)
 })
 
-// Reduce transparency takes the frost off those panels, from the OS (the same weight, later in the cascade) or from Conn.app
 test('glass frosts no panel under Reduce transparency, from either source', () => {
   const frost = '[data-glass="on"] [style*="var(--panel)"]:not(.page-head):not(.surf)'
   assert.ok(css.includes(`@media (prefers-reduced-transparency: reduce){${frost}{backdrop-filter:none}}`), 'the OS setting')
@@ -95,7 +85,6 @@ test('glass frosts no panel under Reduce transparency, from either source', () =
   assert.ok(css.indexOf(`${frost}{backdrop-filter:none}`) > css.indexOf(`${frost}{backdrop-filter:blur(var(--blur))}`), 'after the frost')
 })
 
-// the base's animations run only behind the Effects gate (motionGateSource.test.ts); reduced motion also drops its transitions
 test('reduced motion stops what the base animates', () => {
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^@]*\.card,\.row,\.opt,\.go\{transition:none\}/)
   assert.match(css, /@media \(prefers-reduced-motion: no-preference\)\{\[data-fx="on"\] \.blink\{animation:blink/)

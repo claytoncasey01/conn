@@ -13,17 +13,14 @@ const (
 	StatusStalled = "stalled"
 )
 
-// AgentMeta is what a subagent's meta file says. A nil field is one the file leaves out.
+// AgentMeta is what a subagent's meta file says.
 type AgentMeta struct {
-	AgentType   *string
-	Description *string
-	ToolUseID   *string
-	SpawnDepth  float64
-	// RequestShape is "background" for an agent the lead does not wait on.
+	AgentType    *string
+	Description  *string
+	ToolUseID    *string
+	SpawnDepth   float64
 	RequestShape *string
-	// ParentID is the agent that owns this one, when its meta file cannot say (a teammate's own
-	// subagent).
-	ParentID *string
+	ParentID     *string
 }
 
 // Agent is a subagent (or the lead) as the page draws it.
@@ -65,17 +62,12 @@ type AgentState struct {
 	Errors     int
 	Handback   bool
 	Result     string
-	// EndedTurn is set when the last assistant message ended its turn with no tool call.
-	EndedTurn bool
-	// OwesReply is set when the agent's last line asks the model to go on (a tool call, a tool
-	// result or a prompt): quiet after one is generating, not finished.
+	EndedTurn  bool
 	OwesReply  bool
 	LastAction string
 	Consults   *ConsultTracker
 
-	byID map[string]*ToolCall
-	// resultIDs are the calls that have their result (a result line may carry no timestamp, so
-	// Ms alone cannot tell).
+	byID      map[string]*ToolCall
 	resultIDs map[string]bool
 }
 
@@ -107,16 +99,14 @@ func NewAgentState(agentID string, meta AgentMeta) *AgentState {
 // TokensOut is the agent's output tokens.
 func (a *AgentState) TokensOut() float64 { return a.Meter.Output }
 
-// InCall is whether a tool call of the agent has no result yet: it is inside a command, which
-// writes nothing until it returns.
+// InCall is whether a tool call of the agent has no result yet.
 func (a *AgentState) InCall() bool {
 	return slices.ContainsFunc(a.ToolCalls, func(call *ToolCall) bool {
 		return !a.resultIDs[call.ID]
 	})
 }
 
-// Holds is whether the agent may still be working while quiet: inside a call, or its last line
-// asks the model to go on (thinking, writing one big block, an advisor consult).
+// Holds is whether the agent may still be working while quiet.
 func (a *AgentState) Holds() bool {
 	if a.InCall() {
 		return true
@@ -149,8 +139,7 @@ func (a *AgentState) Feed(raw any) {
 	}
 }
 
-// Status is the agent's status at now, given whether the lead has the result of the call that
-// started it.
+// Status is the agent's status at now.
 func (a *AgentState) Status(now float64, parentResultSeen bool) string {
 	if a.Handback {
 		return StatusDone
@@ -196,8 +185,7 @@ func (a *AgentState) ToAgent(now float64, parentResultSeen bool, parentID *strin
 		agent.Description = *a.Meta.Description
 	}
 
-	// 0 is the lead's own depth: a named agent (an in-process teammate) is written with it, but
-	// is the lead's child.
+	// A named teammate is written with depth 0, the lead's own, yet is the lead's child.
 	if js.Truthy(a.Meta.SpawnDepth) {
 		agent.Depth = a.Meta.SpawnDepth
 	}
@@ -232,7 +220,6 @@ func (a *AgentState) assistant(line *js.Object, when float64) {
 		a.EndedTurn = true
 	}
 
-	// A tool call or a consult asks the model to go on; its own text does not.
 	if hasKind(list, typeToolUse, typeServerUse) {
 		a.OwesReply = true
 	} else if hasKind(list, typeText) {
@@ -240,7 +227,6 @@ func (a *AgentState) assistant(line *js.Object, when float64) {
 	}
 }
 
-// readBlocks reads an assistant line's blocks and says whether one was a tool call.
 func (a *AgentState) readBlocks(list []*js.Object, when float64) bool {
 	usedTool := false
 

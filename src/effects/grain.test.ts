@@ -90,7 +90,6 @@ test('grain: strength is capped at .12 and its steps at 8 a second, so the noise
     const stop = grain.mount(r.root, o, tokens, r.env)
     const el = r.raw.children[0]
     const opacity = Number(/opacity:([\d.]+)/.exec(el.style.cssText)![1])
-    // count the steps in two seconds at a fine frame rate
     const seen = new Set<string>()
     for (let i = 0; i < 120; i++) {
       r.frame(1000 / 60)
@@ -106,7 +105,6 @@ test('grain: strength is capped at .12 and its steps at 8 a second, so the noise
 })
 
 test('grain: under reduced motion it is one still tile and asks for no frame; a hidden tab asks for none; unmount leaves nothing', () => {
-  // one mount at a time (the effect does not stack), so each is stopped before the next draws
   const still = rig({ reduced: true })
   const stopStill = mountOf(still)
   assert.equal(still.raw.children.length, 1)

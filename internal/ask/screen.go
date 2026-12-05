@@ -1,6 +1,4 @@
-// Package ask reads a waiting session's terminal screen: what its prompt asks (a permission, a
-// question, the empty input box, or a dialog it cannot read), and whether its input box is
-// empty.
+// Package ask reads what a waiting session's terminal screen asks.
 package ask
 
 import (
@@ -29,9 +27,7 @@ const (
 	inputCharText = ">"
 )
 
-// PromptState is what a screen's bottom shows: Claude's input box, empty or with a draft, or
-// neither. Claude draws its input as a ❯ line directly under a horizontal rule. Many shells also
-// use ❯, but their prompt never sits under such a rule, so a bare ❯ is not enough.
+// PromptState is what a screen's bottom shows: an empty input box, a draft, or neither.
 func PromptState(screen string) string {
 	text, found := PromptText(screen)
 	if !found {
@@ -42,8 +38,7 @@ func PromptState(screen string) string {
 		return PromptEmpty
 	}
 
-	// A fresh session shows a greyed placeholder, `Try "how do I log an error?"`, which reads
-	// as text on a plain screen. Other ghost text cannot be told from a draft and is refused.
+	// Greyed placeholder text reads as text on a plain screen; other ghost text counts as a draft.
 	if placeholder(text) {
 		return PromptEmpty
 	}
@@ -51,8 +46,7 @@ func PromptState(screen string) string {
 	return PromptDraft
 }
 
-// PromptText is the text on the first line of Claude's input box at the bottom of a screen,
-// trimmed, and false when the screen shows no input box (see PromptState).
+// PromptText is the text on the first line of Claude's input box, and false when there is none.
 func PromptText(screen string) (string, bool) {
 	lines := strings.Split(screen, "\n")
 	input := -1
@@ -76,8 +70,7 @@ func PromptText(screen string) (string, bool) {
 	return js.Trim(afterInput(lines[input])), true
 }
 
-// OwnsTerminal is whether `ps -o stat=` says a process is in the foreground of its terminal (+)
-// and not stopped (T): only then does it own the keyboard.
+// OwnsTerminal is whether `ps -o stat=` shows a process in the foreground (+), not stopped (T).
 func OwnsTerminal(stat string) bool {
 	if !strings.Contains(stat, "+") {
 		return false
@@ -86,10 +79,8 @@ func OwnsTerminal(stat string) bool {
 	return !strings.Contains(stat, "T")
 }
 
-// trimSpace is text without its leading JavaScript whitespace (`^\s*`).
 func trimSpace(text string) string { return strings.TrimLeftFunc(text, js.IsSpace) }
 
-// inputLine is /^\s*[❯>]/.
 func inputLine(line string) bool {
 	rest := trimSpace(line)
 	if strings.HasPrefix(rest, inputCharText) {
@@ -101,7 +92,6 @@ func inputLine(line string) bool {
 	return first == inputChar
 }
 
-// afterInput is line.replace(/^\s*[❯>]\s?/, ”): the line after its input mark and one space.
 func afterInput(line string) string {
 	rest := trimSpace(line)
 
@@ -115,7 +105,6 @@ func afterInput(line string) string {
 	return oneSpace(rest[size:])
 }
 
-// oneSpace drops one leading JavaScript whitespace character (`\s?`).
 func oneSpace(text string) string {
 	first, size := utf8.DecodeRuneInString(text)
 	if size == 0 {
@@ -129,10 +118,8 @@ func oneSpace(text string) string {
 	return text
 }
 
-// screenRule is screen.ts's /^\s*─{10,}/: a rule, indented or not, with anything after it.
 func screenRule(line string) bool { return leadingRun(trimSpace(line), ruleChar) >= minRule }
 
-// leadingRun is how many times char starts text.
 func leadingRun(text string, char rune) int {
 	count := 0
 
@@ -147,7 +134,6 @@ func leadingRun(text string, char rune) int {
 	return count
 }
 
-// placeholder is /^Try ".*"$/: the fresh session's greyed suggestion.
 func placeholder(text string) bool {
 	if len(text) < tryMinLen {
 		return false
@@ -164,7 +150,6 @@ func placeholder(text string) bool {
 	return !strings.ContainsFunc(text, lineTerminator)
 }
 
-// lineTerminator is what JavaScript's . does not match.
 func lineTerminator(char rune) bool {
 	switch char {
 	case '\n', '\r', ' ', ' ':
@@ -174,7 +159,6 @@ func lineTerminator(char rune) bool {
 	return false
 }
 
-// unitIndex is the UTF-16 index of the first character that matches, or -1, as search does.
 func unitIndex(text string, match func(rune) bool) int {
 	units := 0
 
@@ -189,6 +173,5 @@ func unitIndex(text string, match func(rune) bool) int {
 	return -1
 }
 
-// ScreenText is a screen's lines as the one text Parse, Unread and PromptState read, as
-// `cmux read-screen` gives it: the lines joined by newlines.
+// ScreenText is a screen's lines joined by newlines, as `cmux read-screen` gives them.
 func ScreenText(lines []string) string { return strings.Join(lines, "\n") }

@@ -13,19 +13,13 @@ import (
 )
 
 const (
-	// maxListed is the most Slack channels and Jira keys: both go into prompts and queries.
 	maxListed = 20
 
-	// maxBranchUnits and maxPathUnits are the longest branch name and folder path, in UTF-16
-	// code units as the page counts them.
 	maxBranchUnits = 100
 	maxPathUnits   = 1024
 
-	// maxBaseBranches is the most repositories with a base branch of their own.
 	maxBaseBranches = 100
 
-	// maxShownUnits is the longest a value is shown in a message; a longer one is cut to
-	// shownCutUnits and an ellipsis.
 	maxShownUnits = 60
 	shownCutUnits = 57
 )
@@ -43,7 +37,6 @@ var (
 	branchShape  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
 )
 
-// problems collects what could not be read, in the order it was found.
 type problems struct {
 	list []string
 }
@@ -54,19 +47,16 @@ func (p *problems) addf(format string, args ...any) {
 
 // Loaded is the settings read from a file and what could not be read from it.
 type Loaded struct {
-	Settings Settings `json:"settings"`
-	Dropped  []string `json:"dropped"`
-	// Unreadable is true when the whole file was set aside for the defaults (not JSON, not an
-	// object, another version, too big, unreadable): a save over it would lose what it held.
-	Unreadable bool `json:"unreadable"`
+	Settings   Settings `json:"settings"`
+	Dropped    []string `json:"dropped"`
+	Unreadable bool     `json:"unreadable"`
 }
 
 func unreadable(reason string) Loaded {
 	return Loaded{Settings: Defaults(), Dropped: []string{reason}, Unreadable: true}
 }
 
-// ParseDetailed reads every section leniently, with what was dropped or replaced. present is
-// false for no value at all (undefined). Never fails.
+// ParseDetailed reads every section leniently, with what was dropped or replaced.
 func ParseDetailed(raw any, present bool) Loaded {
 	if !present {
 		return Loaded{Settings: Defaults(), Dropped: []string{}, Unreadable: false}
@@ -98,9 +88,6 @@ func ParseDetailed(raw any, present bool) Loaded {
 	return Loaded{Settings: settings, Dropped: dropped, Unreadable: false}
 }
 
-// readSections reads each section, noting what it drops in the order the page reads them:
-// repos, the github and reviews sections, github's switch, slack, atlassian, reviews' switches,
-// then sessions.
 func readSections(file *js.Object, found *problems) Settings {
 	reposRaw, reposPresent := file.Get("repos")
 	allowed := readRepos(reposRaw, reposPresent, found)
@@ -137,15 +124,10 @@ func readSections(file *js.Object, found *problems) Settings {
 	}
 }
 
-// Parse reads raw leniently: bad entries are dropped and an unreadable allow is null. Never
-// fails.
+// Parse reads raw leniently: bad entries are dropped and an unreadable allow is null.
 func Parse(raw any, present bool) Settings { return ParseDetailed(raw, present).Settings }
 
-// ParseBranch reads a git branch name Open Work may branch from and open its PR into: letters,
-// digits and . _ - /, starting with a letter or digit (so it is never read as an option), at
-// most 100 characters, with no .., //, /., @{, no .lock ending and no trailing / or .. It
-// reaches git as one argument (never a shell) and a ref name, so this is the rule for what may
-// be there. "" and false for anything else.
+// ParseBranch reads a branch name that is safe to hand to git as an argument.
 func ParseBranch(raw any) (string, bool) {
 	name, isString := raw.(string)
 	if !isString {
@@ -177,7 +159,6 @@ func ParseBranch(raw any) (string, bool) {
 	return name, true
 }
 
-// show is a value for a message, short, and safe to print whatever it is.
 func show(value any) string {
 	text := js.Stringify(value)
 	if js.Len(text) > maxShownUnits {
@@ -187,8 +168,6 @@ func show(value any) string {
 	return text
 }
 
-// absolutePath is an absolute path, cleaned of .. and a trailing slash; "" and false when value
-// is not one.
 func absolutePath(value any) (string, bool) {
 	path, isString := value.(string)
 	if !isString {
@@ -214,8 +193,6 @@ func absolutePath(value any) (string, bool) {
 	return filepath.Clean(path), true
 }
 
-// boolField is a boolean field: absent is the default without a word, a wrong type is the
-// default with a problem.
 func boolField(object *js.Object, key string, fallback bool, where string, found *problems) bool {
 	value, present := object.Get(key)
 	if !present {
@@ -232,7 +209,6 @@ func boolField(object *js.Object, key string, fallback bool, where string, found
 	return fallback
 }
 
-// section is an object section: absent or not an object is empty, the latter with a problem.
 func section(value any, present bool, where string, found *problems) *js.Object {
 	if !present {
 		return js.NewObject()
@@ -358,7 +334,6 @@ func readCloneRoot(object *js.Object, found *problems) *string {
 	return &path
 }
 
-// names is a list of strings that each match shape, repeats once, the bad ones reported.
 func names(raw any, present bool, shape *regexp.Regexp, where, rule string,
 	found *problems,
 ) []string {
@@ -397,7 +372,6 @@ func names(raw any, present bool, shape *regexp.Regexp, where, rule string,
 	return kept
 }
 
-// matching is entry when it is a string shape matches.
 func matching(entry any, shape *regexp.Regexp) (string, bool) {
 	text, isString := entry.(string)
 	if !isString {
@@ -445,8 +419,6 @@ func readDraftChannel(object *js.Object, channels []string, found *problems) *st
 	return nil
 }
 
-// readAtlassian reads the section; checkAllow says whether the default repository (buildRepo)
-// must be on allow (a section checked alone has no list to ask).
 func readAtlassian(raw any, present bool, allow []string, checkAllow bool,
 	found *problems,
 ) Atlassian {
@@ -473,13 +445,10 @@ func readAtlassian(raw any, present bool, allow []string, checkAllow bool,
 	}
 }
 
-// reviewMoves are the values of atlassian.jira.reviewMove.
 func reviewMoves() []string { return []string{ReviewFirst, ReviewAll, ReviewNever} }
 
-// sessionLayouts are the values of atlassian.jira.sessionLayout.
 func sessionLayouts() []string { return []string{LayoutShared, LayoutSplit} }
 
-// choiceRule says which of values are allowed: "a", "b" or "c".
 func choiceRule(values []string) string {
 	quoted := make([]string, len(values))
 	for index, value := range values {
@@ -491,8 +460,6 @@ func choiceRule(values []string) string {
 	return "it must be " + strings.Join(quoted[:last], ", ") + " or " + quoted[last]
 }
 
-// readChoice reads atlassian.jira.<key>, one of allowed; absent, null or anything else is
-// fallback (and anything else is reported).
 func readChoice(jira *js.Object, key string, allowed []string, fallback string,
 	found *problems,
 ) string {
@@ -517,9 +484,6 @@ func readChoice(jira *js.Object, key string, allowed []string, fallback string,
 	return fallback
 }
 
-// readBaseBranches reads atlassian.jira.baseBranches: repository (lowercased, first spelling
-// wins) to branch. Every entry that cannot be used is reported and left out, as are the ones
-// past maxBaseBranches; a null branch is no entry. The map is never nil.
 func readBaseBranches(jira *js.Object, allow []string, checkAllow bool,
 	found *problems,
 ) map[string]string {
@@ -558,7 +522,6 @@ func readBaseBranches(jira *js.Object, allow []string, checkAllow bool,
 	return kept
 }
 
-// readBaseBranchEntry adds one repository's base branch to kept, or reports why it cannot.
 func readBaseBranchEntry(kept map[string]string, repo string, value any, allow []string,
 	checkAllow bool, found *problems,
 ) {
@@ -628,8 +591,6 @@ func readBuildRepo(jira *js.Object, allow []string, checkAllow bool, found *prob
 	return &lower
 }
 
-// outsideList reports whether a repository is refused by the allowlist: only when the list is
-// asked and holds something.
 func outsideList(name string, allow []string, checkAllow bool) bool {
 	if !checkAllow {
 		return false

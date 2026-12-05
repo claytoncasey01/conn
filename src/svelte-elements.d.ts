@@ -1,4 +1,4 @@
-// svelte/elements has no `csp` for an iframe; the gallery's previews set it (Chrome enforces it on the frame's own document)
+// svelte/elements has no `csp` for an iframe; the gallery's previews set it
 import 'svelte/elements'
 
 declare module 'svelte/elements' {

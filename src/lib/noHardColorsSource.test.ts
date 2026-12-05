@@ -1,7 +1,3 @@
-// Every color in the UI comes from a token, so a theme can change it. A literal color left in a page, a helper or the
-// base stylesheet would stay the same under every theme; this fails on one and names the file, the line and the match.
-// Exempt: src/effects/ (it has its own counted allowlist, src/effects/noHardColors.test.ts), src/lib/theme/ (the generator's own color math) and tests.
-// themes/ is not scanned: a theme's files are where literals belong.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -9,9 +5,6 @@ import { Glob } from 'bun'
 
 const root = new URL('../../', import.meta.url).pathname
 const exempt = (f: string) => f.startsWith('src/effects/') || f.startsWith('src/lib/theme/') || /\.test\.ts$/.test(f)
-// #rgb, #rgba, #rrggbb, #rrggbbaa (and %23, the same in a data URI), then every color function: rgb(, rgba(, hsl(, hsla(,
-// oklch(, oklab(, lab(, lch(, hwb( and color(, in any case (RGB( too). `color-mix(` is not one of them: it is a literal only
-// through the colors inside it. No call is exempt by what comes before it: a JS helper named color would be caught too.
 const LITERAL = /(?<![\w&])(?:#|%23)(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|color)\(/gi
 
 export function hardColors(files: string[], read: (f: string) => string): string[] {

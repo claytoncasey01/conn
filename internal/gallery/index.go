@@ -1,7 +1,4 @@
-// Package gallery is the Themes gallery: a read-only index of themes kept in a public GitHub
-// repo, and installing one from it into the user's theme folder. Reads are plain HTTPS GETs to
-// raw.githubusercontent.com with no token and no redirect followed. The index is untrusted input:
-// its size is checked before it is parsed, and a bad entry is dropped and counted.
+// Package gallery reads the Themes gallery's index and installs its themes.
 package gallery
 
 import (
@@ -21,8 +18,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/themes"
 )
 
-// The gallery's limits: how long one request may take, how large the index and a theme may be,
-// and how many index entries are read.
+// The gallery's limits: request time, index and theme size, and entries read.
 const (
 	Timeout         = 10 * time.Second
 	MaxIndexBytes   = 512 * kibibyte
@@ -34,7 +30,6 @@ const (
 )
 
 var (
-	// idForm is the id shape the reader and the installer accept.
 	idForm     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 	commitForm = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	sha256Form = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -57,9 +52,8 @@ type Entry struct {
 	Description string
 	Commit      string
 	Sha256      string
-	// Files is nil when the entry did not list them.
-	Files    []string
-	Manifest theme.Manifest
+	Files       []string
+	Manifest    theme.Manifest
 }
 
 // MarshalJSON writes the entry as the index and the page have it.
@@ -89,7 +83,6 @@ type Index struct {
 	CheckedAt int64
 }
 
-// got is one GET: its status, and its body as text unless it was over the cap.
 type got struct {
 	ok     bool
 	status int
@@ -108,9 +101,6 @@ func (g *Gallery) client() *http.Client {
 	}
 }
 
-// get is one GET and its body as text, all under one deadline. An error status's body is never
-// read; a declared length over maxBytes is refused unread, and a body is cut off the moment it
-// passes maxBytes. The error is errTimedOut when the deadline passed.
 func (g *Gallery) get(ctx context.Context, url string, maxBytes int64) (got, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, g.deps.Timeout, errTimedOut)
 	defer cancel()
@@ -150,11 +140,9 @@ func (g *Gallery) get(ctx context.Context, url string, maxBytes int64) (got, err
 		return got{ok: true, status: response.StatusCode, tooBig: true}, nil
 	}
 
-	// TextDecoder's reading: a leading byte order mark dropped, bad bytes replaced.
 	return got{ok: true, status: response.StatusCode, body: js.DecodeUTF8(data, true)}, nil
 }
 
-// timedOut is errTimedOut when ctx's deadline passed, else err.
 func timedOut(ctx context.Context, err error) error {
 	if errors.Is(context.Cause(ctx), errTimedOut) {
 		return errTimedOut
@@ -163,10 +151,9 @@ func timedOut(ctx context.Context, err error) error {
 	return err
 }
 
-// seconds is the timeout as the messages give it: the fixed limit, whatever a test set.
 func seconds() string { return strconv.Itoa(int(Timeout/time.Second)) + " s" }
 
-// FetchIndex reads and vets the gallery index. The error is a message the page can show.
+// FetchIndex reads and vets the gallery index.
 func (g *Gallery) FetchIndex(ctx context.Context) (Index, string) {
 	base := themes.BaseOf(g.deps.Builtin)
 
@@ -209,7 +196,6 @@ func (g *Gallery) fetchIndex(ctx context.Context, base themes.Base) (Index, stri
 	kept := []Entry{}
 	seen := map[string]bool{}
 
-	// Entries past the cap are dropped unread.
 	for _, raw := range listed[:min(len(listed), MaxIndexEntries)] {
 		entry, keep := keepEntry(raw, base, seen)
 		if keep {
@@ -246,8 +232,6 @@ func themeList(parsed any) ([]any, bool) {
 	return list, isList
 }
 
-// keepEntry is one index entry as it is kept, or false: it is dropped for any shape, id, pin,
-// hash, file list or manifest problem.
 func keepEntry(raw any, base themes.Base, seen map[string]bool) (Entry, bool) {
 	object, isObject := raw.(*js.Object)
 	if !isObject {
@@ -275,7 +259,6 @@ func keepEntry(raw any, base themes.Base, seen map[string]bool) (Entry, bool) {
 	given, _ := object.Get("manifest")
 	context := theme.Context{Source: theme.SourceGallery, BuiltinIDs: base.IDs}
 
-	// The embedded manifest is what a card previews, so it must be the entry's own.
 	manifest, problems := theme.ValidateManifest(given, context)
 	if len(problems) > 0 {
 		return Entry{}, false
@@ -294,7 +277,6 @@ func keepEntry(raw any, base themes.Base, seen map[string]bool) (Entry, bool) {
 	}, true
 }
 
-// pins are an entry's id, commit and sha256, each of the right shape.
 func pins(object *js.Object) (string, string, string, bool) {
 	text := func(key string) string {
 		raw, _ := object.Get(key)
@@ -309,7 +291,6 @@ func pins(object *js.Object) (string, string, string, bool) {
 	return themeID, commit, sha, !slices.Contains(shaped, false)
 }
 
-// fileList is an entry's files: absent (nil), or a list of nothing but theme.json.
 func fileList(object *js.Object) ([]string, bool) {
 	raw, present := object.Get("files")
 	if !present {

@@ -9,13 +9,11 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// The expected values in this file are the recorded outputs for the same inputs.
-
 func TestDecodeUTF8(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		in, buffer, decoder string // hex: the bytes, Buffer.toString, TextDecoder.decode
+		in, buffer, decoder string
 	}{
 		{in: "", buffer: "", decoder: ""},
 		{in: "41", buffer: "41", decoder: "41"},

@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { SessionSource } from './source.svelte.ts'
 
-  /** What an archived page shows until its entry is there: loading, not in History, or why it could not be read. */
   let { source }: { source: SessionSource } = $props()
 
   const phase = $derived(source.state())

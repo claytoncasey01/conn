@@ -1,5 +1,3 @@
-// The banner a launch shows after it resumed hosted sessions, read from testdata/answers/sessions/resumed.json, which the Go
-// tests hold the server's snapshot to.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import answer from '../../testdata/answers/sessions/resumed.json'

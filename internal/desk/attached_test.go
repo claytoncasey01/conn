@@ -22,7 +22,6 @@ import (
 
 var errHeldProgramClosed = errors.New("the fake terminal is closed")
 
-// heldProgram is a hosted fake that runs until it is stopped, and says whether it was.
 type heldProgram struct {
 	output  chan []byte
 	closed  chan struct{}
@@ -96,7 +95,6 @@ func (p *heldProgram) wasStopped() bool {
 	}
 }
 
-// startOwner starts the Conn that owns the data folder, with one hosted session running.
 func startOwner(t *testing.T, env map[string]string) (*app.Server, *heldProgram) {
 	t.Helper()
 
@@ -126,7 +124,6 @@ func startOwner(t *testing.T, env map[string]string) (*app.Server, *heldProgram)
 		<-owner.Done()
 	})
 
-	// The owner serves at once and resumes while it serves: its first record is written then.
 	select {
 	case <-owner.Resumed():
 	case <-time.After(testtime.Scaled(runWait)):
@@ -136,8 +133,6 @@ func startOwner(t *testing.T, env map[string]string) (*app.Server, *heldProgram)
 	return owner, program
 }
 
-// The window of a second app attached to a running Conn does not own its sessions: its quit
-// stops none of them and leaves the record as it was.
 func TestAnAttachedWindowsQuitStopsNoSession(t *testing.T) {
 	t.Parallel()
 

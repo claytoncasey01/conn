@@ -16,20 +16,15 @@
 
   const view = $derived(live.snap?.reviews)
   // An older server sends no sources; a missing field is not "all off"
-  // With "every open PR" on, Slack being down hides only its links; otherwise it hides what only Slack lists (spec wording)
   const slackDown = $derived(view?.sources?.allOpen ? 'Slack could not be read: Slack links are not shown until it can be.' : 'Slack could not be read: showing only PRs that request you.')
   const noSource = $derived(!!view?.sources && !view.sources.requested && !view.sources.channels.length && !view.sources.dms && !view.sources.allOpen)
-  // Rows keep the order the server sends them in
   const rows = $derived(view?.rows ?? [])
   const groups = $derived(reviewGroups(rows, reviewFilter.selection))
   const shown = $derived(rows.filter((r) => matches(r, groups, reviewFilter.selection)))
   const bar = $derived(barGroups(rows, groups, reviewFilter.selection))
   const filtering = $derived(isActive(reviewFilter.selection))
-  // Being on this page is what makes a waiting PR seen, so the tab badge clears; a PR a filter hides was not seen and keeps it
   $effect(() => markShown(shown))
-  // When GitHub was never read, the reason is the error itself: say it once
   const sameError = $derived(!!view && view.error === view.disabledReason)
-  // A live session's page is keyed by its id; the row only knows its name
   const sidOf = (name: string) => live.snap?.sessions.find((s) => s.name === name)?.id ?? null
 
   let filterBar: ReturnType<typeof FilterBar> | undefined = $state()
@@ -39,10 +34,8 @@
     filterBar?.focusFirst()
   }
 
-  // REFRESH polls GitHub now and asks a signed-out Slack again at once; the new rows arrive on the next snapshot. The button stays disabled until the
-  // server says that poll (and any scan it started) has finished: `posting` is the HTTP round trip, `waitingFor` the press number the server answered.
   const WAIT_LIMIT_MS = 180_000
-  // The POST answer usually arrives before the frame (sent every 600 ms) that shows the press: a snapshot older than the press is taken as busy for this long
+  // The POST answer beats the frame showing the press: an older snapshot counts as busy this long
   const STALE_FRAME_MS = 2500
   let posting = $state(false)
   let waitingFor = $state<number | null>(null)
@@ -56,7 +49,6 @@
     waitTimer = undefined
     waitingFor = null
   }
-  // The wait ends when the server reports it done (or has restarted and forgotten it); the timer is the page's own way out
   $effect(() => {
     if (waitingFor !== null && !refreshBusy(view?.refresh, waitingFor, staleOk)) stopWaiting()
   })
@@ -141,7 +133,6 @@
       <div role="status" style="padding: 56px 20px; border: 1px dashed color-mix(in oklch, var(--bad) 30%, transparent); border-radius: calc(var(--radius) * 1.5); background: color-mix(in oklch, var(--panel) 60%, transparent); text-align: center; font-size: 12px; color: var(--mu)">This server does not report reviews. Restart it from the current version.</div>
     {:else}
 
-    <!-- strip: when GitHub and Slack were last read -->
     <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
       <div class="hud cap" style="font-size: 11px; letter-spacing: calc(var(--tracking) * 1.4286); color: color-mix(in oklab, var(--mu) 85%, var(--panel))">Reviews <span class="g-sep" aria-hidden="true"></span> {shown.length} of {rows.length} shown</div>
       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714); color: var(--mu)">

@@ -7,7 +7,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// startSweep is called after a successful poll: one sweep at a time, never waited for.
 func (m *MyPrs) startSweep(gone []keyedEntry) {
 	for _, one := range gone {
 		m.sweepQueue.Set(one.key, one.entry)
@@ -26,10 +25,6 @@ func (m *MyPrs) startSweep(gone []keyedEntry) {
 	})
 }
 
-// sweep removes the worktrees of PRs that have left the open list. The worktrees come from the
-// launches the file records (never from the folders on the disk, whose names say nothing sure
-// about the owner or the round), and the branch `conn-self-<n>` stays. Entries queued by a poll
-// that came while this ran are taken in the next round.
 func (m *MyPrs) sweep() {
 	for m.sweepQueue.Len() > 0 {
 		batch := make([]keyedEntry, 0, m.sweepQueue.Len())
@@ -80,7 +75,6 @@ func (m *MyPrs) sweepEntry(key string, entry *Entry) {
 	}
 }
 
-// unswept are the launches whose worktree has not been swept, and their worktrees, each once.
 func (m *MyPrs) unswept(entry *Entry) ([]*Launch, []string) {
 	todo := []*Launch{}
 	paths := []string{}
@@ -100,15 +94,7 @@ func (m *MyPrs) unswept(entry *Entry) ([]*Launch, []string) {
 	return todo, paths
 }
 
-// sweepOne removes one worktree of a PR that is not in the open list, when nothing may be using
-// it: the PR is not back on the list or being started, no live session works in the folder (or
-// under it), and `git status` is clean. Both are checked again right before the removal, since
-// the status call takes a moment. A dirty one is kept without a word and looked at again on the
-// next poll. Never forced. It answers whether the path is settled (removed, or not there, or not
-// one Conn wrote), so it is not looked at again.
 func (m *MyPrs) sweepOne(key, repo, path string) (bool, error) {
-	// Not a path Conn wrote (not strictly inside <dataDir>/myprs, which also rules out a
-	// relative one or one git would read as an option): never handed to git, and settled.
 	if !m.owned(path) {
 		return true, nil
 	}

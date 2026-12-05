@@ -13,11 +13,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// answersGolden is what /api/sessions/new answers, case by case, as the page reads it:
-// src/lib/newSession.test.ts reads the same file.
 const answersGolden = "../../testdata/answers/sessions/new.json"
 
-// answered is one answer: its status and its body.
 type answered struct {
 	Status int `json:"status"`
 	Body   any `json:"body"`
@@ -25,13 +22,11 @@ type answered struct {
 
 const goneNote = "opened in the Rex session conn: the Rex session you picked is gone"
 
-// goldenAPI is an API over a fixed clone folder, opening with answer, dry when dry is set.
 func goldenAPI(answer launch.Opened, dry bool, running int) *newsession.API {
 	return goldenAPIWith(func(context.Context, pty.Spec) launch.Opened { return answer }, dry,
 		running)
 }
 
-// goldenAPIWith is goldenAPI opening through open.
 func goldenAPIWith(open launch.Opener, dry bool, running int) *newsession.API {
 	current := settings.Defaults()
 	current.Repos.Allow = []string{"acme/*"}
@@ -54,8 +49,6 @@ func goldenAPIWith(open launch.Opener, dry bool, running int) *newsession.API {
 	})
 }
 
-// commandAPI is goldenAPI with launch's own opener for sessions set to open as a command, so the
-// line to paste is launch's, not one written here.
 func commandAPI() *newsession.API {
 	return goldenAPIWith(launch.New(launch.Deps{
 		Sessions: func() settings.Sessions {

@@ -7,17 +7,12 @@
   import { readyCount } from './myPrsBadge.ts'
   import ThemeMenu from './ThemeMenu.svelte'
 
-  // 'themes' lights no tab: that page is reached from the theme menu
   let { active }: { active: 'sessions' | 'work' | 'reviews' | 'myprs' | 'history' | 'settings' | 'themes' } = $props()
-  // Sessions the archive could not capture
   const failed = $derived(live.snap?.history?.failed ?? 0)
-  // History is off, or its database cannot be read
   const unavailable = $derived(live.snap?.history?.error ?? null)
 
-  // PRs that wait on a review from me (new, or asked again) and that I have not yet seen on the Reviews page
   const waiting = $derived(badgeCount(live.snap?.reviews, seen.map))
 
-  // PRs that wait on me: a saved Slack draft to post, or a failed one to copy by hand
   const ready = $derived(readyCount(live.snap?.myPrs))
 
   const base = 'padding: 10px 18px; min-height: 44px; box-sizing: border-box; display: flex; align-items: center; border-radius: var(--radius); font-size: 12px; letter-spacing: var(--tracking); text-decoration: none'

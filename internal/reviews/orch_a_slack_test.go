@@ -8,7 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// aInChannel are the rows' "<number> <inChannel>", sorted.
 func aInChannel(rows []*reviews.Row) []string {
 	out := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -18,12 +17,8 @@ func aInChannel(rows []*reviews.Row) []string {
 	return aSortedStrings(out)
 }
 
-// aNoDMs are the settings with the DM scan off: it would read Slack fine and clear the state the
-// test builds.
 func aNoDMs() *bool { return new(false) }
 
-// A signed-out Slack lists nothing it alone would list (no fallback to every open PR), and
-// burns no try.
 func TestSignedOutSlackListsNothingItAloneWould(t *testing.T) {
 	t.Parallel()
 
@@ -41,11 +36,9 @@ func TestSignedOutSlackListsNothingItAloneWould(t *testing.T) {
 	shown := view(t, tab)
 	aEqual(t, "slack", shown.Slack, "needs-auth")
 	aEqual(t, "slack error", aText(shown.SlackError), "<nil>")
-	// 7 asks nobody on GitHub: while Slack cannot be read it is not listed; 8 requests me.
 	aEqual(t, "rows", aInChannel(shown.Rows), []string{"8 true"})
 	aEqual(t, "tries", aEntry(t, fakes, keyOf(8)).Scan.Tries, float64(0))
 
-	// It is asked again after a poll interval, not on every tick.
 	tickAndSettle(tab)
 	aEqual(t, "scans", aScans(fakes), 1)
 	fakes.with(func(fakes *world) {
@@ -62,11 +55,9 @@ func TestSignedOutSlackListsNothingItAloneWould(t *testing.T) {
 	aSignedOutAgain(t, tab, fakes)
 }
 
-// aSignedOutAgain are the last steps of TestSignedOutSlackListsNothingItAloneWould.
 func aSignedOutAgain(t *testing.T, tab *reviews.Reviews, fakes *world) {
 	t.Helper()
 
-	// Signed out again: a PR found in Slack before drops out too, and nothing is forgotten.
 	fakes.with(func(fakes *world) {
 		fakes.now += 10 * minuteMs
 		fakes.scanResult = aNeedsAuth
@@ -80,7 +71,6 @@ func aSignedOutAgain(t *testing.T, tab *reviews.Reviews, fakes *world) {
 		t.Error("the post of 7 was forgotten")
 	}
 
-	// Slack reads again: it is back, with its link.
 	fakes.with(func(fakes *world) {
 		fakes.now += 10 * minuteMs
 		fakes.scanResult = aEmptyScan
@@ -95,8 +85,6 @@ func aSignedOutAgain(t *testing.T, tab *reviews.Reviews, fakes *world) {
 	aEqual(t, "links", aSortedStrings(links), []string{"7 true", "8 false"})
 }
 
-// A failed channel scan hides what only Slack lists, and a failed DM scan what only a DM
-// lists, until each reads again.
 func TestFailedScansHideWhatOnlyTheyList(t *testing.T) {
 	t.Parallel()
 
@@ -125,12 +113,9 @@ func TestFailedScansHideWhatOnlyTheyList(t *testing.T) {
 	aEqual(t, "slack", shown.Slack, "error")
 	aEqual(t, "DM error", aText(shown.DMError), "search failed")
 	aEqual(t, "rows after", aNumbers(shown.Rows), []int64{7})
-	// REVIEW follows what is shown.
 	aEqual(t, "start", aStart(t, tab, worldRepo, "8", aSonnet).Code, 404)
 }
 
-// A signed-out Slack waits longer after each outcome in a row (to an hour), and a success
-// starts it over.
 func TestSignedOutSlackBacksOffToAnHour(t *testing.T) {
 	t.Parallel()
 
@@ -153,7 +138,6 @@ func TestSignedOutSlackBacksOffToAnHour(t *testing.T) {
 	tickAt(9+11, 3, "and doubled again to 12")
 	tickAt(9+12, 4, "after 12 minutes")
 
-	// The delay stops at an hour.
 	minutes := 21.0
 	for _, delay := range []float64{24, 48, 60, 60} {
 		tickAt(minutes+delay-1, aScans(fakes), fmt.Sprintf("not yet at %v", delay))
@@ -161,7 +145,6 @@ func TestSignedOutSlackBacksOffToAnHour(t *testing.T) {
 		minutes += delay
 	}
 
-	// A scan that succeeds resets it: signed out again waits one poll interval.
 	fakes.with(func(fakes *world) { fakes.scanResult = aPosts(aPost(8, aTS)) })
 	tickAt(minutes+60, aScans(fakes)+1, "a success")
 	fakes.with(func(fakes *world) {
@@ -179,7 +162,6 @@ func TestSignedOutSlackBacksOffToAnHour(t *testing.T) {
 	aEqual(t, "a poll interval, not an hour", aScans(fakes), scans+1)
 }
 
-// Refresh() clears the signed-out wait.
 func TestRefreshClearsSignedOutWait(t *testing.T) {
 	t.Parallel()
 
@@ -194,8 +176,6 @@ func TestRefreshClearsSignedOutWait(t *testing.T) {
 	aEqual(t, "scans after refresh", aScans(fakes), 2)
 }
 
-// A PR first seen while no client was connected is scanned once for every step already
-// due, and the schedule is spent.
 func TestPRSeenWithoutClientScansOnceForEveryDueStep(t *testing.T) {
 	t.Parallel()
 
@@ -217,7 +197,6 @@ func TestPRSeenWithoutClientScansOnceForEveryDueStep(t *testing.T) {
 	aEqual(t, "scans later", aScans(fakes), 1)
 }
 
-// A ScanError that carries needsAuth is the same signed-out state, with no try burned.
 func TestScanErrorWithNeedsAuthIsSignedOut(t *testing.T) {
 	t.Parallel()
 
@@ -234,11 +213,9 @@ func TestScanErrorWithNeedsAuthIsSignedOut(t *testing.T) {
 
 	shown := view(t, tab)
 	aEqual(t, "slack", shown.Slack, "needs-auth")
-	// It requests me: listed, with no NOT IN tag.
 	aEqual(t, "rows", aInChannel(shown.Rows), []string{"7 true"})
 	aEqual(t, "tries", aEntry(t, fakes, keyOf(7)).Scan.Tries, float64(0))
 
-	// No try was burned: less than the 10-minute step later, a signed-in Slack is asked again.
 	fakes.with(func(fakes *world) {
 		fakes.now += 4 * minuteMs
 		fakes.scanResult = aPosts(aPost(7, aTS))
@@ -248,8 +225,6 @@ func TestScanErrorWithNeedsAuthIsSignedOut(t *testing.T) {
 	aEqual(t, "slack after", view(t, tab).Slack, "ok")
 }
 
-// Any other scan failure shows the error, keeps the last rows, and counts a try so it
-// cannot loop.
 func TestOtherScanFailureCountsATry(t *testing.T) {
 	t.Parallel()
 
@@ -274,7 +249,6 @@ func TestOtherScanFailureCountsATry(t *testing.T) {
 	aEqual(t, "rows", len(shown.Rows), 1)
 	aEqual(t, "tries", aEntry(t, fakes, keyOf(7)).Scan.Tries, float64(1))
 
-	// A plain failure counts too.
 	fakes.with(func(fakes *world) {
 		fakes.now = aMinutes(10)
 		fakes.scanResult = func() (reviews.ScanResult, error) {

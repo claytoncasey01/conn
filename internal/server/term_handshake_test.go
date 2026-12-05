@@ -20,7 +20,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// lockedBuffer is a log's destination that a test can read while the server may still write.
 type lockedBuffer struct {
 	mu     sync.Mutex
 	buffer bytes.Buffer
@@ -47,7 +46,6 @@ func (b *lockedBuffer) String() string {
 
 func newLogger(destination *lockedBuffer) *log.Logger { return log.New(destination, "", 0) }
 
-// refusal is a change to the page's handshake that must be refused, and with what.
 type refusal struct {
 	name   string
 	change func(rig *terminalRig, options *websocket.DialOptions) string
@@ -130,9 +128,6 @@ func refusals() []refusal {
 	}
 }
 
-// TestABadHandshakeNeverReachesTheHost dials the terminal of a running session every way that
-// must be refused: each is refused before the route asks the host anything, and no refusal holds
-// the secret.
 func TestABadHandshakeNeverReachesTheHost(t *testing.T) {
 	t.Parallel()
 
@@ -166,8 +161,6 @@ func TestABadHandshakeNeverReachesTheHost(t *testing.T) {
 	}
 }
 
-// TestAnIDThatIsNotASessionsIsRefused refuses a malformed id before the host is asked, and an id
-// of the right shape that names no session once the host says so.
 func TestAnIDThatIsNotASessionsIsRefused(t *testing.T) {
 	t.Parallel()
 
@@ -206,8 +199,6 @@ func TestAnIDThatIsNotASessionsIsRefused(t *testing.T) {
 	}
 }
 
-// A request to the terminal route that is not a WebSocket handshake gets a clean refusal, even
-// with the secret, and never reaches the host.
 func TestARequestThatIsNotAHandshakeIsRefused(t *testing.T) {
 	t.Parallel()
 
@@ -246,8 +237,6 @@ func TestARequestThatIsNotAHandshakeIsRefused(t *testing.T) {
 	}
 }
 
-// The server echoes only the protocol's name: the subprotocol that carries the secret never
-// comes back, in the handshake's answer or anywhere in its headers.
 func TestTheHandshakeEchoesOnlyTheProtocolName(t *testing.T) {
 	t.Parallel()
 
@@ -284,17 +273,14 @@ func TestTheHandshakeEchoesOnlyTheProtocolName(t *testing.T) {
 	}
 }
 
-// deadlineWriter is a ResponseWriter whose connection is a pipe, recording the write deadline
-// the route sets before it takes the connection over.
 type deadlineWriter struct {
 	header http.Header
 	code   int
 	conn   net.Conn
 
-	mu       sync.Mutex
-	deadline time.Time
-	hijacked bool
-	// deadlineBeforeHijack is the deadline as it was when the connection was taken over.
+	mu                   sync.Mutex
+	deadline             time.Time
+	hijacked             bool
 	deadlineBeforeHijack time.Time
 }
 
@@ -323,8 +309,6 @@ func (d *deadlineWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return d.conn, bufio.NewReadWriter(bufio.NewReader(d.conn), bufio.NewWriter(d.conn)), nil
 }
 
-// The handshake is bounded: the route gives the answer that switches protocols HandshakeTimeout
-// to be written, before it takes the connection over (taking it over clears the deadline).
 func TestTheHandshakeHasADeadline(t *testing.T) {
 	t.Parallel()
 
@@ -360,8 +344,6 @@ func TestTheHandshakeHasADeadline(t *testing.T) {
 		handler.ServeHTTP(writer, request)
 	}()
 
-	// The route writes the replay's end once it has the connection; reading it, then hanging
-	// up, ends the route.
 	_ = clientEnd.SetReadDeadline(time.Now().Add(testtime.Scaled(waitLimit)))
 	_, _ = clientEnd.Read(make([]byte, 64))
 	_ = clientEnd.Close()
@@ -395,8 +377,6 @@ func TestTheHandshakeHasADeadline(t *testing.T) {
 	}
 }
 
-// Nothing a viewer types, nothing the program prints and not the secret reaches the server's
-// log, whatever happens on the connection.
 func TestTheTerminalLogsNothingOfWhatPassesThrough(t *testing.T) {
 	t.Parallel()
 

@@ -1,6 +1,4 @@
 <script lang="ts">
-  // Old review records conn could not place in a repo when Reviews moved to several repos: kept, never listed on Reviews, and offered
-  // here so the person can say which repo each one was. Hidden when there are none. Every string from outside renders as text.
   import { live } from '../lib/live.svelte.ts'
   import { plainText } from '../lib/ask.ts'
   import { ago } from '../lib/format.ts'
@@ -8,9 +6,7 @@
   import { placeLegacyReview } from '../lib/reviewsApi.ts'
 
   let { allow, seen }: {
-    /** The saved allowlist */
     allow: string[] | null
-    /** Repos conn has seen */
     seen: string[]
   } = $props()
 
@@ -21,7 +17,6 @@
   let errors = $state<Record<number, string>>({})
   let placed = $state<string | null>(null)
 
-  // Every old record was about one repo (the one conn reviewed then), so they can all be placed at once
   const everyOne = -1
   async function place(n: number) {
     const repo = (drafts[n] ?? '').trim()
@@ -77,7 +72,6 @@
 {/if}
 
 <style>
-  /* The Settings page's card and row look, in tokens. Last on the page: the page orders its cards (Services 1, Local clones 2) */
   .card {
     order: 3;
     display: flex;

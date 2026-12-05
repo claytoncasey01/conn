@@ -1,8 +1,4 @@
-// Package js gives Go the few JavaScript behaviours that decide what Conn's API and files hold:
-// JSON whose objects keep their keys in the order written, JSON text as JSON.stringify writes it,
-// whitespace as String.prototype.trim sees it, and string lengths counted in UTF-16 code units.
-// Settings and request bodies are read with these, so a value means the same thing wherever it
-// is read.
+// Package js gives Go the JavaScript behaviours that decide what Conn's API and files hold.
 package js
 
 import (
@@ -22,39 +18,31 @@ import (
 	"unicode/utf8"
 )
 
-// maxDepth bounds how deeply JSON may nest. Conn's files and request bodies nest a few levels;
-// text nesting deeper is refused rather than followed.
 const maxDepth = 512
 
-// SpaceClass is JavaScript's \s as the inside of a Go regexp character class: Go's own \s is
-// ASCII only.
+// SpaceClass is JavaScript's \s as the inside of a Go regexp character class.
 const SpaceClass = `\t\n\v\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}` +
 	`\x{3000}\x{feff}`
 
 const (
-	// maxIndexDigits is how many digits the largest array index, 2^32 - 2, has.
 	maxIndexDigits = 10
 
-	// controlEnd is the first character JSON.stringify writes as it is.
 	controlEnd = 0x20
 
-	// surrogateHighFirst and surrogateLowFirst start the two halves of the UTF-16 surrogate range.
 	surrogateHighFirst = 0xd800
 	surrogateLowFirst  = 0xdc00
 
-	// The fixed notation range of Number.prototype.toString; outside it, exponent notation.
 	minFixed = 1e-6
 	fixedEnd = 1e21
 
 	hexDigits = "0123456789abcdef"
 )
 
-// JavaScript's whitespace beyond ASCII.
 const (
 	noBreakSpace       = 0xa0
 	oghamSpace         = 0x1680
-	enQuad             = 0x2000 // The first of the spaces U+2000 to U+200A.
-	hairSpace          = 0x200a // The last of them.
+	enQuad             = 0x2000
+	hairSpace          = 0x200a
 	lineSeparator      = 0x2028
 	paragraphSeparator = 0x2029
 	narrowNoBreakSpace = 0x202f
@@ -69,20 +57,17 @@ const (
 	baseHex    = 16
 )
 
-// nullText is how JavaScript writes null.
 const nullText = "null"
 
 // ErrSyntax is the one error Parse gives for text that is not JSON.
 var ErrSyntax = errors.New("not valid JSON")
 
-// decimal is the decimal literal Number() accepts, after trimming.
 var decimal = regexp.MustCompile(`^[+-]?(?:` +
 	`[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?` +
 	`|\.[0-9]+(?:[eE][+-]?[0-9]+)?` +
 	`)$`)
 
-// Object is a JSON object that keeps its keys in the order they were first written. A repeated
-// key keeps its first position and takes its last value, as JSON.parse does.
+// Object is a JSON object that keeps its keys in the order they were first written.
 type Object struct {
 	keys   []string
 	values map[string]any
@@ -91,8 +76,7 @@ type Object struct {
 // NewObject makes an empty object.
 func NewObject() *Object { return &Object{keys: nil, values: map[string]any{}} }
 
-// Get is the value at key and whether the key is there (a key holding null is there; an absent
-// key is undefined).
+// Get is the value at key and whether the key is there.
 func (o *Object) Get(key string) (any, bool) {
 	if o == nil {
 		return nil, false
@@ -146,15 +130,12 @@ func (o *Object) Len() int {
 // MarshalJSON writes the object in key order.
 func (o *Object) MarshalJSON() ([]byte, error) { return []byte(Stringify(o)), nil }
 
-// indexKey is a key that is an array index, with its number.
 type indexKey struct {
 	key    string
 	number uint64
 }
 
-// ordered is the keys in JavaScript's own order: keys that are array indexes first in numeric
-// order, then the rest as written. JSON.parse builds objects through the same property
-// machinery, so `{"b":1,"2":2,"a":3,"1":4}` lists 1, 2, b, a.
+// JavaScript lists keys that are array indexes first, in numeric order.
 func (o *Object) ordered() []string {
 	var (
 		indexes []indexKey
@@ -184,7 +165,6 @@ func (o *Object) ordered() []string {
 	return append(keys, rest...)
 }
 
-// arrayIndex reads a canonical array index: 0 to 2^32 - 2, written without leading zeros.
 func arrayIndex(key string) (uint64, bool) {
 	if key == "" {
 		return 0, false
@@ -222,9 +202,7 @@ func isDigit(char byte) bool {
 	return char <= '9'
 }
 
-// Parse reads JSON text the way JSON.parse does: objects as *Object (key order kept), arrays as
-// []any, numbers as float64, strings, booleans and nil. Anything else, including trailing text,
-// is ErrSyntax.
+// Parse reads JSON text the way JSON.parse does.
 func Parse(data []byte) (any, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
@@ -242,7 +220,6 @@ func Parse(data []byte) (any, error) {
 	return parsed, nil
 }
 
-// readValue reads the next value; every failure is ErrSyntax.
 func readValue(decoder *json.Decoder, depth int) (any, error) {
 	if depth > maxDepth {
 		return nil, ErrSyntax
@@ -260,7 +237,6 @@ func readValue(decoder *json.Decoder, depth int) (any, error) {
 		return readNumber(typed)
 	}
 
-	// A string, a boolean or nil.
 	return token, nil
 }
 
@@ -327,7 +303,6 @@ func readArray(decoder *json.Decoder, depth int) (any, error) {
 	return array, nil
 }
 
-// readNumber reads a number. One too large for a float64 is ±Infinity, as JSON.parse gives.
 func readNumber(number json.Number) (any, error) {
 	value, err := strconv.ParseFloat(string(number), 64)
 	if err == nil {
@@ -341,9 +316,7 @@ func readNumber(number json.Number) (any, error) {
 	return nil, ErrSyntax
 }
 
-// Stringify writes v as JSON.stringify(v) does, compact: *Object in key order, maps with sorted
-// keys, structs through encoding/json (field order), numbers as JavaScript prints them, and no
-// escaping of <, > or &. A non-finite number is null.
+// Stringify writes value as JSON.stringify does, compact.
 func Stringify(value any) string {
 	var builder strings.Builder
 
@@ -366,8 +339,6 @@ func StringifyIndent(value any, indent string) string {
 	return out.String()
 }
 
-// write appends value's JSON. A value nesting deeper than maxDepth is a program error (only a
-// cycle gets there), so it panics rather than writing something wrong.
 func write(builder *strings.Builder, value any, depth int) {
 	if depth > maxDepth {
 		panic("js: a value nests deeper than maxDepth; is it a cycle?")
@@ -387,7 +358,6 @@ func write(builder *strings.Builder, value any, depth int) {
 	}
 }
 
-// writeScalar appends the JSON of a value that holds no other value.
 func writeScalar(builder *strings.Builder, value any) {
 	switch typed := value.(type) {
 	case string:
@@ -455,7 +425,6 @@ func writeStrings(builder *strings.Builder, array []string) {
 	builder.WriteByte(']')
 }
 
-// writeEncoded writes any other value (a struct, a map) through encoding/json.
 func writeEncoded(builder *strings.Builder, value any) {
 	var buffer bytes.Buffer
 
@@ -472,8 +441,6 @@ func writeEncoded(builder *strings.Builder, value any) {
 	builder.WriteString(strings.TrimSuffix(buffer.String(), "\n"))
 }
 
-// writeString quotes s as JSON.stringify does: ", \ and control characters escaped (\b \f \n \r
-// \t by name, the rest as \u00XX), and everything else as it is.
 func writeString(builder *strings.Builder, text string) {
 	builder.WriteByte('"')
 
@@ -498,7 +465,6 @@ func writeString(builder *strings.Builder, text string) {
 	builder.WriteByte('"')
 }
 
-// escape is the named escape JSON.stringify writes for char, or "".
 func escape(char rune) string {
 	switch char {
 	case '"':
@@ -538,7 +504,7 @@ func Number(value float64) string {
 		return strconv.FormatFloat(value, 'f', -1, 64)
 	}
 
-	// Go writes 1e+21 and 1.5e-07; JavaScript writes 1e+21 and 1.5e-7.
+	// Go writes 1.5e-07 where JavaScript writes 1.5e-7.
 	mantissa, exponent, _ := strings.Cut(strconv.FormatFloat(value, 'e', -1, 64), "e")
 
 	return mantissa + "e" + exponent[:1] + strings.TrimLeft(exponent[1:], "0")
@@ -552,9 +518,7 @@ func fixedNotation(magnitude float64) bool {
 	return magnitude < fixedEnd
 }
 
-// Trim removes leading and trailing whitespace as String.prototype.trim does: the Unicode space
-// separators, tab, vertical tab, form feed, no-break space, the byte order mark and the line
-// terminators (LF, CR, U+2028, U+2029).
+// Trim removes leading and trailing whitespace as String.prototype.trim does.
 func Trim(text string) string { return strings.TrimFunc(text, IsSpace) }
 
 // IsSpace is JavaScript's WhiteSpace or LineTerminator.
@@ -572,8 +536,7 @@ func IsSpace(char rune) bool {
 	return char <= hairSpace
 }
 
-// CollapseSpace replaces every run of JavaScript whitespace with one space, as
-// text.replace(/\s+/g, ' ') does.
+// CollapseSpace replaces every run of JavaScript whitespace with one space.
 func CollapseSpace(text string) string {
 	var builder strings.Builder
 
@@ -602,8 +565,7 @@ func CollapseSpace(text string) string {
 	return builder.String()
 }
 
-// Truthy reports whether a parsed JSON value is truthy in JavaScript: everything but null, false,
-// 0, NaN and the empty string.
+// Truthy reports whether a parsed JSON value is truthy in JavaScript.
 func Truthy(value any) bool {
 	switch typed := value.(type) {
 	case nil:
@@ -623,9 +585,7 @@ func Truthy(value any) bool {
 	return true
 }
 
-// String converts a parsed JSON value as JavaScript's String(value) does: a number as
-// Number.prototype.toString, an object as "[object Object]", an array as its items joined by
-// commas (null as nothing).
+// String converts a parsed JSON value as JavaScript's String(value) does.
 func String(value any) string {
 	return stringAt(value, 0)
 }
@@ -672,8 +632,7 @@ func Len(text string) int {
 	return count
 }
 
-// Slice is s.slice(0, n) for n >= 0: the first n UTF-16 code units. A surrogate pair the cut
-// would split is left out whole.
+// Slice is s.slice(0, n) for n >= 0: the first n UTF-16 code units.
 func Slice(text string, units int) string {
 	if units <= 0 {
 		return ""
@@ -699,9 +658,7 @@ func isHighSurrogate(unit uint16) bool {
 	return unit < surrogateLowFirst
 }
 
-// ToNumber converts text as JavaScript's Number(text) does: surrounding whitespace ignored, empty
-// is 0, decimal and 0x/0o/0b integer literals, Infinity with an optional sign, and NaN for
-// anything else.
+// ToNumber converts text as JavaScript's Number(text) does.
 func ToNumber(text string) float64 {
 	text = Trim(text)
 
@@ -735,7 +692,6 @@ func ToNumber(text string) float64 {
 	return math.NaN()
 }
 
-// radixNumber reads a 0x, 0o or 0b integer literal; isRadix is false when text is not one.
 func radixNumber(text string) (float64, bool) {
 	if len(text) <= len("0x") {
 		return 0, false

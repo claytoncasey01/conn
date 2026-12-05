@@ -11,20 +11,20 @@ import (
 // Source is where a theme comes from.
 type Source string
 
-// The sources: shipped with Conn, the user's own folder, or installed from the gallery.
+// SourceBuiltin, SourceUser and SourceGallery are where a theme comes from.
 const (
 	SourceBuiltin Source = "builtin"
 	SourceUser    Source = "user"
 	SourceGallery Source = "gallery"
 )
 
-// The modes a theme can have.
+// ModeLight and ModeDark are the modes a theme can have.
 const (
 	ModeLight = "light"
 	ModeDark  = "dark"
 )
 
-// The accent kinds besides variants.
+// AccentFree and AccentFixed are the accent kinds besides variants.
 const (
 	AccentFree  = "free"
 	AccentFixed = "fixed"
@@ -169,14 +169,11 @@ func (m *Manifest) object() *js.Object {
 	return object
 }
 
-// Same is whether two manifests hold the same values, the order of an object's keys aside, as
-// node's isDeepStrictEqual judges them (0 and -0 differ).
+// Same is whether two manifests hold the same values, the order of an object's keys aside.
 func Same(left, right *Manifest) bool {
 	return canonical(left.object()) == canonical(right.object())
 }
 
-// canonical is a value as JSON-like text with every object's keys sorted, so key order does not
-// count, and -0 written apart from 0.
 func canonical(value any) string {
 	var builder strings.Builder
 

@@ -37,8 +37,7 @@ type Stored struct {
 	Summary Summary    `json:"summary"`
 }
 
-// Get is one entry, or false when there is none. A row archived before ask and sessionId existed
-// has neither: its own id is its session id.
+// Get is one entry, or false when there is none.
 func (d *DB) Get(ctx context.Context, id string) (Stored, bool, error) {
 	stored, _, _, found, err := d.material(ctx, id)
 
@@ -84,8 +83,6 @@ func (d *DB) material(ctx context.Context, sessionID string) (Stored, string, st
 	return stored, firstPrompt, final, true, nil
 }
 
-// storedDetail is {ask: null, sessionId: id, ...detail, repo: the row's repo}, keys in that order
-// with the stored detail's own keeping their place.
 func storedDetail(row Row, detailJSON string) *js.Object {
 	detail := js.NewObject()
 	detail.Set("ask", nil)
@@ -165,8 +162,7 @@ func (d *DB) TranscriptPath(ctx context.Context, id string) (string, error) {
 	return path, nil
 }
 
-// Resume is what a resume needs: the name and folder the row recorded, whether that name is a
-// real one, and where its transcript was.
+// Resume is what a resume needs: the recorded name, folder and transcript path.
 type Resume struct {
 	Name           string
 	Cwd            string
@@ -197,19 +193,16 @@ func (d *DB) ResumeInfo(ctx context.Context, sessionID string) (Resume, bool, er
 	return info, true, nil
 }
 
-// SummaryUpdate moves a summary to a state; a nil field is left as it is, so queued, running and
-// failed keep the previous text.
+// SummaryUpdate moves a summary to a state; a nil field is left as it is.
 type SummaryUpdate struct {
-	State string
-	Text  *string
-	Model *string
-	// Error is set when SetError is (nil writes NULL).
+	State    string
+	Text     *string
+	Model    *string
 	Error    *string
 	SetError bool
 }
 
-// SetSummary moves an entry's summary to a state. Writing text stamps the time and refreshes the
-// glance line and the search text.
+// SetSummary moves an entry's summary to a state.
 func (d *DB) SetSummary(ctx context.Context, sessionID string, update SummaryUpdate) error {
 	sets := []string{"summary_state = ?"}
 	params := []any{update.State}
@@ -251,7 +244,6 @@ func (d *DB) SetSummary(ctx context.Context, sessionID string, update SummaryUpd
 	})
 }
 
-// glance is the first non-blank line of a summary, cut to 300 UTF-16 units.
 func glance(text string) string {
 	for line := range strings.SplitSeq(text, "\n") {
 		if trimmed := js.Trim(line); trimmed != "" {
@@ -262,8 +254,7 @@ func glance(text string) string {
 	return ""
 }
 
-// MarkSummaryStale returns a ready or failed summary to none (the transcript grew after it was
-// written), so opening the entry writes a new one.
+// MarkSummaryStale returns a ready or failed summary to none, so a new one is written.
 func (d *DB) MarkSummaryStale(ctx context.Context, id string) error {
 	_, err := d.db.ExecContext(ctx, "UPDATE entries SET summary_state = 'none' "+
 		"WHERE id = ? AND summary_state IN ('ready', 'failed')", id)
@@ -274,8 +265,7 @@ func (d *DB) MarkSummaryStale(ctx context.Context, id string) error {
 	return nil
 }
 
-// ResetInterruptedSummaries marks every queued or running summary failed (its queue died with the
-// process that had it), so it can be retried, and says how many there were.
+// ResetInterruptedSummaries marks every queued or running summary failed, and says how many.
 func (d *DB) ResetInterruptedSummaries(ctx context.Context) (int64, error) {
 	result, err := d.db.ExecContext(ctx, "UPDATE entries SET summary_state = 'failed', "+
 		"summary_error = 'interrupted by a restart' WHERE summary_state IN ('queued', 'running')")
@@ -313,8 +303,7 @@ func (d *DB) ClearFailure(ctx context.Context, id string) error {
 	return nil
 }
 
-// ClearFailuresExcept forgets the failures of every id not in keep recorded before before: the
-// transcript they were about is gone. It says how many were cleared.
+// ClearFailuresExcept forgets the failures of every id not in keep recorded before before.
 func (d *DB) ClearFailuresExcept(ctx context.Context, keep []string, before float64) (int64,
 	error,
 ) {

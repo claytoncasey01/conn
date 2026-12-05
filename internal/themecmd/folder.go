@@ -1,5 +1,4 @@
-// Package themecmd is `conn theme check` and `conn theme index`: the judgment the server passes
-// on a theme folder, run by hand, and the builder of what the conn-themes gallery repo serves.
+// Package themecmd is `conn theme check` and `conn theme index`.
 package themecmd
 
 import (
@@ -17,16 +16,12 @@ import (
 )
 
 const (
-	// maxShownUnits is how much of a name from the disk a line quotes.
 	maxShownUnits = 40
 	kibibyte      = 1024
 )
 
-// plainName is a name from the disk shown as it is: anything else is quoted, so it cannot start a
-// line of its own.
 var plainName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,40}$`)
 
-// quoted is a name from the disk as a line shows it.
 func quoted(name string) string {
 	if plainName.MatchString(name) {
 		return name
@@ -39,36 +34,24 @@ func kb(size int) string { return strconv.Itoa(size/kibibyte) + " KB" }
 
 // IO is where the commands print and what they read.
 type IO struct {
-	Out io.Writer
-	Err io.Writer
-	// Builtin is the built-in themes, and BuiltinDir the folder on disk they are read from (""
-	// when they are the ones conn carries): a folder given by path there is judged as a
-	// built-in.
+	Out        io.Writer
+	Err        io.Writer
 	Builtin    themes.Shelf
 	BuiltinDir string
-	// User is the user's theme folder ($CONN_DATA/themes).
-	User string
-	// Write writes a file; nil is the disk. Only a test sets it, to break one write.
-	Write func(path string, data []byte) error
+	User       string
+	Write      func(path string, data []byte) error
 }
 
 func (o IO) out(line string) { _, _ = io.WriteString(o.Out, line+"\n") }
 
 func (o IO) err(line string) { _, _ = io.WriteString(o.Err, line+"\n") }
 
-// checked is a gallery folder judged: its manifest and the bytes that were hashed, or its
-// problems, one line each without the folder's name.
 type checked struct {
 	manifest theme.Manifest
 	bytes    []byte
 	problems []string
 }
 
-// checkGalleryFolder judges a folder as a gallery theme: an id for a name, a real folder holding
-// theme.json alone, a regular UTF-8 file with no byte order mark under the size cap that passes
-// the theme check as a gallery theme, and an id equal to the folder's name. `conn theme index`
-// and `conn theme check --gallery` both call it, so a folder one passes the other passes; the
-// gallery install applies the same rules to the downloaded text.
 func checkGalleryFolder(shelf themes.Shelf, name string, base themes.Base) checked {
 	bad := func(problems ...string) checked { return checked{problems: problems} }
 
@@ -111,8 +94,6 @@ func checkGalleryFolder(shelf themes.Shelf, name string, base themes.Base) check
 	return checked{manifest: manifest, bytes: data, problems: nil}
 }
 
-// extraFiles are the problems of everything in the folder but theme.json: a stylesheet, a
-// .source.json or an editor's litter.
 func extraFiles(shelf themes.Shelf, name string) []string {
 	entries, err := shelf.Entries(name)
 	if err != nil {
@@ -133,8 +114,6 @@ func extraFiles(shelf themes.Shelf, name string) []string {
 	return extra
 }
 
-// encodingProblem: the app hashes the text it decoded, so the file must be valid UTF-8 with no
-// byte order mark; only then is decode-then-encode the identity.
 func encodingProblem(data []byte) string {
 	if bytes.HasPrefix(data, []byte{0xef, 0xbb, 0xbf}) {
 		return "theme.json starts with a byte order mark; save it as UTF-8 without one"

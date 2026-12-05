@@ -9,9 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// TestADraftIsReadCappedFromAConnFolderOfOurOwn: a review session's draft file is read as the
-// replies file is, through a .conn folder of ours with no link followed, and never past its cap
-// plus one byte, so an oversized one is known to be oversized and costs nothing more.
 func TestADraftIsReadCappedFromAConnFolderOfOurOwn(t *testing.T) {
 	t.Parallel()
 
@@ -48,8 +45,6 @@ func TestADraftIsReadCappedFromAConnFolderOfOurOwn(t *testing.T) {
 	}
 }
 
-// draftWorktree is a worktree holding content as its draft file, in a .conn folder of its own or
-// in one linked to elsewhere.
 func draftWorktree(t *testing.T, content string, linked bool) string {
 	t.Helper()
 

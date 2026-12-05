@@ -12,17 +12,11 @@ import (
 )
 
 var (
-	// stopRoute stops a live session: POST /api/sessions/<id>/stop, the id a pid or a hosted
-	// session's (see sessionID).
-	stopRoute = regexp.MustCompile(`^/api/sessions/([0-9a-f]+)/stop$`)
-	// actionRoute is the other actions on a live session.
+	stopRoute   = regexp.MustCompile(`^/api/sessions/([0-9a-f]+)/stop$`)
 	actionRoute = regexp.MustCompile(`^/api/sessions/([0-9a-f]+)/(reply|answer|terminal)$`)
-	// pidText is a session named by its pid.
-	pidText = regexp.MustCompile(`^[0-9]+$`)
+	pidText     = regexp.MustCompile(`^[0-9]+$`)
 )
 
-// sessionID says whether a route's id names a session: a pid, or an id of the shape the host
-// issues (pty.ParseID holds that shape). Anything else is no route.
 func sessionID(text string) bool {
 	if pidText.MatchString(text) {
 		return true
@@ -33,9 +27,7 @@ func sessionID(text string) bool {
 	return err == nil
 }
 
-// actions answers the routes that act on a live session, and is false for a path that is none of
-// them. Each changes something outside this process, so each takes POST with Conn's header only
-// (a custom header forces a CORS preflight, so no other site can fire one).
+// A custom header forces a CORS preflight, so no other site can fire an action.
 func (s *Server) actions(w http.ResponseWriter, r *http.Request, urlPath string) bool {
 	if s.Sessions == nil {
 		return false
@@ -105,7 +97,6 @@ func (s *Server) act(r *http.Request, pid, action string, body *js.Object) sessi
 	return s.Sessions.OpenTerminal(r.Context(), pid)
 }
 
-// answer sends an action's reply; one that went through moves the snapshot's version.
 func (s *Server) answer(w http.ResponseWriter, reply sessions.Reply) {
 	if reply.Code == http.StatusOK {
 		s.Sessions.Bump()
@@ -122,8 +113,6 @@ func ownWrite(r *http.Request) bool {
 	return r.Header.Get("X-Conn") == "1"
 }
 
-// forced is a stop body's force: true only when it is exactly true. A body that is not JSON, or
-// not an object, forces nothing.
 func forced(r *http.Request) bool {
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -145,8 +134,6 @@ func forced(r *http.Request) bool {
 	return force == true
 }
 
-// lenientObject reads a body of at most 64 KB as a JSON object; one that is empty, not JSON or
-// not an object is {}. tooLarge is set past the limit.
 func lenientObject(r *http.Request) (*js.Object, bool) {
 	body, err := readObject(r)
 	if errors.Is(err, errTooLarge) {

@@ -1,6 +1,3 @@
-// A Google Fonts stylesheet URL for the allow-listed names only: a theme's `fonts` list is data from a
-// file, so nothing outside the list ever reaches the URL. Weights are per font, since asking for one
-// a family lacks makes Google refuse the whole request.
 import { ALLOWED_FONTS } from './tokens.ts'
 
 const WEIGHTS: Record<string, string> = {

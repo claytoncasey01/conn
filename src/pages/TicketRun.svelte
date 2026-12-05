@@ -17,9 +17,7 @@
   const skip = () => Date.now() - born < 800
 
   const run = $derived(live.snap?.runs.find(r => r.key === key))
-  /** The run's first repository: the one its session works in. */
   const lead = $derived(run?.repos[0])
-  /** A run of one repository: the page shows it as it always has. With more, each repository is a row of its own. */
   const single = $derived(!!run && run.repos.length === 1)
   const sessions = $derived(live.snap?.sessions ?? [])
 
@@ -27,14 +25,11 @@
   const active = $derived(!!run && ACTIVE.includes(run.state))
   const dead = $derived(run?.state === 'failed' || run?.state === 'interrupted' || run?.state === 'cancelled')
   const sessionId = $derived(lead?.session?.sessionId ?? null)
-  /** A session is running for this run, found the way the server finds it (by name or folder, any repository's): a leg's session stops following a run once its PR is open. */
   const sessionLive = $derived(!!run && (live.snap?.sessions ?? []).some(x => x.name === run.key || run.repos.some(leg => x.cwd === leg.worktree)))
-  /** The lead slot's session when Conn hosts it (one repository, or the shared layout's one session): it has a terminal panel here */
   const hosted = $derived(run && lead && (single || run.layout === 'shared') ? legHosted(run, lead, live.snap?.sessions ?? []) : null)
-  /** While the first session is still opening it is not in the registry yet; offering RESUME then would start a second one. */
+  /* The first session is not in the registry while it opens: RESUME would start a second. */
   const resumable = $derived(!!run && !!lead && (run.state === 'pr_open' || (run.state === 'building' && !!lead.claudeSessionId)) && !lead.cleaned && !sessionLive)
 
-  // ---- Jira: the status the ticket is in now. conn does not know the workflow's names: a run moves a to-do ticket into an in-progress status, and the PR into its review status when there is one ----
   const jira = $derived(run ? [{ label: run.jiraStatus.toUpperCase(), after: 'moves to an in-progress status when the run starts, and to its review status when the PR opens', st: 'now' }] : [])
   const JST: Record<string, { border: string; bg: string; fg: string }> = {
     now: { border: 'color-mix(in oklch, var(--ok) 60%, transparent)', bg: 'color-mix(in oklch, var(--ok) 12%, transparent)', fg: 'color-mix(in oklab, var(--ok) 35%, var(--bright))' },
@@ -42,7 +37,6 @@
     next: { border: 'color-mix(in oklch, var(--edge) 20%, transparent)', bg: 'transparent', fg: 'var(--mu)' },
   }
 
-  // ---- the open pull request ----
   const pr = $derived(lead?.pr?.status ?? null)
   const prSummary = (p: PrStatus) =>
     p.state === 'merged' || p.state === 'closed'
@@ -54,13 +48,10 @@
     passing: { color: 'var(--ok)', label: 'CHECKS PASSING' },
     failing: { color: 'var(--bad)', label: 'CHECKS FAILING' },
   }
-  /** The status to move the ticket to after the merge is typed: the names are the workflow's, not conn's. */
   let jiraTarget = $state<string | null>(null)
   const jiraValue = $derived((jiraTarget ?? '').trim())
   const prDone = $derived(pr?.state === 'merged' || pr?.state === 'closed')
-  /** Every PR merged or closed, at least one merged: the ticket may move on. */
   const mergedAll = $derived(!!run && runMerged(run))
-  /** A leg's row is drawn in its PR's colour: merged, red, open, or none yet. */
   const legRim = (leg: RunRepo) =>
     leg.pr?.status?.state === 'merged'
       ? 'color-mix(in oklch, var(--role-advisor) 45%, transparent)'
@@ -70,7 +61,6 @@
           ? 'color-mix(in oklch, var(--ok) 30%, transparent)'
           : 'color-mix(in oklch, var(--edge) 16%, transparent)'
 
-  // ---- stages ----
   const K = {
     done: { color: 'var(--ok)', bg: 'linear-gradient(160deg, color-mix(in oklch, var(--ok) 10%, transparent), color-mix(in oklch, var(--panel) 80%, transparent) 60%)', border: 'color-mix(in oklch, var(--ok) 28%, transparent)', bar: '100%' },
     research: { color: 'var(--info)', bg: 'linear-gradient(160deg, color-mix(in oklch, var(--info) 14%, transparent), color-mix(in oklch, var(--panel) 80%, transparent) 60%)', border: 'color-mix(in oklch, var(--info) 40%, transparent)', bar: '55%' },
@@ -132,7 +122,6 @@
     return out
   })
 
-  // ---- questions ----
   let choice = $state<Record<string, string>>({})
   let typed = $state<Record<string, string>>({})
   const valueOf = (id: string): string => typed[id]?.trim() || choice[id] || ''
@@ -143,7 +132,6 @@
   let sending = $state(false)
   let submitted = $state(false)
   let answerError = $state('')
-  // Leaving the ask stage drops the picks too: a retry asks new questions under the same ids (q1, q2 ...).
   $effect(() => {
     if (run?.state !== 'asking') {
       submitted = false
@@ -173,7 +161,6 @@
     CODE: { color: 'color-mix(in oklab, var(--k-subtask) 55%, var(--bright))', bg: 'color-mix(in oklch, var(--k-subtask) 10%, transparent)', border: 'color-mix(in oklch, var(--k-subtask) 40%, transparent)' },
   }
 
-  // ---- agents and log ----
   const AG: Record<RunAgent['state'], { color: string; glow: string; label: string; border: string; bg: string }> = {
     queued: { color: 'color-mix(in oklab, var(--mu) 75%, var(--panel))', glow: 'none', label: 'QUEUED', border: 'color-mix(in oklch, var(--edge) 16%, transparent)', bg: 'color-mix(in oklch, var(--panel) 70%, transparent)' },
     running: { color: 'var(--info)', glow: '0 0 10px color-mix(in oklch, var(--info) calc(70% * var(--glow)), transparent)', label: 'RUNNING', border: 'color-mix(in oklch, var(--info) 16%, transparent)', bg: 'color-mix(in oklch, var(--panel) 70%, transparent)' },
@@ -197,7 +184,6 @@
     return s < 5 ? 'now' : s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`
   }
 
-  /** The command last copied, for a moment: each session not opened has its own. */
   let copiedCommand = $state<string | null>(null)
   async function copy(text: string) {
     try {
@@ -211,7 +197,6 @@
 
   const cbtn =
     'font: inherit; font-size: 12px; letter-spacing: calc(var(--tracking) * 0.8571); padding: 8px 16px; min-height: 44px; box-sizing: border-box; border-radius: var(--radius); cursor: pointer; background: transparent;'
-  // a surface: its rim, fill and radius are data the theme draws (lookCss.ts)
   const card = 'display: flex; flex-direction: column; gap: 8px; padding: 14px 18px; --rim: color-mix(in oklch, var(--edge) 16%, transparent); --r: calc(var(--radius) * 1.5); --wash: color-mix(in oklch, var(--panel) 70%, transparent)'
 </script>
 
@@ -276,7 +261,6 @@
       </div>
     {:else}
 
-    <!-- run header -->
     <section aria-label="Run" class="surf brk" in:bootIn={{ skip: skip() }} out:bootOut style="--c: var(--ac); display: flex; flex-direction: column; gap: 18px; padding: 20px 24px; --rim: color-mix(in oklch, var(--ac) 34%, transparent); --r: calc(var(--radius) * 1.5); --wash: linear-gradient(170deg, color-mix(in oklch, var(--ac) 9%, transparent), color-mix(in oklch, var(--panel) 94%, transparent) 55%)">
       <div class="stripe" style="position: absolute; left: 0; top: 0; width: 100%; height: 2px; background: linear-gradient(90deg, var(--ac), transparent); box-shadow: 0 0 12px color-mix(in oklch, var(--ac) calc(100% * var(--glow)), transparent)"></div>
       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px">
@@ -358,7 +342,6 @@
       {/if}
     </section>
 
-    <!-- one row per repository, when the run builds in more than one -->
     {#if !single}
       <section aria-label="Repositories" style="display: flex; flex-direction: column; gap: 10px">
         <div class="hud cap" style="font-size: 11px; letter-spacing: calc(var(--tracking) * 1.4286); color: color-mix(in oklab, var(--mu) 85%, var(--panel))">Repositories <span class="g-sep" aria-hidden="true"></span> {run.repos.length}</div>
@@ -446,7 +429,6 @@
       </section>
     {/if}
 
-    <!-- the open pull request -->
     {#if single && run.state === 'pr_open' && lead.pr}
       {@const cl = pr ? CHECK_LOOK[pr.checks.state] : null}
       <section aria-label="Pull request" in:bootIn={{ skip: skip() }} out:bootOut style="display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; border: 1px var(--border-style) {pr?.state === 'merged' ? 'color-mix(in oklch, var(--role-advisor) 45%, transparent)' : pr?.checks.state === 'failing' ? 'color-mix(in oklch, var(--bad) 45%, transparent)' : 'color-mix(in oklch, var(--ok) 30%, transparent)'}; border-radius: calc(var(--radius) * 1.5); background: color-mix(in oklch, var(--panel) 70%, transparent)">
@@ -489,7 +471,6 @@
       </section>
     {/if}
 
-    <!-- pipeline -->
     <section aria-label="Pipeline" class="tiles" style="--cols: 4">
       {#each stages as s (s.name)}
         <div in:bootIn={{ index: s.i, skip: skip() }} class="surf" style="position: relative; overflow: hidden; --wash: {s.bg}; --rim: {s.border}; --r: calc(var(--radius) * 1.5); padding: 14px 16px">
@@ -507,7 +488,6 @@
 
     <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
 
-      <!-- questions -->
       <section aria-label="Questions" style="flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
 
         {#if pending.length > 0}
@@ -548,7 +528,6 @@
           </div>
         {/if}
 
-        <!-- auto answered -->
         <div style="display: flex; flex-direction: column; gap: 10px">
           <div class="hud cap" style="font-size: 11px; letter-spacing: calc(var(--tracking) * 1.4286); color: color-mix(in oklab, var(--mu) 85%, var(--panel))">Answered from sources <span class="g-sep" aria-hidden="true"></span> {run.answered.length}</div>
           {#each run.answered as a, i (i)}
@@ -568,7 +547,6 @@
         </div>
       </section>
 
-      <!-- right column -->
       <aside aria-label="Agents and log" style="flex: 1 1 440px; max-width: 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
 
         <div style="display: flex; flex-direction: column; gap: 10px">

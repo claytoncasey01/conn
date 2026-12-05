@@ -9,23 +9,18 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// The store's copies: the ones openFile keeps before it writes over a file.
-
 func dExists(path string) bool {
 	_, err := os.Stat(path)
 
 	return err == nil
 }
 
-// dChmodBack restores a mode before t.TempDir's removal (cleanups run last in, first out).
 func dChmodBack(t *testing.T, path string, mode os.FileMode) {
 	t.Helper()
 
 	t.Cleanup(func() { _ = os.Chmod(path, mode) })
 }
 
-// TestDBackupTakenGoesUnderTheNextNumber: a backup that is there but is another file is kept, the
-// copy goes to .v1.2.bak, and no temp copy is left beside it.
 func TestDBackupTakenGoesUnderTheNextNumber(t *testing.T) {
 	t.Parallel()
 
@@ -67,8 +62,6 @@ func TestDBackupTakenGoesUnderTheNextNumber(t *testing.T) {
 	}
 }
 
-// TestDBackupASecondVersion1FileIsKeptToo: new, old, new: the second is copied beside the first,
-// and a copy that is already this file is reused, with no third made.
 func TestDBackupASecondVersion1FileIsKeptToo(t *testing.T) {
 	t.Parallel()
 
@@ -94,7 +87,6 @@ func TestDBackupASecondVersion1FileIsKeptToo(t *testing.T) {
 		t.Error("the second copy is not the second file")
 	}
 
-	// A run that stopped between the copy and the save: the same file again finds its copy.
 	dMust(t, os.WriteFile(shaped.path, []byte(second), 0o600))
 
 	again := dOpen(t, shaped.path, shaped.ctx)
@@ -107,8 +99,6 @@ func TestDBackupASecondVersion1FileIsKeptToo(t *testing.T) {
 	}
 }
 
-// TestDBackupThatCannotBeMadeMigratesNothing: in a read-only data folder nothing is migrated or
-// written, and the file is not writable.
 func TestDBackupThatCannotBeMadeMigratesNothing(t *testing.T) {
 	t.Parallel()
 
@@ -151,9 +141,6 @@ func dNoOrigin() reviews.MigrateContext {
 	}
 }
 
-// TestDBackupKeepsAnUnusableFileOnce: a reviews.json Conn cannot use is kept as
-// .unreadable.bak, private, before anything is written over it; a second bad file goes under
-// the next number.
 func TestDBackupKeepsAnUnusableFileOnce(t *testing.T) {
 	t.Parallel()
 
@@ -199,8 +186,6 @@ func TestDBackupKeepsAnUnusableFileOnce(t *testing.T) {
 	}
 }
 
-// TestDBackupOfAFileThatCannotBeReadWritesNothing: a file that cannot be read cannot be copied,
-// so nothing is written over it; a missing file is simply new.
 func TestDBackupOfAFileThatCannotBeReadWritesNothing(t *testing.T) {
 	t.Parallel()
 

@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { ADVISOR_CHOICES, ADVISOR_PICKS, DEFAULT_ADVISOR, advisorLabel, advisorOf, withAdvisor } from './advisor.ts'
 
-// The server's choices and default (internal/advisor reads the same file), so the page offers only what the server takes.
 const shared = JSON.parse(readFileSync(new URL('../../testdata/advisor-choices.json', import.meta.url), 'utf8')) as { default: string; choices: string[] }
 
 test('the choices and the default are the server’s, from testdata/advisor-choices.json', () => {

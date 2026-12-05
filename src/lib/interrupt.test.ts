@@ -1,5 +1,3 @@
-// Interrupt: the one way to send Ctrl-C to a hosted program whose terminal panel has closed (it fell behind a flood of output).
-// One body-less POST through api(), only for an id the host issues; offered on a closed panel, never on a live or ended one.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterEach, test } from 'node:test'

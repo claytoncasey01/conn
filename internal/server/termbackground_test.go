@@ -13,8 +13,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/server"
 )
 
-// putBackground sends PUT /api/term/background with body from Conn's own page, or with headers
-// changed by change.
 func putBackground(t *testing.T, handler http.Handler, method, body string,
 	change func(r *http.Request),
 ) (int, string) {
@@ -38,8 +36,6 @@ func putBackground(t *testing.T, handler http.Handler, method, body string,
 	return recorder.Code, strings.TrimSpace(recorder.Body.String())
 }
 
-// TestThePageTellsTheHostItsTerminalBackground: the page's terminal background, a light theme's
-// included, reaches the host as three channels, and nothing but a #rrggbb colour does.
 func TestThePageTellsTheHostItsTerminalBackground(t *testing.T) {
 	t.Parallel()
 
@@ -49,8 +45,7 @@ func TestThePageTellsTheHostItsTerminalBackground(t *testing.T) {
 		body   string
 		change func(r *http.Request)
 		code   int
-		// set is the colour the host is told, nil for none.
-		set *pty.RGB
+		set    *pty.RGB
 	}{
 		{
 			"a light theme", http.MethodPut, `{"background":"#f3f5f9"}`, nil, http.StatusOK,
@@ -126,7 +121,6 @@ func TestThePageTellsTheHostItsTerminalBackground(t *testing.T) {
 	}
 }
 
-// TestNoHostMeansNoBackgroundRoute: a server with no host to tell answers not found.
 func TestNoHostMeansNoBackgroundRoute(t *testing.T) {
 	t.Parallel()
 

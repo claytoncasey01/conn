@@ -10,17 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// One poll. The universe is the union of the "Requests me" search, the "every open PR"
-// searches, and every tracked record of an allowed repo read by number (that is how a PR I
-// reviewed, which GitHub no longer reports as requesting me, keeps its state); the scans add the
-// PRs they find. Whether a tracked PR is open, merged, closed or gone comes from its own read,
-// never from being absent from a list. A pattern GitHub could not search leaves its repos' rows
-// as they were (stale: not read, ended, pruned or swept), and the other patterns go on. The
-// settings are read again before the reads and at the end: a change in the meantime reads
-// nothing the new settings forbid, and prunes and sweeps nothing (the next poll, due at once,
-// does it with the new list).
-
-// pollQuery is one search of a poll, with the pattern it is for.
 type pollQuery struct {
 	q         string
 	limit     int
@@ -28,38 +17,30 @@ type pollQuery struct {
 	requested bool
 }
 
-// pollRun is what one poll carries between its steps.
 type pollRun struct {
-	current settings.Settings
-	version uint64
-	// file is the file the poll started with: it writes into that one.
-	file  *File
-	allow []string
-	me    string
-	// patterns are the patterns searched, queries the searches made of them.
-	patterns []string
-	queries  []pollQuery
-	results  []SearchResult
-	rate     *ghbudget.RateInfo
-	// found are the open PRs the searches listed, requested those "Requests me" listed.
-	found     *js.Map[*PR]
-	requested map[string]bool
-	capped    []string
-	failed    *js.Map[string]
-	failedOn  []string
-	// searchedAt is when the searches started; now when the reads by number did.
+	current    settings.Settings
+	version    uint64
+	file       *File
+	allow      []string
+	me         string
+	patterns   []string
+	queries    []pollQuery
+	results    []SearchResult
+	rate       *ghbudget.RateInfo
+	found      *js.Map[*PR]
+	requested  map[string]bool
+	capped     []string
+	failed     *js.Map[string]
+	failedOn   []string
 	searchedAt float64
 	now        float64
-	// readAt is, per key, when the read that answered it in this poll started.
-	readAt    map[string]float64
-	wanted    []KeyParts
-	undecided map[string]bool
-	read      *js.Map[*PR]
-	spent     *ghbudget.RateInfo
+	readAt     map[string]float64
+	wanted     []KeyParts
+	undecided  map[string]bool
+	read       *js.Map[*PR]
+	spent      *ghbudget.RateInfo
 }
 
-// stale is whether a repo is covered by a pattern GitHub could not search: what its searches
-// would have said is not known.
 func (p *pollRun) stale(repo string) bool {
 	if len(p.failedOn) == 0 {
 		return false
@@ -68,7 +49,6 @@ func (p *pollRun) stale(repo string) bool {
 	return repos.Allowed(repo, p.failedOn)
 }
 
-// startPoll runs the start of a poll on the tick, and the rest on its own goroutine.
 func (r *Reviews) startPoll(current settings.Settings, version uint64) {
 	allow := current.Repos.Allow
 	if allow == nil {
@@ -116,8 +96,6 @@ func (r *Reviews) pollEnded() {
 	r.bump()
 }
 
-// pollFailed keeps the list as it was. A rate limit is not a failure of the list: nothing more
-// is asked of GitHub until it resets.
 func (r *Reviews) pollFailed(err error) {
 	if limit, isLimit := errors.AsType[*ghbudget.RateLimitError](err); isLimit {
 		r.pauseFor(limit)
@@ -130,7 +108,6 @@ func (r *Reviews) pollFailed(err error) {
 	r.record(moduleGitHub, false, "Reviews could not read GitHub")
 }
 
-// pauseFor pauses every GitHub call (this poller's and the others') until the limit resets.
 func (r *Reviews) pauseFor(limit *ghbudget.RateLimitError) {
 	now := r.now()
 
@@ -146,7 +123,6 @@ func (r *Reviews) pauseFor(limit *ghbudget.RateLimitError) {
 	r.record(moduleGitHub, false, rateDetail)
 }
 
-// poll runs a poll from the login on. It holds the mutex, and lets go of it for each GitHub call.
 func (r *Reviews) poll(run *pollRun) error {
 	err := r.knowMe()
 	if err != nil {
@@ -186,7 +162,6 @@ func (r *Reviews) poll(run *pollRun) error {
 	return nil
 }
 
-// knowMe makes sure the reviewer's login is known: CONN_REVIEW_ME, else the signed-in account.
 func (r *Reviews) knowMe() error {
 	if r.me != nil {
 		return nil
@@ -217,8 +192,6 @@ func (r *Reviews) knowMe() error {
 	return nil
 }
 
-// search runs the poll's searches: "Requests me" per pattern, and "every open PR" per pattern
-// while it is on.
 func (r *Reviews) search(run *pollRun) error {
 	run.patterns = SearchPatterns(run.allow)
 
@@ -262,8 +235,6 @@ func (r *Reviews) search(run *pollRun) error {
 	return asIs(err)
 }
 
-// readSearches sorts what the searches found: every PR is checked against the list again (a
-// search qualifier is GitHub's, the list is ours).
 func (r *Reviews) readSearches(run *pollRun) {
 	for index, result := range run.results {
 		query := run.queries[index]
@@ -300,8 +271,6 @@ func (r *Reviews) readSearches(run *pollRun) {
 	run.failedOn = run.failed.Keys()
 }
 
-// chooseReads picks the tracked records the searches did not list that are read by number:
-// those of allowed repos with a reason to be read now.
 func (r *Reviews) chooseReads(run *pollRun) {
 	live, _ := r.settings()
 	src := SourcesOf(&live)
@@ -332,11 +301,7 @@ func (r *Reviews) chooseReads(run *pollRun) {
 			continue
 		}
 
-		// Only a record something on could list is read (a launch counts: its session may still
-		// need closing).
 		if !listable(entry, src) {
-			// Held back only while it holds something a source could list again; an empty record
-			// ages out as any other.
 			if anyOf(entry.Requested, entry.Slack != nil, entry.DM != nil) {
 				run.undecided[key] = true
 			}
@@ -348,8 +313,6 @@ func (r *Reviews) chooseReads(run *pollRun) {
 	}
 }
 
-// readNoMore is whether an ended record is past reading: an ended PR is read once more only to
-// show it for its 24 hours after a restart; after that, and once gone, never again.
 func (r *Reviews) readNoMore(key string, entry *Entry, now float64) bool {
 	if entry.Ended == nil {
 		return false
@@ -376,7 +339,6 @@ func listable(entry *Entry, src Sources) bool {
 	)
 }
 
-// anyOf is whether one check passed.
 func anyOf(checks ...bool) bool {
 	for _, check := range checks {
 		if check {
@@ -387,8 +349,6 @@ func anyOf(checks ...bool) bool {
 	return false
 }
 
-// applyPoll makes what the poll read the list, in one step, so a finished PR is never missing
-// from the rows between the two lists.
 func (r *Reviews) applyPoll(run *pollRun) {
 	live, _ := r.settings()
 	next := js.NewMap[*PR]()
@@ -402,11 +362,8 @@ func (r *Reviews) applyPoll(run *pollRun) {
 	r.readAt = readTimes(next, run.readAt, r.readAt)
 	r.endedPrs = ended
 
-	// A post whose failure was unclear is checked, now that the PR was read again.
 	r.checkUnsure(run.now, run.me)
 
-	// A review of mine that landed after a draft was written is the review: the draft is set
-	// aside.
 	if setAsideReviewed(run.file, run.me, r.pullOf, r.held) {
 		r.bump()
 	}
@@ -425,8 +382,6 @@ func (r *Reviews) applyPoll(run *pollRun) {
 		r.record(moduleGitHub, true, pollDetail(run, next.Len()))
 	}
 
-	// The settings changed while this poll ran: the next poll (due at once) prunes and sweeps
-	// with the new list.
 	if _, version := r.settings(); version == run.version {
 		Prune(run.file, func(key string) bool { return anyOf(next.Has(key), run.undecided[key]) },
 			run.allow, run.now, r.keepForWorktree)
@@ -436,13 +391,10 @@ func (r *Reviews) applyPoll(run *pollRun) {
 	r.save()
 }
 
-// takeFound puts in next each PR the searches found in a repo allow still allows, and tracks
-// those that are reviews to track.
 func takeFound(run *pollRun, next *js.Map[*PR], allow []string) {
 	for _, key := range run.found.Keys() {
 		pull, _ := run.found.Get(key)
 
-		// A repo taken off the list while the search ran is neither listed nor stored.
 		if !repos.Allowed(pull.Repo, allow) {
 			continue
 		}
@@ -450,7 +402,6 @@ func takeFound(run *pollRun, next *js.Map[*PR], allow []string) {
 		next.Set(key, pull)
 		run.readAt[key] = run.searchedAt
 
-		// Drafts and my own PRs are not reviews to track (DeriveRow does not list them either).
 		if anyOf(pull.IsDraft, same(pull.Author, run.me)) {
 			continue
 		}
@@ -465,7 +416,6 @@ func takeFound(run *pollRun, next *js.Map[*PR], allow []string) {
 	}
 }
 
-// stillEnded are the PRs that ended within the day and were not found open again.
 func (r *Reviews) stillEnded(run *pollRun) *js.Map[*PR] {
 	ended := js.NewMap[*PR]()
 
@@ -487,7 +437,6 @@ func (r *Reviews) stillEnded(run *pollRun) *js.Map[*PR] {
 	return ended
 }
 
-// applyReads applies the reads by number: gone, ended, or open again.
 func (r *Reviews) applyReads(run *pollRun, next, ended *js.Map[*PR]) {
 	for _, parts := range run.wanted {
 		key := keyOf(parts.Repo, parts.Number)
@@ -499,7 +448,6 @@ func (r *Reviews) applyReads(run *pollRun, next, ended *js.Map[*PR]) {
 
 		pull, answered := run.read.Get(key)
 		if !answered {
-			// Its read did not answer: what was known stands, and nothing is decided about it.
 			run.undecided[key] = true
 
 			if had, found := r.prs.Get(key); found {
@@ -513,7 +461,6 @@ func (r *Reviews) applyReads(run *pollRun, next, ended *js.Map[*PR]) {
 	}
 }
 
-// applyRead applies one answered read: gone (pull is nil), ended, or open again.
 func applyRead(run *pollRun, key string, entry *Entry, pull *PR, next, ended *js.Map[*PR]) {
 	switch {
 	case pull == nil:
@@ -546,8 +493,6 @@ func applyRead(run *pollRun, key string, entry *Entry, pull *PR, next, ended *js
 	}
 }
 
-// readTimes are, per key of prs, when its read started: this poll's for a PR it read, the
-// earlier one for a PR it kept as it was.
 func readTimes(prs *js.Map[*PR], read, before map[string]float64) map[string]float64 {
 	times := make(map[string]float64, prs.Len())
 
@@ -564,7 +509,6 @@ func readTimes(prs *js.Map[*PR], read, before map[string]float64) map[string]flo
 	return times
 }
 
-// keepUnread keeps what a stale pattern covered, and what a scan read in while this poll ran.
 func (r *Reviews) keepUnread(run *pollRun, next *js.Map[*PR]) {
 	for _, key := range r.prs.Keys() {
 		pr, _ := r.prs.Get(key)
@@ -596,7 +540,6 @@ func failedList(failed *js.Map[string]) []failedPattern {
 	return out
 }
 
-// pollDetail is what the GitHub card says after a poll.
 func pollDetail(run *pollRun, open int) string {
 	if run.failed.Len() > 0 {
 		return "Reviews read GitHub, but the search failed for " + strconv.Itoa(run.failed.Len()) +
@@ -611,8 +554,6 @@ func pollDetail(run *pollRun, open int) string {
 	return "Reviews read " + strconv.Itoa(open) + " open PR" + plural
 }
 
-// keepForWorktree holds a record back from the prune while one of its worktrees is on disk (the
-// sweep finds it through the record).
 func (r *Reviews) keepForWorktree(key string, entry *Entry) bool {
 	for _, launch := range entry.Launches {
 		if !r.ownsWorktree(key, launch) {

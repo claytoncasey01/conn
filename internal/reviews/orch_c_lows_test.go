@@ -1,9 +1,5 @@
 package reviews_test
 
-// The re-review round's lows: an old worktree's own origin, reviews an earlier conn started,
-// settings that change under a search, partly signed-out channel runs, and leads whose source is
-// off or whose reads are paused.
-
 import (
 	"path/filepath"
 	"regexp"
@@ -138,7 +134,6 @@ func TestOrchCPartlySignedOutChannelRunLeavesEveryCursor(t *testing.T) {
 	})
 	tickAndSettle(tab)
 	cIs(t, "scans", cScans(fakes), 1)
-	// Only the post it did read moves its channel's cursor; nothing moves to the run's start.
 	cIs(t, "cursors", cJSON(reviews.LoadFile(fakes.file).Cursors), `{"#code-review":"`+cTS+`"}`)
 
 	fakes.advance(10 * minuteMs)
@@ -150,7 +145,6 @@ func TestOrchCPartlySignedOutChannelRunLeavesEveryCursor(t *testing.T) {
 		[]string{"#code-review", "#ship-it"})
 }
 
-// cLead is a find of PR 8 by a DM or by a post in #code-review.
 func cLead(byDM bool) *reviews.Found {
 	if byDM {
 		return &reviews.Found{At: worldT0 - minuteMs, Slack: nil, DM: &reviews.FoundDM{

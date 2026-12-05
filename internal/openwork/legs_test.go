@@ -11,13 +11,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/openwork"
 )
 
-// A run that builds in several repositories, from START to its worktrees: the choice, one
-// worktree and branch per repository, a Retry that resumes where the last try stopped, and a
-// ticket started again over a run that shares some of its repositories.
-
-// originClone is a clone of acme/<name> whose origin is a bare repository beside it (reached
-// through git's insteadOf, so the clone's origin still reads as GitHub's), with one commit on
-// main.
 func originClone(t *testing.T, root, name string) string {
 	t.Helper()
 
@@ -40,7 +33,6 @@ func originClone(t *testing.T, root, name string) string {
 	return clone
 }
 
-// twoClones are the settings for acme/* with clones of widgets and gadgets, widgets the default.
 func twoClones(widgets, gadgets string) any {
 	text := `{"version":1,"repos":{"allow":["acme/*"],"clones":{"acme/widgets":` +
 		js.Stringify(widgets) + `,"acme/gadgets":` + js.Stringify(gadgets) + `},` +
@@ -52,7 +44,6 @@ func twoClones(widgets, gadgets string) any {
 	return parsed
 }
 
-// twoRepoWorld is a world over real clones of widgets and gadgets, with PROJ-2 to do.
 func twoRepoWorld(t *testing.T) (*world, string, string) {
 	t.Helper()
 
@@ -83,7 +74,6 @@ func TestTheListOffersEveryAllowedRepositoryWithItsBase(t *testing.T) {
 
 	made, _, _ := twoRepoWorld(t)
 
-	// The default repository is named first, so it is listed first.
 	same(t, "build", parsed(t, made.work.Tickets().Build), body(t, `{"repos":[`+
 		`{"repo":"acme/widgets","base":"main","ready":true,"reason":null},`+
 		`{"repo":"acme/gadgets","base":"main","ready":true,"reason":null}],`+
@@ -200,7 +190,6 @@ func TestRetryAfterTheSecondWorktreeFailedKeepsTheFirst(t *testing.T) {
 	same(t, "made", head(t, gadgets+"-proj-2"), "proj-2-ticket-proj-2")
 }
 
-// legText is a leg of a run file in the new shape, its worktree made.
 func legText(repo, base, worktree string) string {
 	return `{"repo":"` + repo + `","clone":"","base":"` + base + `","prBase":"` + base + `",` +
 		`"branch":"proj-2-ticket-proj-2","worktree":` + js.Stringify(worktree) + `,` +
@@ -208,7 +197,6 @@ func legText(repo, base, worktree string) string {
 		`"ahead":0,"dirty":0,"pr":null,"cleaned":null}`
 }
 
-// failedRun is PROJ-2's run file, failed, in the new shape with legs.
 func failedRun(legs ...string) string {
 	return `{"key":"PROJ-2","title":"Ticket PROJ-2","model":"haiku","state":"failed",` +
 		`"stage":"research","startedAt":1,"updatedAt":1,"jiraStatus":"Doing","agents":[],` +
@@ -275,7 +263,6 @@ func TestStartingATicketAgainIsRefusedForEachSharedRepositoryCutFromAnotherBase(
 		"proj-2-ticket-proj-2 cut from release in acme/gadgets, and runs start from main now. " +
 		"Remove " + gadgets + "-proj-2 and the branch first."})
 
-	// Only the repositories the two runs share are asked about.
 	reply = made.work.Start("PROJ-2", body(t, `{"model":"haiku","repos":["acme/gadgets"]}`))
 	same(t, "one shared", []any{reply.Code, errorOf(reply)}, []any{409, "PROJ-2 already has " +
 		"proj-2-ticket-proj-2 cut from release in acme/gadgets, and runs start from main now. " +
@@ -283,14 +270,12 @@ func TestStartingATicketAgainIsRefusedForEachSharedRepositoryCutFromAnotherBase(
 	same(t, "runs", len(made.record("PROJ-2").Repos), 2)
 }
 
-// fakeClone is a folder that is a clone of acme/<name> as far as Conn can tell, with no git.
 func fakeClone(t *testing.T, base, name string) string {
 	t.Helper()
 
 	return fakeCloneAt(t, filepath.Join(base, "clones", name), name)
 }
 
-// fakeCloneAt is fakeClone in the folder clone.
 func fakeCloneAt(t *testing.T, clone, name string) string {
 	t.Helper()
 

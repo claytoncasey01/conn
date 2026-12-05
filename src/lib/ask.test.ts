@@ -64,7 +64,6 @@ test('a running or stalled subagent is waiting through the lead (a blocked one t
   assert.equal(askOwner(done, 'sub-1', [done]), null)
 })
 
-// The server puts a teammate's own subagents in the lead's roster with `parentId` naming the teammate
 const teamOf = (leadStatus: string, mateStatus: string | null) => {
   const lead = sess({
     status: leadStatus as SessionDetail['status'],
@@ -80,12 +79,10 @@ const teamOf = (leadStatus: string, mateStatus: string | null) => {
 }
 
 test('a teammate\'s own subagent is answered through the teammate\'s session, never through a lead waiting on its own prompt', () => {
-  // the lead waits on its own prompt, the teammate is busy: the teammate's subagent is not waiting on anything
   let t = teamOf('waiting', 'busy')
   assert.equal(askOwner(t.lead, 'mate-sub', t.sessions), null)
   assert.equal(askOwner(t.lead, 'mate-sub-sub', t.sessions), null)
   assert.deepEqual(askOwner(t.lead, 'lead-sub', t.sessions), { session: t.lead, viaLead: true, via: 'lead' })
-  // the teammate waits (its subagent asked), the lead is busy: the subagent points to the teammate, at any depth
   t = teamOf('busy', 'waiting')
   assert.deepEqual(askOwner(t.lead, 'mate-sub', t.sessions), { session: t.mate, viaLead: true, via: 'mate-uuid' })
   assert.deepEqual(askOwner(t.lead, 'mate-sub-sub', t.sessions), { session: t.mate, viaLead: true, via: 'mate-uuid' })
@@ -255,19 +252,15 @@ test('plainText shows bidi controls as visible escapes and leaves the rest alone
 
 test('plainText also shows zero-width, tag, line-separator and control characters, keeping newline and tab', () => {
   assert.equal(plainText('rm\u200B -rf\u2060 /\u00AD\uFEFF\u200C\u200D'), 'rm<U+200B> -rf<U+2060> /<U+00AD><U+FEFF><U+200C><U+200D>')
-  // tag characters are astral: one escape each, never half a surrogate pair
   assert.equal(plainText('ok\u{E0041}\u{E007F}'), 'ok<U+E0041><U+E007F>')
   assert.equal(plainText('a\u2028b\u2029c'), 'a<U+2028>b<U+2029>c')
   assert.equal(plainText('\u0000\u0007\u001B[31m\r\u007F\u0085\u009B'), '<U+0000><U+0007><U+001B>[31m<U+000D><U+007F><U+0085><U+009B>')
   assert.equal(plainText('a\nb\tc'), 'a\nb\tc')
 })
 
-// ---- the panel's state ----
-
 const A = ask({ id: 'A' })
 const B = ask({ id: 'B' })
 const T0 = 1_000_000
-/** Snapshot `at`s: one per push from the server */
 const S1 = 501
 const S2 = 502
 const shown = (st: ReturnType<typeof newPanel>, live: Ask | null, now: number, waiting = true, at = S1) => sync(st, live, waiting, now, at)
@@ -279,12 +272,12 @@ test('the answer buttons arm 700 ms after the shown prompt appears, and an id ch
   assert.equal(ARM_MS, 700)
   assert.equal(armedId(st, T0 + 699), '')
   assert.equal(armedId(st, T0 + 700), 'A')
-  st = shown(st, A, T0 + 5000) // the same prompt again: still armed, no new wait
+  st = shown(st, A, T0 + 5000)
   assert.equal(armedId(st, T0 + 5000), 'A')
   st = shown(st, B, T0 + 6000)
   assert.equal(armedId(st, T0 + 6000), '')
   assert.equal(armedId(st, T0 + 6700), 'B')
-  st = shown(st, A, T0 + 6800) // back to the first one: waits again
+  st = shown(st, A, T0 + 6800)
   assert.equal(armedId(st, T0 + 6800), '')
 })
 
@@ -295,13 +288,13 @@ test('nothing is armed without a prompt', () => {
 
 test('a click may answer only the prompt on show, once armed, with no request out and no answer locked on it', () => {
   const st = shown(newPanel(T0), A, T0)
-  assert.equal(pressable(st, A, false, T0 + 699), '') // not armed yet
+  assert.equal(pressable(st, A, false, T0 + 699), '')
   assert.equal(pressable(st, A, false, T0 + 700), 'A')
-  assert.equal(pressable(st, A, true, T0 + 700), '') // a request is out
-  assert.equal(pressable(st, B, false, T0 + 700), '') // armed for A, but B is on show: the click-time check
+  assert.equal(pressable(st, A, true, T0 + 700), '')
+  assert.equal(pressable(st, B, false, T0 + 700), '')
   assert.equal(pressable(st, null, false, T0 + 700), '')
   const sent = answered(st, 'A', A, { ok: true }, T0 + 1000)
-  assert.equal(pressable(sent, A, false, T0 + 60_000), '') // locked on the answered prompt
+  assert.equal(pressable(sent, A, false, T0 + 60_000), '')
 })
 
 test('a 200 locks the answered prompt until the live prompt moves on or goes', () => {
@@ -310,39 +303,39 @@ test('a 200 locks the answered prompt until the live prompt moves on or goes', (
   assert.equal(isLocked(st, 'A'), true)
   assert.equal(isStuck(st, T0 + 1000 + STUCK_MS - 1), false)
   assert.equal(isStuck(st, T0 + 1000 + STUCK_MS), true)
-  st = shown(st, A, T0 + 20_000) // a long time with the same prompt: still locked
+  st = shown(st, A, T0 + 20_000)
   assert.equal(isLocked(st, 'A'), true)
   assert.equal(shown(st, B, T0 + 21_000).sent, null)
-  assert.equal(shown(st, null, T0 + 21_000, false).sent, null) // nothing to show any more
+  assert.equal(shown(st, null, T0 + 21_000, false).sent, null)
   assert.equal(isLocked(shown(st, null, T0 + 21_000, false), 'A'), false)
 })
 
 test('after a 200 the ask drops while the session still waits: the panel stays SENT and offers the terminal after 8 s, never "not read yet"', () => {
   let st = shown(newPanel(T0), A, T0)
   st = answered(st, 'A', A, { ok: true }, T0 + 1000)
-  st = shown(st, null, T0 + 1500) // the server dropped the answered ask; the session still waits
+  st = shown(st, null, T0 + 1500)
   assert.equal(st.sent?.id, 'A')
   assert.equal(isLocked(st, ''), true)
   assert.equal(pendingBody(st, isLocked(st, '')), 'none')
   assert.equal(statusLine(st, false, true), 'SENT ✓ · waiting for the screen to move on')
   assert.equal(isStuck(st, T0 + 1000 + STUCK_MS), true)
-  st = shown(st, A, T0 + 4000) // the terminal did not move
+  st = shown(st, A, T0 + 4000)
   assert.equal(isLocked(st, 'A'), true)
-  assert.equal(shown(st, B, T0 + 5000).sent, null) // a different prompt ends it
-  assert.equal(shown(st, null, T0 + 5000, false).sent, null) // and so does the wait ending
+  assert.equal(shown(st, B, T0 + 5000).sent, null)
+  assert.equal(shown(st, null, T0 + 5000, false).sent, null)
 })
 
 test('"not read yet" is only for a wait that never had an ask; a gap after one is a re-read, and after a text prompt the reply box stays', () => {
   let st = shown(newPanel(T0), null, T0)
   assert.equal(pendingBody(st, false), 'unread')
   st = shown(st, A, T0 + 100)
-  st = shown(st, null, T0 + 200) // one failed read
+  st = shown(st, null, T0 + 200)
   assert.equal(pendingBody(st, false), 'reread')
   const T = ask({ id: 'T', kind: 'text', options: [] })
   st = shown(shown(st, T, T0 + 300), null, T0 + 400)
   assert.equal(pendingBody(st, false), 'reply')
   assert.equal(st.last?.id, 'T')
-  st = shown(st, null, T0 + 500, false) // the wait is over: a later wait starts unread
+  st = shown(st, null, T0 + 500, false)
   assert.equal(st.last, null)
   assert.equal(pendingBody(st, false), 'unread')
 })
@@ -354,7 +347,7 @@ test('a 409 about a different prompt says it changed and shows the ask the serve
   assert.equal(st.notice, CHANGED)
   assert.equal(st.error, '')
   assert.equal(shownAsk(st, A, true)?.id, 'B')
-  assert.equal(armedId(st, T0 + 1000), '') // a new prompt arms after the delay
+  assert.equal(armedId(st, T0 + 1000), '')
   assert.equal(armedId(st, T0 + 1700), 'B')
 })
 
@@ -362,15 +355,14 @@ test('a 409\'s prompt lasts only until the next snapshot: with the live prompt u
   const st0 = shown(newPanel(T0), A, T0)
   let st = answered(st0, 'A', A, { ok: false, conflict: true, ask: B, error: 'x' }, T0 + 1000)
   assert.equal(shownAsk(st, A, true)?.id, 'B')
-  st = shown(st, A, T0 + 1100) // the same snapshot again (an unrelated re-render): still B
+  st = shown(st, A, T0 + 1100)
   assert.equal(shownAsk(st, A, true)?.id, 'B')
-  st = shown(st, A, T0 + 5000, true, S2) // a newer snapshot still has A: the screen is on A
+  st = shown(st, A, T0 + 5000, true, S2)
   assert.equal(st.override, null)
   assert.equal(shownAsk(st, A, true)?.id, 'A')
-  assert.equal(st.notice, CHANGED) // what is on show did change
+  assert.equal(st.notice, CHANGED)
   assert.equal(armedId(st, T0 + 5000), '')
   assert.equal(armedId(st, T0 + 5700), 'A')
-  // a newer snapshot that moved to the 409's prompt keeps showing it, armed since it first showed
   let st2 = answered(st0, 'A', A, { ok: false, conflict: true, ask: B, error: 'x' }, T0 + 1000)
   st2 = shown(st2, B, T0 + 1300, true, S2)
   assert.equal(shownAsk(st2, B, true)?.id, 'B')
@@ -397,7 +389,7 @@ test('a 409 about the same prompt shows the server\'s own error, not "changed"',
 test('a late 409 is ignored when the prompt shown is no longer the one clicked', () => {
   let st = shown(newPanel(T0), A, T0)
   st = begin(st)
-  st = shown(st, B, T0 + 500) // the live snapshot moved on while the request was out
+  st = shown(st, B, T0 + 500)
   const r = { ok: false as const, conflict: true as const, ask: ask({ id: 'C' }), error: 'x' }
   st = answered(st, 'A', B, r, T0 + 900)
   assert.equal(shownAsk(st, B, true)?.id, 'B')
@@ -424,14 +416,14 @@ test('after a 502 or a lost request the prompt is locked, says the answer may ha
   st = answered(st, 'A', A, { ok: false, unsure: true, error: 'cmux would not send it: timed out' }, T0 + 1000)
   assert.equal(st.error, 'cmux would not send it: timed out')
   assert.equal(isLocked(st, 'A'), true)
-  assert.equal(pressable(st, A, false, T0 + 60_000), '') // never offered again
-  assert.equal(isStuck(st, T0 + 1000), true) // OPEN TERMINAL right away
+  assert.equal(pressable(st, A, false, T0 + 60_000), '')
+  assert.equal(isStuck(st, T0 + 1000), true)
   assert.equal(statusLine(st, false, true), UNSURE)
-  st = shown(st, null, T0 + 1500) // the read dropped while waiting: still locked
+  st = shown(st, null, T0 + 1500)
   assert.equal(isLocked(st, ''), true)
   st = shown(st, A, T0 + 2000)
   assert.equal(pressable(st, A, false, T0 + 60_000), '')
-  st = shown(st, B, T0 + 3000) // a different prompt unlocks as usual
+  st = shown(st, B, T0 + 3000)
   assert.equal(st.sent, null)
   assert.equal(pressable(st, B, false, T0 + 3700), 'B')
 })
@@ -450,7 +442,7 @@ test('a new prompt clears the old messages, but the live prompt catching up with
   const conflict = { ok: false as const, conflict: true as const, ask: B, error: 'x' }
   let st = answered(st0, 'A', A, conflict, T0 + 1000)
   assert.equal(st.notice, CHANGED)
-  st = shown(st, B, T0 + 2000) // live caught up with what the server showed
+  st = shown(st, B, T0 + 2000)
   assert.equal(st.notice, CHANGED)
   assert.equal(shownAsk(st, B, true)?.id, 'B')
   st = shown(st, ask({ id: 'C' }), T0 + 3000)
@@ -469,35 +461,31 @@ test('the messages go when the panel has nothing to show', () => {
 test('sync gives back the same object when nothing changed', () => {
   const st = shown(newPanel(T0), A, T0)
   assert.equal(shown(st, A, T0 + 10), st)
-  assert.equal(shown(st, A, T0 + 10, true, S2), st) // a new snapshot with no override changes nothing
+  assert.equal(shown(st, A, T0 + 10, true, S2), st)
 })
 
 test('arming does not depend on the clock only moving forward', () => {
   let st = shown(newPanel(T0 + 1000), A, T0 + 1000)
-  assert.equal(armedId(st, T0 + 500), '') // a clock stepped back is not armed, and does not throw
-  assert.equal(shown(st, A, T0 + 500), st) // the same prompt keeps its time
+  assert.equal(armedId(st, T0 + 500), '')
+  assert.equal(shown(st, A, T0 + 500), st)
   assert.equal(armedId(st, T0 + 1700), 'A')
-  st = shown(st, B, T0 + 400) // a new prompt on a clock that went back is timed from there
+  st = shown(st, B, T0 + 400)
   assert.equal(armedId(st, T0 + 1000), '')
   assert.equal(armedId(st, T0 + 1100), 'B')
 })
-
-// ---- a long permission command ----
 
 const box = (scrollTop: number, scrollHeight = 1000, clientHeight = 400) => ({ scrollTop, scrollHeight, clientHeight, lineHeight: 18 })
 
 test('linesBelow counts the lines under the view, 0 at the end or when it all fits (a pixel of rounding is no line)', () => {
   assert.equal(linesBelow(box(0, 300, 300)), 0)
-  assert.equal(linesBelow(box(0)), 34) // 600 px under the view
+  assert.equal(linesBelow(box(0)), 34)
   assert.equal(linesBelow(box(598)), 0)
   assert.equal(linesBelow(box(590)), 1)
 })
 
 test('ALLOW ONCE waits until a command that overflows has been scrolled to its end; one that fits, or none, has nothing to read', () => {
   const P = { id: 'P', text: 'echo one\necho two' }
-  // fits: read at once
   assert.equal(mustScrollFirst(readGate('', 'P', box(0, 300, 300)).readTo, P), false)
-  // overflows: blocked until the end is seen, then it stays read when scrolled back up
   let g = readGate('', 'P', box(0))
   assert.deepEqual(g, { more: 34, readTo: '' })
   assert.equal(mustScrollFirst(g.readTo, P), true)
@@ -508,7 +496,6 @@ test('ALLOW ONCE waits until a command that overflows has been scrolled to its e
   g = readGate(g.readTo, 'P', box(0))
   assert.deepEqual(g, { more: 34, readTo: 'P' })
   assert.equal(mustScrollFirst(g.readTo, P), false)
-  // a new prompt must be read again, and one not measured yet is blocked
   assert.equal(mustScrollFirst(g.readTo, { id: 'Q', text: 'x' }), true)
   assert.equal(mustScrollFirst('', { id: 'Q', text: 'x' }), true)
   assert.equal(mustScrollFirst('', { id: 'Q', text: '' }), false)
@@ -516,21 +503,16 @@ test('ALLOW ONCE waits until a command that overflows has been scrolled to its e
 
 test('waitingAgents: the lead while its session waits and a teammate while its own session waits; never a subagent', () => {
   const sub = (id: string, status: 'running' | 'stalled' | 'done' = 'running') => agent({ id, status })
-  // lead waiting: only the lead; its subagents keep their own state (each page still says it may wait through the lead)
   const lead = sess({ status: 'waiting', agents: [sub('s1'), sub('s2', 'stalled'), sub('s3', 'done')] })
   assert.deepEqual([...waitingAgents(lead, [lead])], ['lead'])
   assert.equal(askOwner(lead, 's1', [lead])?.viaLead, true)
-  // nothing waiting: empty
   const idle = sess({ status: 'busy', agents: [sub('s1')] })
   assert.deepEqual([...waitingAgents(idle, [idle])], [])
-  // a teammate waiting in its own session: that teammate's agent id, not the lead's
   const mate = sess({ id: '4242', sessionId: 'u1', status: 'waiting', team: { name: 't', leadSessionId: 'x', leadId: 'lead-1' } })
   const l2 = sess({ status: 'busy', agents: [agent({ id: 'u1', type: 'teammate' }), sub('s1'), agent({ id: 'u1-sub', parentId: 'u1' })] })
   assert.deepEqual([...waitingAgents(l2, [l2, mate])], ['u1'])
-  // a teammate that is not waiting is not in the set
   const calm = { ...mate, status: 'busy' } as SessionDetail
   assert.deepEqual([...waitingAgents(l2, [l2, calm])], [])
-  // the lead and a teammate both waiting
   const l3 = { ...l2, status: 'waiting' } as SessionDetail
   assert.deepEqual([...waitingAgents(l3, [l3, mate])].sort(), ['lead', 'u1'])
 })

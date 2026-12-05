@@ -1,5 +1,3 @@
-// An ended hosted row: its program has exited but the host still keeps it, for its exit code and scrollback. It says it
-// has ended, and its stop button removes it from the list rather than stopping anything.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { endedHosted, endedLabel, removeAsk } from './endedRow.ts'

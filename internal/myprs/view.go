@@ -11,7 +11,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
-// The row statuses.
 const (
 	statusIdle        = "idle"
 	statusRunning     = "running"
@@ -29,40 +28,32 @@ const textStale = "its repository could not be searched in the last poll: this P
 
 // Row is one line of the My PRs list.
 type Row struct {
-	Repo          string  `json:"repo"`
-	Number        float64 `json:"number"`
-	Title         string  `json:"title"`
-	URL           string  `json:"url"`
-	Draft         bool    `json:"draft"`
-	CreatedAt     float64 `json:"createdAt"`
-	LastCommentAt float64 `json:"lastCommentAt"`
-	// OpenBot, OpenHuman and Outdated are the thread counts (Counts).
-	OpenBot   int         `json:"openBot"`
-	OpenHuman int         `json:"openHuman"`
-	Outdated  int         `json:"outdated"`
-	Threads   []RowThread `json:"threads"`
-	Partial   bool        `json:"partial"`
-	Round     float64     `json:"round"`
-	Status    string      `json:"status"`
-	CanStart  bool        `json:"canStart"`
-	Reason    *string     `json:"reason"`
-	Label     string      `json:"label"`
-	// SlackDraft is the draft saved for the ready head (nil until there is one).
-	SlackDraft *SlackDraft `json:"slackDraft"`
-	// DraftOff is that no draft is made now (Slack is off or has no channel).
-	DraftOff bool `json:"draftOff,omitempty"`
-	// Error is why the last Greptile ask failed, as one sentence to show as it is.
-	Error *string `json:"error"`
-	// DraftRetryAt is when the failed Slack draft for this head is tried again.
-	DraftRetryAt *float64 `json:"draftRetryAt"`
-	// IgnoredReplies are entries of the newest round's replies file that were not taken.
-	IgnoredReplies int `json:"ignoredReplies"`
-	// RoundSummary is the summary of the newest round that wrote one (nil when none did).
-	RoundSummary *RoundSummary `json:"roundSummary"`
+	Repo           string        `json:"repo"`
+	Number         float64       `json:"number"`
+	Title          string        `json:"title"`
+	URL            string        `json:"url"`
+	Draft          bool          `json:"draft"`
+	CreatedAt      float64       `json:"createdAt"`
+	LastCommentAt  float64       `json:"lastCommentAt"`
+	OpenBot        int           `json:"openBot"`
+	OpenHuman      int           `json:"openHuman"`
+	Outdated       int           `json:"outdated"`
+	Threads        []RowThread   `json:"threads"`
+	Partial        bool          `json:"partial"`
+	Round          float64       `json:"round"`
+	Status         string        `json:"status"`
+	CanStart       bool          `json:"canStart"`
+	Reason         *string       `json:"reason"`
+	Label          string        `json:"label"`
+	SlackDraft     *SlackDraft   `json:"slackDraft"`
+	DraftOff       bool          `json:"draftOff,omitempty"`
+	Error          *string       `json:"error"`
+	DraftRetryAt   *float64      `json:"draftRetryAt"`
+	IgnoredReplies int           `json:"ignoredReplies"`
+	RoundSummary   *RoundSummary `json:"roundSummary"`
 }
 
-// Refresh is the REFRESH presses: Seq the last one pressed, Done the last one whose poll has
-// finished.
+// Refresh is the REFRESH presses: Seq the last pressed, Done the last whose poll finished.
 type Refresh struct {
 	Seq  int `json:"seq"`
 	Done int `json:"done"`
@@ -134,11 +125,8 @@ func (m *MyPrs) Repos() []string {
 	return out
 }
 
-// rows are the allowed repos' PRs (whatever the last poll kept: a change of the list takes
-// effect here at once), newest opened first; the page sorts again to the viewer's choice.
 func (m *MyPrs) rows(current Scope, draftOff bool) []*Row {
 	live := m.deps.Sessions()
-	// The clone lookup reads the disk: once per repo for the whole snapshot, not once per row.
 	clones := map[string]string{}
 	cloneOf := func(repo string) string {
 		if clone, found := clones[repo]; found {
@@ -181,7 +169,6 @@ func (m *MyPrs) rows(current Scope, draftOff bool) []*Row {
 	return rows
 }
 
-// rowState is what decides a row's status and reason.
 type rowState struct {
 	pull     *PR
 	entry    *Entry
@@ -204,7 +191,6 @@ func (m *MyPrs) rowFor(pull *PR, entry *Entry, live []sessions.LiveSession,
 		pull: pull, entry: entry, counts: ThreadCounts(pull, m.deps.Config.FindingBots),
 		open: m.openSession(pull, entry, live, m.now()), asked: AskedLaunch(launches,
 			pull.HeadSha),
-		// The draft kept for this head only: one saved for an earlier head says nothing.
 		draft: nil, draftOff: draftOff,
 	}
 
@@ -250,30 +236,25 @@ func (m *MyPrs) rowFor(pull *PR, entry *Entry, live []sessions.LiveSession,
 	}
 }
 
-// RoundSummary is what a Self-Review round's session said it fixed and why: the round it is of,
-// when that round started (what identifies it) and the text. It is private and never posted.
+// RoundSummary is what a round's session said it fixed and why; private, never posted.
 type RoundSummary struct {
 	Round    float64 `json:"round"`
 	LaunchAt float64 `json:"launchAt"`
 	Text     string  `json:"text"`
 }
 
-// roundSummaryOf is the summary of the newest launch that has one, nil when none has: a round
-// still working keeps showing the last one that finished.
 func roundSummaryOf(launches []*Launch) *RoundSummary {
 	for _, launch := range slices.Backward(launches) {
 		if launch.Summary == nil {
 			continue
 		}
 
-		// Cleaned when it was taken and again when it was read from the file.
 		return &RoundSummary{Round: launch.Round, LaunchAt: launch.At, Text: *launch.Summary}
 	}
 
 	return nil
 }
 
-// statusOf is the row's status, and the reason a status of its own gives.
 func (m *MyPrs) statusOf(state rowState, cloneOf func(string) string) (string, string) {
 	pull := state.pull
 
@@ -289,7 +270,6 @@ func (m *MyPrs) statusOf(state rowState, cloneOf func(string) string) (string, s
 	case cloneOf(pull.Repo) == "":
 		return statusNoClone, noClone(pull.Repo)
 	case pull.Draft:
-		// Informational only: a draft PR can still be self-reviewed.
 		return statusDraftPR, ""
 	case state.asked != nil:
 		return m.askedStatus(state), ""
@@ -298,8 +278,6 @@ func (m *MyPrs) statusOf(state rowState, cloneOf func(string) string) (string, s
 	return statusIdle, ""
 }
 
-// askedStatus is the status of a head a round pushed and Greptile was asked for: waiting for
-// it, then findings to fix or ready.
 func (m *MyPrs) askedStatus(state rowState) string {
 	cfg := m.deps.Config
 	pull := state.pull
@@ -324,8 +302,6 @@ func (m *MyPrs) askedStatus(state rowState) string {
 	return statusWaiting
 }
 
-// readyStatus is a ready row's status. No draft is made now (Slack off, or no channel): a
-// failed one kept for this head is not being retried, so it never makes the row draft-failed.
 func readyStatus(state rowState) string {
 	if state.draftOff {
 		return statusReady
@@ -342,8 +318,6 @@ func readyStatus(state rowState) string {
 	return statusReady
 }
 
-// reasonOf is why the button cannot start: a round still open, else the row's own reason, else
-// a protected branch, a stale row or an ask still owed.
 func (m *MyPrs) reasonOf(state rowState, reason string) string {
 	if state.open != nil {
 		if state.open.over {
@@ -351,7 +325,6 @@ func (m *MyPrs) reasonOf(state rowState, reason string) string {
 		}
 	}
 
-	// No status of its own: the row says what it is, and the button says why it cannot start.
 	if reason == "" {
 		reason = m.headRefusal(state.pull)
 	}
@@ -371,9 +344,6 @@ func (m *MyPrs) reasonOf(state rowState, reason string) string {
 	return reason
 }
 
-// askErrorOf is why the Greptile ask failed, while it is still the head that is waiting for one
-// (it is tried again a minute later), or that the tries for this head are used and none showed
-// on the PR.
 func (m *MyPrs) askErrorOf(key string, pull *PR, launches []*Launch) string {
 	if len(launches) == 0 {
 		return ""
@@ -404,7 +374,6 @@ func (m *MyPrs) askErrorOf(key string, pull *PR, launches []*Launch) string {
 		return shown
 	}
 
-	// What to do comes before the reason, so a long reason is what the cut takes.
 	text := "Could not ask Greptile for a review: the ask could not be confirmed after " +
 		js.Number(MaxAskTries) + " tries, so conn has stopped. Look at the PR's comments, and " +
 		"ask by hand if none is there."
@@ -415,7 +384,6 @@ func (m *MyPrs) askErrorOf(key string, pull *PR, launches []*Launch) string {
 	return Clean(text, maxMessageUnits)
 }
 
-// draftRetryAt is draftDue's retry, for the row to say when.
 func draftRetryAt(status string, state rowState) *float64 {
 	if state.draftOff {
 		return nil
@@ -438,8 +406,6 @@ func draftRetryAt(status string, state rowState) *float64 {
 	return &at
 }
 
-// warning is what to say beside the list when it is partial: a pattern whose search failed (the
-// rest were read), or the rate limit that has polling waiting. "" when all is well.
 func (m *MyPrs) warning() string {
 	if m.pausedUntil != nil {
 		return "GitHub's rate limit is used up: the list below is from the last poll, and conn " +

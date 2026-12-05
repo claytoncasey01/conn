@@ -14,32 +14,21 @@ import (
 )
 
 const (
-	// keyRepo, keyName and keyAdvisor are the only keys a start's body may hold.
-	keyRepo    = "repo"
-	keyName    = "name"
-	keyAdvisor = "advisor"
-	// maxNameBytes bounds the name a request carries, before it is made safe: a name is a few
-	// words, and sessionarg.SafeName keeps at most 64 characters of it.
-	maxNameBytes = 256
-	// flagSessionID and flagName are claude's options for the conversation's id and its name.
+	keyRepo       = "repo"
+	keyName       = "name"
+	keyAdvisor    = "advisor"
+	maxNameBytes  = 256
 	flagSessionID = "--session-id"
 	flagName      = "--name"
 )
 
-// startRequest is what a start asks for once it is read: an allowed-looking repository name,
-// the session's name made safe (sessionarg.SafeName), "" for none, and its advisor (one of
-// advisor.Choices), "" for the one Settings has.
 type startRequest struct {
 	Repo    string
 	Name    string
 	Advisor string
 }
 
-// parseRequest reads a start's body: an object with a string "repo" and, optionally, a string
-// "name" and an "advisor" choice. It is the request and every problem with the body, one sentence
-// each; a request with a problem is not used. Nothing in the body is a path, a flag or a command:
-// the repository is only a key to the allowlist, the name reaches claude only as safeName makes
-// it, and the advisor only picks a row of advisor.Args.
+// The body is data only: repo keys the allowlist, name is made safe, advisor picks a row.
 func parseRequest(body *js.Object) (startRequest, []string) {
 	problems := []string{}
 
@@ -71,10 +60,8 @@ func parseRequest(body *js.Object) (startRequest, []string) {
 	return startRequest{Repo: repo, Name: name, Advisor: chosen}, problems
 }
 
-// requestFields are the fields a start's body may have, in the order a refusal names them.
 func requestFields() []string { return []string{keyRepo, keyName, keyAdvisor} }
 
-// repoOf is the body's repository name, or the problem with it.
 func repoOf(body *js.Object) (string, []string) {
 	raw, present := body.Get(keyRepo)
 	if !present {
@@ -93,8 +80,6 @@ func repoOf(body *js.Object) (string, []string) {
 	return repo, nil
 }
 
-// nameOf is the body's name made safe, "" when it has none (absent, null or empty), or the
-// problem with it.
 func nameOf(body *js.Object) (string, []string) {
 	raw, present := body.Get(keyName)
 	if !present {
@@ -122,10 +107,7 @@ func nameOf(body *js.Object) (string, []string) {
 	return safe, nil
 }
 
-// safeName is name as claude's --name and the session list get it: checked by launch's rule for
-// a session's name (no control, bidi or invisible character, UTF-8), at most maxNameBytes bytes,
-// then reduced to [A-Za-z0-9._-] by sessionarg.SafeName. A name with nothing left once reduced is
-// refused, rather than replaced by something the person did not type.
+// A name with nothing left once reduced is refused, not replaced.
 func safeName(name string) (string, error) {
 	if len(name) > maxNameBytes {
 		return "", fmt.Errorf("%w: the name is %d bytes, more than %d", launch.ErrInvalidSession,
@@ -146,11 +128,6 @@ func safeName(name string) (string, error) {
 	return safe, nil
 }
 
-// specOf is the session a start opens: claude, as CONN_CLAUDE names it, on the conversation
-// sessionID (a UUID Conn chose), named when the request names it, in folder (the clone's real
-// path), under the request's name or else the repository's, on the request's advisor (resolved:
-// one of advisor.Choices). Nothing else from the request is in it. sessionID must be a UUID:
-// anything else is a program error.
 func specOf(claude, sessionID, folder string, request startRequest) pty.Spec {
 	if !sessionarg.IsSessionID(sessionID) {
 		panic(fmt.Sprintf("newsession: the conversation id %q is not a UUID", sessionID))

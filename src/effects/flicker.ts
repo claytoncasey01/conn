@@ -1,7 +1,4 @@
-// CRT flicker: a dark veil over the page whose opacity wobbles between 0 and `amount`, a few steps a second.
-// Photosensitivity: both options are capped (a step is never more than 6% and never more than 8 a second, well under
-// the general flash threshold), it draws nothing and asks for no frame under reduced motion, and unmount stops the loop.
-// Options: amount (0 to .06, .03), hz (steps a second, 1 to 8, 4).
+// Photosensitivity: a step is never more than 6% and never more than 8 a second.
 import { createLoop } from './lib/frame.ts'
 import { createOverlay, createSlot, darkOf, numberOption } from './lib/overlay.ts'
 import type { Mount } from './lib/types.ts'
@@ -31,7 +28,6 @@ export const mount: Mount = (root, options, tokens, env) => {
     loop = createLoop(env, () => void (veil.style.opacity = String(Math.random() * amount)), hz)
     loop.start()
   } catch (e) {
-    // a failed start must not leave the veil up or the effect claimed (it would stay dead until reload)
     teardown()
     throw e
   }

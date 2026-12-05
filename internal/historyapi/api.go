@@ -1,5 +1,4 @@
-// Package historyapi answers /api/history: the list, one entry, one agent page, a summary and a
-// resume, over the archive.
+// Package historyapi answers /api/history over the archive.
 package historyapi
 
 import (
@@ -26,17 +25,15 @@ import (
 )
 
 const (
-	dayMs        = 86_400_000
-	defaultLimit = 100
-	maxLimit     = 500
-	maxList      = 50
-	maxText      = 200
-	safeInteger  = 1<<53 - 1
-	prefix       = "/api/history"
-	// actionSegments is an id and what to do with it; agentSegments an id, agents and an agent.
+	dayMs          = 86_400_000
+	defaultLimit   = 100
+	maxLimit       = 500
+	maxList        = 50
+	maxText        = 200
+	safeInteger    = 1<<53 - 1
+	prefix         = "/api/history"
 	actionSegments = 2
 	agentSegments  = 3
-	// resumeCooldown is how long a second resume of the same session is refused by default.
 	resumeCooldown = 30 * time.Second
 )
 
@@ -55,7 +52,7 @@ const (
 	RouteResume
 )
 
-// Route is what a path under /api/history is. Post is set for summary and resume.
+// Route is what a path under /api/history is.
 type Route struct {
 	Kind    int
 	ID      string
@@ -72,7 +69,6 @@ func (r Route) Post() bool {
 	return false
 }
 
-// decode is decodeURIComponent, or the text as it is when it is not valid.
 func decode(segment string) string {
 	decoded, err := url.PathUnescape(strings.ReplaceAll(segment, "+", "%2B"))
 	if err != nil {
@@ -82,8 +78,7 @@ func decode(segment string) string {
 	return decoded
 }
 
-// RouteOf is what a request path under /api/history is, and false for any other path. The ids
-// are decoded but not checked yet.
+// RouteOf is what a request path under /api/history is, and false for any other path.
 func RouteOf(path string) (Route, bool) {
 	if path != prefix {
 		if !strings.HasPrefix(path, prefix+"/") {
@@ -153,30 +148,17 @@ func bad(code int, message string) Reply {
 
 // Deps are what the API reads and starts.
 type Deps struct {
-	DB         *history.DB
-	Summarizer *archive.Summarizer
-	// LiveIDs are the sessions running now: their rows are only checkpoints.
-	LiveIDs func(ctx context.Context) map[string]bool
-	// Allow is the allowlist; nil shows every row.
-	Allow func() []string
-	// RepoOf is the GitHub repository of a folder, "" for none: a session is resumed at launch
-	// only in an allowed repository. Nil resumes none at launch.
-	RepoOf func(folder string) string
-	// Open starts a resumed session where the settings say sessions open.
-	Open launch.Opener
-	// CheckFolder refuses a folder a session may not start in by its path
-	// (safefolder.Check): a link, or a folder on its path another user may change. Every
-	// History start, from RESUME or at launch, passes it.
-	CheckFolder func(folder string) error
-	// Claude is the claude program as configured (CONN_CLAUDE): the resumed session's program.
-	Claude string
-	// Disallowed are the permission rules a session resumed in folder is held to: a review's
-	// or a self-review's own when folder is in that kind's worktrees, else none. Nil holds none.
-	Disallowed func(folder string) []string
-	// Dry launches nothing (CONN_WORK_DRY).
-	Dry func() bool
-	Now func() time.Time
-	// ResumeCooldown refuses a second resume of the same session while the first shows up.
+	DB             *history.DB
+	Summarizer     *archive.Summarizer
+	LiveIDs        func(ctx context.Context) map[string]bool
+	Allow          func() []string
+	RepoOf         func(folder string) string
+	Open           launch.Opener
+	CheckFolder    func(folder string) error
+	Claude         string
+	Disallowed     func(folder string) []string
+	Dry            func() bool
+	Now            func() time.Time
 	ResumeCooldown time.Duration
 }
 
@@ -210,7 +192,6 @@ func (a *API) Handle(ctx context.Context, route Route, params url.Values, body *
 		return a.list(ctx, params)
 	}
 
-	// Checked before the id touches the database, a file or a command.
 	if !sessionarg.IsSessionID(route.ID) {
 		return bad(http.StatusBadRequest, "not a session id"), nil
 	}
@@ -313,7 +294,6 @@ func (a *API) entry(ctx context.Context, sessionID string) (Reply, error) {
 		return Reply{}, err
 	}
 
-	// The archive recorded whether the file existed then; the person needs to know about now.
 	if archived, isObject := value(stored.Detail, "archived").(*js.Object); isObject {
 		path, err := a.deps.DB.TranscriptPath(ctx, sessionID)
 		if err != nil {
@@ -326,8 +306,6 @@ func (a *API) entry(ctx context.Context, sessionID string) (Reply, error) {
 	return Reply{Code: http.StatusOK, Body: stored}, nil
 }
 
-// summarised starts the summary of an entry that has none and reads the entry back. A running
-// session's row is a partial checkpoint: it gets its summary when it ends.
 func (a *API) summarised(ctx context.Context, sessionID string, stored history.Stored,
 ) (history.Stored, error) {
 	if stored.Summary.State != history.SummaryNone {
@@ -417,8 +395,6 @@ func (a *API) summary(ctx context.Context, sessionID string, body *js.Object) (R
 			"that session is still running: its summary is written when it ends"), nil
 	}
 
-	// The summarizer ignores an id already queued or running; say so rather than let a
-	// regenerate look accepted.
 	accepted := before.Summary.State != history.SummaryQueued
 	if before.Summary.State == history.SummaryRunning {
 		accepted = false
@@ -447,15 +423,11 @@ type resumed struct {
 	Note          *string `json:"note,omitempty"`
 }
 
-// ResumeSpec is what resumes an archived session: claude and its resume arguments
-// (sessionarg.ResumeArgs), in the session's folder, under name.
+// ResumeSpec is what resumes an archived session: claude and its resume arguments.
 func ResumeSpec(claude string, args []string, folder, name string) pty.Spec {
 	return pty.Spec{Argv: append([]string{claude}, args...), Dir: folder, Env: nil, Name: name}
 }
 
-// resumeArgs are the arguments claude resumes sessionID with in folder, under name (nil for
-// none): the rules a session there is held to, then sessionarg.ResumeArgs. The rules' list ends at
-// --resume, the next option.
 func (a *API) resumeArgs(sessionID string, name *string, folder string) ([]string, error) {
 	args, err := sessionarg.ResumeArgs(sessionID, name)
 	if err != nil {
@@ -523,7 +495,6 @@ func (a *API) resume(ctx context.Context, sessionID string) (Reply, error) {
 		return Reply{Code: http.StatusOK, Body: resumedOK(opened)}, nil
 	}
 
-	// The request worked and the person has the command to paste.
 	return Reply{Code: http.StatusOK, Body: resumed{
 		OK: false, Dry: nil, Command: nil,
 		Error: &opened.Error, ManualCommand: &opened.ManualCommand, Note: nil,
@@ -541,7 +512,6 @@ func resumedOK(opened launch.Opened) resumed {
 	}
 }
 
-// resumable is why a session cannot be resumed now, or nil.
 func (a *API) resumable(ctx context.Context, sessionID string, info history.Resume, found bool,
 ) *Reply {
 	refuse := func(code int, message string) *Reply {

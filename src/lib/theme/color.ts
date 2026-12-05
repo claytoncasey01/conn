@@ -1,9 +1,5 @@
-// Color parsing and WCAG contrast with no dependencies and no DOM, so the server,
-// the loader and `conn theme check` all measure the same way.
-export type Rgba = { r: number; g: number; b: number; a: number } // r g b 0-255, a 0-1
+export type Rgba = { r: number; g: number; b: number; a: number }
 
-// CSS grammar, not JS: whitespace is only these five (JS \s also matches no-break space),
-// and a decimal point must be followed by digits.
 const WS = String.raw`[ \t\n\r\f]`
 export const cssTrim = (s: string) => s.replace(new RegExp(`^${WS}+|${WS}+$`, 'g'), '')
 const NUM = String.raw`[+-]?(?:\d+(?:\.\d+)?|\.\d+)`
@@ -13,7 +9,6 @@ const COMMA_FORM = new RegExp(`^(${P})${WS}*,${WS}*(${P})${WS}*,${WS}*(${P})(?:$
 const SPACE_FORM = new RegExp(`^(${P})${WS}+(${P})${WS}+(${P})(?:${WS}*/${WS}*(${P}))?$`)
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 
-// "50%" -> 0.5 of `scale`; a bare number is taken as is. null when it is neither.
 function component(s: string, scale: number): number | null {
   if (s.endsWith('%')) {
     const n = s.slice(0, -1)
@@ -35,7 +30,6 @@ function alpha(s: string | undefined): number | null {
 
 const gamma = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)
 
-// OKLCH -> OKLab -> linear sRGB by the standard matrices, clamped, no gamut mapping.
 function oklch(L: number, C: number, h: number, a: number): Rgba {
   const hr = (h * Math.PI) / 180
   const A = C * Math.cos(hr)
@@ -70,7 +64,6 @@ export function parseColor(v: string): Rgba | null {
   }
   const fn = new RegExp(`^(rgba?|hsla?|oklch)\\(${WS}*([^()]*?)${WS}*\\)$`, 'i').exec(s)
   if (!fn) return null
-  // comma form is legacy CSS: rgb and hsl only. Space form is exactly three parts and an optional `/ alpha`.
   const legacy = fn[1].toLowerCase() !== 'oklch'
   const m = (legacy && COMMA_FORM.exec(fn[2])) || SPACE_FORM.exec(fn[2])
   if (!m) return null
@@ -98,7 +91,6 @@ export function parseColor(v: string): Rgba | null {
   return oklch(clamp(L, 0, 1), Math.max(0, C), h, a)
 }
 
-// `fg` laid over `bg`; the result is opaque, as `bg` is taken to be.
 export function composite(fg: Rgba, bg: Rgba): Rgba {
   const mix = (f: number, b: number) => Math.round(f * fg.a + b * (1 - fg.a))
   return { r: mix(fg.r, bg.r), g: mix(fg.g, bg.g), b: mix(fg.b, bg.b), a: 1 }
@@ -112,7 +104,6 @@ function luminance({ r, g, b }: Rgba): number {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
 }
 
-// WCAG 2.x ratio, 1 to 21; a translucent `fg` is composited over `bg` first.
 export function contrast(fg: Rgba, bg: Rgba): number {
   const a = luminance(composite(fg, bg))
   const b = luminance(bg)

@@ -15,8 +15,6 @@ import (
 
 const deviceAttributesReply = "\x1b[?62;22c"
 
-// waitWritten waits until the program has been sent want, and fails if it was sent anything
-// else.
 func waitWritten(t *testing.T, process *fakeProcess, want string) {
 	t.Helper()
 
@@ -38,7 +36,6 @@ func waitWritten(t *testing.T, process *fakeProcess, want string) {
 	t.Fatalf("the program was sent %q, want %q", process.writtenSoFar(), want)
 }
 
-// waitLines waits until the session's screen shows want.
 func waitLines(t *testing.T, host *pty.Host, sessionID pty.ID, want []string) {
 	t.Helper()
 
@@ -85,8 +82,6 @@ func TestHostAnswersQueriesWithNoViewer(t *testing.T) {
 			pty.Answers{Background: pty.RGB{Red: 0xfa, Green: 0xfb, Blue: 0xfc}},
 			"\x1b]11;?\a", "\x1b]11;rgb:fafa/fbfb/fcfc\x1b\\",
 		},
-		// The queries Claude Code sends besides device attributes get nothing; the reply to
-		// device attributes, which it sends last, is the only thing typed.
 		{
 			"only device attributes of Claude Code's start-up",
 			pty.Answers{},
@@ -119,8 +114,6 @@ func TestHostAnswersQueriesWithNoViewer(t *testing.T) {
 	}
 }
 
-// A program that floods queries while not reading its input never holds up its reader, and
-// gets at most a bounded number of answers.
 func TestHostAnswersAFloodOfQueriesBoundedly(t *testing.T) {
 	t.Parallel()
 
@@ -141,15 +134,12 @@ func TestHostAnswersAFloodOfQueriesBoundedly(t *testing.T) {
 	flood := []byte(strings.Repeat("\x1b[c", pty.ReadBufferBytes/len("\x1b[c")))
 
 	for range 64 {
-		// feed fails the test if the reader stops taking output.
 		process.feed(t, flood)
 	}
 
-	// The reader has taken this chunk only once it has dealt with the last flood.
 	process.feed(t, []byte("x"))
 	close(gate)
 
-	// The answers already queued arrive; then nothing more does.
 	most := (pty.MaxAnswersQueued + 1) * len(deviceAttributesReply)
 
 	time.Sleep(testtime.Scaled(100 * time.Millisecond))
@@ -191,7 +181,6 @@ func TestScreenLinesShowTheSessionsScreen(t *testing.T) {
 	process.feed(t, []byte("\x1b[2J\x1b[99;99Hx"))
 	waitLines(t, host, sessionID, []string{"", "", "         x"})
 
-	// The screen of an ended session can still be read.
 	process.exit(0)
 	waitEnded(t, host, sessionID)
 	waitLines(t, host, sessionID, []string{"", "", "         x"})
@@ -228,7 +217,6 @@ func TestResizeRefusesMoreCellsThanTheScreenHolds(t *testing.T) {
 	}
 }
 
-// A resize the program's terminal refuses leaves the screen at the size it had.
 func TestAFailedResizeLeavesTheScreensSize(t *testing.T) {
 	t.Parallel()
 
@@ -249,7 +237,6 @@ func TestAFailedResizeLeavesTheScreensSize(t *testing.T) {
 		t.Fatalf("Resize = %v, want the terminal's error", err)
 	}
 
-	// At the default 80 by 24, the bottom right corner is row 24, column 80.
 	spawner.last(t).feed(t, []byte("\x1b[99;99Hx"))
 
 	want := make([]string, 24)

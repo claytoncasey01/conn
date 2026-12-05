@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 )
 
-// The UTF-8 decoder's byte ranges (WHATWG Encoding, "UTF-8 decoder").
 const (
 	asciiEnd        = 0x80
 	minContinuation = 0x80
@@ -22,8 +21,6 @@ const (
 	minLeadFour     = 0xf0
 	maxLeadFour     = 0xf4
 
-	// A three-byte lead of 0xe0 needs 0xa0 or more next (no overlong form); 0xed needs 0x9f or
-	// less (no surrogate). A four-byte lead of 0xf0 needs 0x90 or more; 0xf4 needs 0x8f or less.
 	minAfterE0 = 0xa0
 	afterEDMax = 0x9f
 	minAfterF0 = 0x90
@@ -39,11 +36,9 @@ const (
 	continuationBits = 0x3f
 	continuationSize = 6
 
-	// fixedLimit is where toFixed gives up on fixed notation and prints the number as it is.
 	fixedLimit = 1e21
 )
 
-// utf8State is the WHATWG UTF-8 decoder's state between bytes.
 type utf8State struct {
 	codePoint rune
 	needed    int
@@ -58,9 +53,7 @@ func newUTF8State() utf8State {
 	}
 }
 
-// DecodeUTF8 decodes bytes as UTF-8 the way TextDecoder and Buffer.toString do: each maximal
-// invalid subpart becomes one U+FFFD. With stripBOM a leading byte order mark is dropped, as
-// TextDecoder does by default (Buffer.toString keeps it).
+// DecodeUTF8 decodes bytes as UTF-8 the way TextDecoder does.
 func DecodeUTF8(data []byte, stripBOM bool) string {
 	if stripBOM {
 		data = trimBOM(data)
@@ -107,8 +100,6 @@ func trimBOM(data []byte) []byte {
 	return data
 }
 
-// step takes one byte. It gives the character finished, or -1, and whether the byte was used
-// (a byte that ends an invalid sequence is read again as the start of the next).
 func (s *utf8State) step(current byte) (rune, bool) {
 	if s.needed == 0 {
 		return s.lead(current), true
@@ -134,8 +125,6 @@ func (s *utf8State) step(current byte) (rune, bool) {
 	return char, true
 }
 
-// lead reads a byte that starts a character: an ASCII character, the start of a longer one
-// (-1), or U+FFFD for a byte that can start nothing.
 func (s *utf8State) lead(current byte) rune {
 	switch {
 	case current < asciiEnd:
@@ -163,7 +152,6 @@ func within(current, lowest, highest byte) bool {
 	return current <= highest
 }
 
-// narrow sets the range of the byte after a lead that allows only part of it.
 func (s *utf8State) narrow(lead byte) {
 	switch lead {
 	case leadE0:
@@ -177,9 +165,7 @@ func (s *utf8State) narrow(lead byte) {
 	}
 }
 
-// QuoteClip is JSON.stringify(s.length > units ? s.slice(0, units) + "..." : s): the text cut
-// to units UTF-16 code units, quoted. A cut through a surrogate pair leaves its first half,
-// which JSON.stringify writes as a \udXXX escape.
+// QuoteClip is text cut to units UTF-16 code units, ended with "..." and quoted as JSON.
 func QuoteClip(text string, units int) string {
 	encoded := utf16.Encode([]rune(text))
 	if len(encoded) <= units {
@@ -194,7 +180,6 @@ func QuoteClip(text string, units int) string {
 	quoted := Stringify(string(utf16.Decode(cut[:len(cut)-1])) + "...")
 	lone := `\u` + hex4(cut[len(cut)-1])
 
-	// The escape goes where the cut was: before the "..." and the closing quote.
 	return quoted[:len(quoted)-len(`..."`)] + lone + `..."`
 }
 
@@ -213,15 +198,12 @@ func hex4(unit uint16) string {
 	return string(out)
 }
 
-// CompareUTF16 orders two strings by their UTF-16 code units, as JavaScript's default sort and
-// its < do. It differs from Go's byte order only where a character beyond U+FFFF meets one
-// from U+E000 to U+FFFF.
+// CompareUTF16 orders two strings by their UTF-16 code units.
 func CompareUTF16(left, right string) int {
 	return slices.Compare(utf16.Encode([]rune(left)), utf16.Encode([]rune(right)))
 }
 
-// Fixed is value.toFixed(digits) for digits from 0 to 20: the exact binary value rounded to
-// that many decimals, a tie going away from zero (strconv rounds a tie to even).
+// Fixed is value.toFixed(digits) for digits from 0 to 20.
 func Fixed(value float64, digits int) string {
 	if math.IsNaN(value) {
 		return "NaN"
@@ -247,8 +229,6 @@ func Fixed(value float64, digits int) string {
 
 	rounded := new(big.Int).Quo(exact.Num(), exact.Denom())
 
-	// A negative input keeps its sign even when it rounds to zero: (-0.001).toFixed(2) is
-	// "-0.00".
 	text := rounded.String()
 	if digits == 0 {
 		return sign + text
@@ -261,9 +241,7 @@ func Fixed(value float64, digits int) string {
 	return sign + text[:len(text)-digits] + "." + text[len(text)-digits:]
 }
 
-// Lower is String.prototype.toLowerCase: Unicode's lowercase mapping, with its one
-// unconditional mapping to two characters (U+0130 to i and a combining dot above) and the final
-// sigma, which lowercases to ς at the end of a word.
+// Lower is String.prototype.toLowerCase.
 func Lower(text string) string {
 	runes := []rune(text)
 
@@ -294,8 +272,6 @@ const (
 	finalSmallSigma = 'ς'
 )
 
-// finalSigma is Unicode's Final_Sigma condition for the sigma at index: a cased letter before it
-// (case-ignorable characters between) and none after it.
 func finalSigma(runes []rune, index int) bool {
 	before := false
 
@@ -336,8 +312,6 @@ func cased(char rune) bool {
 	return unicode.IsTitle(char)
 }
 
-// caseIgnorable is Unicode's Case_Ignorable: marks, format characters, modifier letters and
-// symbols, and the word-internal punctuation.
 func caseIgnorable(char rune) bool {
 	if unicode.In(char, unicode.Mn, unicode.Me, unicode.Cf, unicode.Lm, unicode.Sk) {
 		return true

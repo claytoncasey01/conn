@@ -1,5 +1,4 @@
-// Package prstatus reads a pull request's state from `gh pr view --json`: open, draft, merged or
-// closed, its review decision and mergeability, and its checks reduced to one word.
+// Package prstatus reads a pull request's state from `gh pr view --json`.
 package prstatus
 
 import (
@@ -58,7 +57,6 @@ func CleanName(name string) string {
 	return js.Cut(js.Trim(kept), nameUnits)
 }
 
-// plain is [A-Za-z0-9 ._\-/()+:#].
 func plain(char rune) bool {
 	if char >= 'a' {
 		return char <= 'z'
@@ -98,7 +96,6 @@ func truthy(check *js.Object, key string) bool {
 	return js.Truthy(value)
 }
 
-// checkName is c.name ?? c.context ?? ”.
 func checkName(check *js.Object) string {
 	for _, key := range []string{"name", "context"} {
 		value, present := check.Get(key)
@@ -112,8 +109,7 @@ func checkName(check *js.Object) string {
 	return ""
 }
 
-// SummarizeChecks reduces a check rollup to passing, failing, pending or none, keeping the names
-// of the failures. A rollup entry that is not an object is skipped.
+// SummarizeChecks reduces a check rollup to passing, failing, pending or none.
 func SummarizeChecks(rollup any) Checks {
 	items, _ := rollup.([]any)
 	failed := []string{}
@@ -171,9 +167,6 @@ const (
 	verdictFailedRun
 )
 
-// verdict is what one check says: a status context (failed on FAILURE or ERROR, pending on
-// PENDING or EXPECTED) or a check run (pending until COMPLETED, then failed on a failing
-// conclusion).
 func verdict(check *js.Object) int {
 	state := text(check, "state")
 
@@ -202,7 +195,6 @@ func verdict(check *js.Object) int {
 	return verdictNone
 }
 
-// statusContext is c.__typename === 'StatusContext' || (c.state && !c.status).
 func statusContext(check *js.Object) bool {
 	kind, _ := check.Get("__typename")
 	if kind == "StatusContext" {
@@ -250,9 +242,7 @@ func From(view *js.Object, polledAt float64) Status {
 	}
 }
 
-// FixChecksMessage is the text typed at a session to fix red checks. It names the checks and says
-// where to read them, in repo (named to gh, never left to its default, which in a fork can be the
-// upstream); log text from CI is never pasted in.
+// FixChecksMessage is the text typed to fix red checks, naming repo as a fork defaults upstream.
 func FixChecksMessage(number float64, failed []string, repo string) (string, error) {
 	if number < 1 {
 		return "", errNotPR

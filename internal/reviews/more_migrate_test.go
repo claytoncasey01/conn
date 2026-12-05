@@ -11,11 +11,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// The store's migration on a real-shaped data folder: worktrees whose .git is a pointer file,
-// read for their origin by the real reader; the backups openFile keeps.
-
-// dCloneWithWorktree makes a clone at <root>/projects/<folder> whose origin is url, and a
-// worktree of it at worktree (its .git a pointer file, the gitdir with a commondir).
 func dCloneWithWorktree(t *testing.T, root, folder, url, worktree string) {
 	t.Helper()
 
@@ -30,8 +25,6 @@ func dCloneWithWorktree(t *testing.T, root, folder, url, worktree string) {
 	dMust(t, os.WriteFile(filepath.Join(worktree, ".git"), []byte("gitdir: "+gitDir+"\n"), 0o644))
 }
 
-// dShaped is a real-shaped data folder: version 1 reviewed acme/widgets from a clone folder
-// named widgets; #12's worktree is still there, the others were removed long ago.
 type dShaped struct {
 	path, v1 string
 	ctx      reviews.MigrateContext
@@ -88,9 +81,6 @@ func dSortedKeys(keys []string) []string {
 	return keys
 }
 
-// TestDMigratePlacesTheWholeFileUnderTheLiveOrigin: records with no evidence of their own
-// included; nothing is lost, nothing counts as requested; the DM cursor carries over and the
-// channel one does not; the old file is kept, private, before the new one is written.
 func TestDMigratePlacesTheWholeFileUnderTheLiveOrigin(t *testing.T) {
 	t.Parallel()
 
@@ -126,8 +116,6 @@ func TestDMigratePlacesTheWholeFileUnderTheLiveOrigin(t *testing.T) {
 	}
 }
 
-// dCheckMigratedRecords: every record under the one repo, its launches and post carried over,
-// none of them requested.
 func dCheckMigratedRecords(t *testing.T, file *reviews.File, version1 string) {
 	t.Helper()
 
@@ -178,7 +166,6 @@ func dCursors(t *testing.T, file *reviews.File) {
 	}
 }
 
-// dTwoWorktrees is a version 1 file of #10 (its worktree under pr-10/app) and #11 (pr-11/app).
 func dTwoWorktrees(t *testing.T, data string, only10 bool) *reviews.V1File {
 	t.Helper()
 
@@ -200,8 +187,6 @@ func dTwoWorktrees(t *testing.T, data string, only10 bool) *reviews.V1File {
 	return read.V1
 }
 
-// TestDMigrateTrustsALiveOriginOverAFolderName: #11's worktree was swept, jane/app is allowed and
-// seen, and still no record goes to a stranger's repo.
 func TestDMigrateTrustsALiveOriginOverAFolderName(t *testing.T) {
 	t.Parallel()
 
@@ -221,9 +206,6 @@ func TestDMigrateTrustsALiveOriginOverAFolderName(t *testing.T) {
 	}
 }
 
-// TestDMigrateSendsDisagreeingOriginsToLegacy: two origins that disagree send the whole file to
-// legacy, even when the folder name alone would name one allowed repo; so does an origin the
-// list does not allow.
 func TestDMigrateSendsDisagreeingOriginsToLegacy(t *testing.T) {
 	t.Parallel()
 
@@ -266,8 +248,6 @@ func TestDMigrateSendsDisagreeingOriginsToLegacy(t *testing.T) {
 	}
 }
 
-// TestDMigrateTwiceChangesNothing: a second run reads version 2 and changes nothing, and an
-// earlier good backup is never overwritten.
 func TestDMigrateTwiceChangesNothing(t *testing.T) {
 	t.Parallel()
 

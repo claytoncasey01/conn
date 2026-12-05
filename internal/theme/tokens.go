@@ -1,13 +1,10 @@
-// Package theme is the token contract and the judgment of a theme's manifest: which slots a
-// theme may fill, what a value for each may be, and the contrast gate every theme passes. It is
-// pure (no files, no network) and gives the same answers as src/lib/theme/validate.ts, which the
-// page runs: testdata/theme-cases.json holds both to the same results.
+// Package theme is the token contract and the judgment of a theme's manifest.
 package theme
 
 // Kind is what a slot's value is.
 type Kind int
 
-// The kinds of slot.
+// KindColor to KindFont are the kinds of slot.
 const (
 	KindColor Kind = iota
 	KindLength
@@ -17,7 +14,7 @@ const (
 	KindFont
 )
 
-// The size limits on a theme's files and on how many themes of the user's are listed.
+// MaxManifestBytes and MaxCSSBytes limit a theme's files, MaxUserThemes how many are listed.
 const (
 	MaxManifestBytes = 65536
 	MaxCSSBytes      = 262144
@@ -26,24 +23,18 @@ const (
 
 // Slot is one token a theme may set and what a value for it may be.
 type Slot struct {
-	Name string
-	Kind Kind
-	// Bounded is whether Min and Max apply (lengths and numbers).
+	Name     string
+	Kind     Kind
 	Bounded  bool
 	Min, Max float64
-	// Unit is a length's unit, px or em.
-	Unit string
-	// PxOnly is a length that bounds a clip: a rem or em would grow with the reader's font past
-	// its max.
+	Unit     string
+	// A rem or em would grow with the reader's font past its max.
 	PxOnly bool
-	// Values are an enum's choices; for a font slot, the generic families it allows besides End.
 	Values []string
-	// End is a font slot's required last family.
-	End string
+	End    string
 }
 
-// Derived is a slot code paints from other tokens when a theme leaves it out: ac-soft and ac-line
-// follow ac, edge is mu, and so on. Form is CSS with var(--name) references.
+// Derived is a slot code paints from other tokens when a theme leaves it out.
 type Derived struct {
 	Slot string
 	Form string
@@ -62,7 +53,6 @@ func enum(name string, values ...string) Slot {
 	return Slot{Name: name, Kind: KindEnum, Values: values}
 }
 
-// span is a bounded slot's least and greatest value.
 type span struct{ lowest, highest float64 }
 
 func length(name, unit string, bounds span) Slot {
@@ -85,7 +75,6 @@ func number(name string, bounds span) Slot {
 	}
 }
 
-// unit is the 0 to 1 range of the look's strengths.
 func unit() span { return span{lowest: 0, highest: 1} }
 
 // Slots is every slot, in the order tokens.ts lists them.
@@ -120,11 +109,8 @@ func Slots() []Slot {
 	return append(slots, lookSlots()...)
 }
 
-// lookSlotCount is how many slots lookSlots lists.
 const lookSlotCount = 50
 
-// lookSlots are the look: what the page is drawn on, how a card is shaped and marked, the glyphs
-// of the chrome and the Overview agent tree. Keywords and bounded numbers only.
 func lookSlots() []Slot {
 	slots := make([]Slot, 0, lookSlotCount)
 	slots = append(slots,
@@ -184,8 +170,7 @@ func lookSlots() []Slot {
 	)
 }
 
-// DerivedSlots are the slots code paints from a theme's own tokens when it leaves them out, in
-// the order they are applied.
+// DerivedSlots are the slots code paints from a theme's own tokens, in the order applied.
 func DerivedSlots() []Derived {
 	return []Derived{
 		{Slot: "ac-soft", Form: "color-mix(in oklch, var(--ac) 14%, transparent)"},
@@ -212,14 +197,11 @@ func KnownEffects() []string {
 	return []string{"rain", "scanlines", "vignette", "flicker", "glow", "roll", "grain"}
 }
 
-// The wallpaper: its color slots, its fields from the top layer down (tokens.ts WALLPAPER), each
-// fading to nothing at wallpaperFade of its radii, and the samples the gate takes of it.
 const (
 	wallpaperFade  = 0.72
 	wallpaperSteps = 24
 )
 
-// field is one of the wallpaper's fields: its center and radii, as shares of the window.
 type field struct{ x, y, rx, ry float64 }
 
 func wallpaperSlots() []string {
@@ -227,7 +209,6 @@ func wallpaperSlots() []string {
 }
 
 func wallpaperFields() []field {
-	// Each row is a field's center (x, y) and radii (rx, ry), as shares of the window.
 	return []field{
 		{0.12, 0.18, 0.38, 0.46},
 		{0.86, 0.12, 0.42, 0.5},
@@ -237,8 +218,6 @@ func wallpaperFields() []field {
 	}
 }
 
-// wallpaperPoints is a grid of wallpaperSteps by wallpaperSteps over the window, row by row,
-// then each field's center, where it is strongest.
 func wallpaperPoints() [][2]float64 {
 	side := wallpaperSteps + 1
 	fields := wallpaperFields()

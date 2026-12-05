@@ -1,4 +1,3 @@
-<!-- The brand at the left of every page header: the tile (the theme's accent with the ink that reads on it, the same colours as the app icon reversed, or lit: the ink with the accent glowing on it, as glyph-brand says, in .g-brand-tile) and the name. -->
 <script lang="ts">
   import { BRAND_MARK } from './theme/brandMark.ts'
 </script>

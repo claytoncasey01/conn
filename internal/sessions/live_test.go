@@ -10,10 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// TestLiveSessionsCarryTheStatusThePageShows: an Open work run reads its build session's status
-// as every page shows it: a
-// busy session gone quiet for an hour is idle, one that wrote a second ago is busy; the
-// registry's own status stays as it was.
 func TestLiveSessionsCarryTheStatusThePageShows(t *testing.T) {
 	t.Parallel()
 
@@ -72,8 +68,6 @@ func waitLive(t *testing.T, loop *sessions.Loop, count int) []sessions.LiveSessi
 	return nil
 }
 
-// TestTickedClosesOnceTheFirstTickIsPublished: a reader that must not miss a live session (a
-// launch's resume) waits on Ticked, after which Live holds what the first tick read.
 func TestTickedClosesOnceTheFirstTickIsPublished(t *testing.T) {
 	t.Parallel()
 

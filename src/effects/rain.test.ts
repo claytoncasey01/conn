@@ -22,7 +22,6 @@ afterEach(() => {
 const tokens = { bg: '#010a04', ac: '#00ff41', hi: '#ffaa00' }
 const HEAD = 'rgb(220 255 230)'
 
-// Everything outside rain.ts is a fake: the document, the window, the timer, the canvas and its recording 2D context
 function rig(opts: { reduced?: boolean; hidden?: boolean; width?: number; height?: number; fonts?: boolean } = {}) {
   const alphas: number[] = []
   const fades: { alpha: number; fillStyle: string }[] = []
@@ -42,7 +41,6 @@ function rig(opts: { reduced?: boolean; hidden?: boolean; width?: number; height
       alphas.push(v)
     },
     fillRect(_x: number, _y: number, w: number, h: number) {
-      // the fade is the rect that covers the whole canvas
       if (w >= canvas.width / dpr && h >= canvas.height / dpr) fades.push({ alpha, fillStyle: ctx.fillStyle })
     },
     fillText(text: string, x: number, y: number) {
@@ -94,7 +92,6 @@ function rig(opts: { reduced?: boolean; hidden?: boolean; width?: number; height
   }
   g.window = { addEventListener: add(winListeners), removeEventListener: del(winListeners) }
   g.devicePixelRatio = dpr
-  // a timer that only runs when the test says so
   const timers = new Map<number, () => void>()
   let nextTimer = 1
   g.setTimeout = (f: () => void) => {
@@ -198,7 +195,6 @@ test('the reduced-motion still frame has glyphs in many columns, inside the canv
   const columns = (1400 * 0.6) / 14
   const x = new Set(heads(r.texts, 800).map((t) => t.x))
   assert.ok(x.size >= columns * 0.6, `${x.size} of ${columns} columns have a head glyph on the canvas`)
-  // and the whole run stays on the canvas: nothing is drawn at a row off the bottom
   assert.ok(r.texts.filter((t) => t.y >= 0).every((t) => t.y <= 800 + 20))
 })
 
@@ -237,7 +233,6 @@ test('the font is Conn Matrix Code then monospace, and the canvas is never mirro
   r.frame()
   assert.ok(r.texts.length > 0)
   for (const t of r.texts) assert.match(t.font, /'Conn Matrix Code', monospace$/)
-  // far glyphs are smaller than near ones
   const sizes = new Set(r.texts.map((t) => parseInt(t.font, 10)))
   assert.ok(sizes.size === 2, `font sizes ${[...sizes]}`)
   assert.equal(r.scales.length, 0)
@@ -270,7 +265,6 @@ test('with FontFace and document.fonts it adds the face for the bundled woff2 an
       made.push({ family, source })
     }
     load() {
-      // never settles: drawing must not wait for it
       return new Promise<void>(() => {})
     }
   }
@@ -292,12 +286,10 @@ test('a failed font load keeps the fallback and throws nothing', async () => {
     }
   }
   const stop = r.mount()
-  // the rejection has been handled by the time the microtasks drain (setTimeout is a fake here)
   for (let i = 0; i < 3; i++) await Promise.resolve()
   r.frame()
   assert.ok(r.texts.length > 0)
   stop()
-  // a FontFace that throws on construction, and a document with no fonts, are fine too
   g.FontFace = class {
     constructor() {
       throw new Error('bad source')
@@ -423,11 +415,9 @@ test('a build that throws takes the face back out and the canvas off the page, a
   }
 })
 
-// Every row a column passes is drawn, however far one step moves it: at speed 5 or after a long frame, no dotted trail
 for (const reduced of [false, true]) {
   test(`at speed 5 no row between consecutive head positions is skipped (${reduced ? 'reduced pre-fill' : 'animated'})`, () => {
     const random = Math.random
-    // every column the same near one, far from the bottom, so nothing wraps and the rows are easy to read
     Math.random = () => 0.9
     try {
       const r = rig({ reduced, height: 100000 })

@@ -1,5 +1,3 @@
-// The tests run without a browser, so the panel's DOM is not mounted here. Its decisions are pure helpers in threadPanel.ts and
-// tested there; these checks pin, as text, what the markup must never do: render GitHub's text as HTML, or post for several threads at once.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -11,7 +9,6 @@ test('markup, control and bidi characters in a comment render as inert text: nei
   assert.doesNotMatch(panel, /\{@html/)
   assert.doesNotMatch(row, /\{@html/)
   assert.doesNotMatch(panel, /innerHTML|outerHTML|insertAdjacentHTML/)
-  // the first comment and the author are plain interpolations
   assert.match(panel, /white-space: pre-wrap">\{t\.text\}<\/div>/)
   assert.match(panel, /\{threadLabel\(t\)\}/)
 })
@@ -23,8 +20,7 @@ test('one click posts for one thread: postThread is called once, in press(), whi
   const press = panel.slice(start, panel.indexOf('\n  }\n', start))
   assert.ok(start > 0 && press.includes('postThread(row.repo, row.number, t.id, s.text)'))
   assert.doesNotMatch(press, /\bfor\s*\(|\bwhile\s*\(|forEach|\.map\(|Promise\.all|\.filter\(|\.reduce\(/)
-  // press is only ever reached from the click of one thread's own button
-  assert.deepEqual(panel.match(/\bpress\(/g)?.length, 2) // the definition and the one call
+  assert.deepEqual(panel.match(/\bpress\(/g)?.length, 2)
   assert.match(panel, /onclick=\{\(\) => press\(t\)\}/)
 })
 
@@ -48,11 +44,9 @@ test('SKIP is kept nowhere: no request, no storage, no cookie', () => {
 })
 
 test('hiding the panel does not unmount it: the row toggles visibility, so edits, requests in flight and SKIPs survive HIDE', () => {
-  // not wrapped in an {#if} that the toggle controls
   assert.doesNotMatch(row, /\{#if threadsOpen\}/)
   assert.match(row, /<div id="\{uid\}-threads" hidden=\{!threadsOpen\}><ThreadPanel \{row\} \/><\/div>/)
   assert.match(row, /aria-expanded=\{threadsOpen\} aria-controls="\{uid\}-threads"/)
-  // the only conditional around the panel is "the row has threads"
   const before = row.slice(0, row.indexOf('<ThreadPanel {row} />'))
   assert.match(before.slice(before.lastIndexOf('{#if')), /^\{#if row\.threads\.length > 0\}/)
 })

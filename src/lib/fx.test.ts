@@ -5,7 +5,6 @@ import { bootIn, bootOut, glowIn, glowOut, NAV_QUIET_MS, noteNavigation, rowIn, 
 const el = null as unknown as Element
 type T = { duration: number; css?: (t: number) => string }
 const all = () => [bootIn(el), bootOut(el), rowIn(el), rowOut(el), glowIn(el), glowOut(el)] as T[]
-// The theme's motion token reaches fx.ts as <html data-motion>; a fake document stands in for the browser's.
 const motion = (m: string | undefined) => {
   ;(globalThis as { document?: unknown }).document = { documentElement: { dataset: m === undefined ? {} : { motion: m } } }
 }

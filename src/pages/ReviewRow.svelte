@@ -11,17 +11,14 @@
   import type { AdvisorPick as Pick } from '../lib/advisor.ts'
   import type { ReviewRow, ReviewState } from '../lib/types.ts'
 
-  // Everything in `row` came from GitHub or Slack: it is only ever shown as text, and a link is used only when it is https.
+  // `row` is GitHub and Slack data: shown only as text, linked only when https.
   let { row, now, sid, offReason }: {
     row: ReviewRow
     now: number
-    /** The id of the live session named in row.session, when there is one */
     sid: string | null
-    /** Reviews cannot be started right now (setup, GitHub off, or GitHub was never read) */
     offReason: string | null
   } = $props()
 
-  // A link to this row (#/reviews/<key>, an alert's) scrolls it into view when the page opens and on every hash change.
   $effect(() => {
     void router.route
     untrack(() => {
@@ -34,7 +31,6 @@
     model = m
     saveModel(m)
   }
-  // The advisor for this one review: Settings' unless picked here, and not remembered
   let advisor = $state<Pick>('')
 
   let copied = $state(false)
@@ -66,7 +62,7 @@
       await navigator.clipboard.writeText(text)
       copied = true
     } catch {
-      // No clipboard access (an insecure origin, or the browser said no): leave the command selected to copy by hand
+      // Without clipboard access (an insecure origin) leave the command selected to copy by hand
       copied = false
       copyFailed = true
       if (cmd) getSelection()?.selectAllChildren(cmd)
@@ -84,14 +80,12 @@
   const CHECKS = { none: { label: 'No checks', fg: 'color-mix(in oklab, var(--mu) 85%, var(--panel))' }, pending: { label: 'Checks pending', fg: 'color-mix(in oklab, var(--warn) 60%, var(--bright))' }, passing: { label: 'Checks passing', fg: 'color-mix(in oklab, var(--ok) 50%, var(--bright))' }, failing: { label: 'Checks failing', fg: 'color-mix(in oklab, var(--bad) 70%, var(--bright))' } }
 
   const done = $derived(row.state === 'done')
-  // A state this build does not know (a newer server) must not take the whole list down
   const tone = $derived(STATE[row.state] ?? STATE.new)
   const checks = $derived(CHECKS[row.checks] ?? CHECKS.none)
   const again = $derived(row.state === 'rereview' || row.launches > 0)
   const github = $derived(safeUrl(row.url))
   const slack = $derived(safeUrl(row.slackUrl))
   const dm = $derived(safeUrl(row.dmUrl))
-  // A draft whose PR has ended (or whose review is done) stays on the row, greyed and not postable
   const draftGreyed = $derived(row.ended ? `This PR is ${row.ended}` : done ? 'This review is done' : null)
   const staleText = $derived(row.stale ? `${row.repo} could not be searched at the last poll, so this row may be out of date` : null)
   const blocked = $derived(offReason ?? (row.ended ? `This PR is ${row.ended}` : row.session ? 'A review session is already running' : (staleText ?? row.noClone)))

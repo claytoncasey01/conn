@@ -1,7 +1,5 @@
 package reviews_test
 
-// Drafts taken while GitHub may not be called, before the PR is read, and rewritten badly.
-
 import (
 	"context"
 	"errors"
@@ -12,12 +10,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
-// errListDown is GitHub not answering the searches.
 var errListDown = errors.New("GitHub is down")
 
-// TestADraftWrittenWhileConnWasDownIsNeverLost: Conn restarts after the session wrote its draft
-// and went away, the polls fail until its launch is judged gone and closed, and the draft is
-// still taken once a poll reads the PR; the worktree sweep leaves it until then.
 func TestADraftWrittenWhileConnWasDownIsNeverLost(t *testing.T) {
 	t.Parallel()
 
@@ -61,8 +55,6 @@ func TestADraftWrittenWhileConnWasDownIsNeverLost(t *testing.T) {
 	}
 }
 
-// dRestartOffline is Conn restarted after the session wrote its draft and left, its polls
-// failing until the launch is judged gone and closed.
 func dRestartOffline(t *testing.T, run *bHarness) *reviews.Reviews {
 	t.Helper()
 
@@ -97,7 +89,6 @@ func dRefresh(t *testing.T, tab *reviews.Reviews) {
 	}
 }
 
-// dRemoves are the worktree removals git was asked for.
 func dRemoves(fakes *world) []string {
 	var out []string
 
@@ -110,8 +101,6 @@ func dRemoves(fakes *world) []string {
 	return out
 }
 
-// TestADiffReadCutShortStoresNothing: a diff read that Conn stopping cut short stores no draft,
-// so the file is read again and its findings placed.
 func TestADiffReadCutShortStoresNothing(t *testing.T) {
 	t.Parallel()
 
@@ -171,8 +160,6 @@ func TestADraftIsStoredWithoutCallingGitHubWhileItMayNotBeCalled(t *testing.T) {
 	}
 }
 
-// TestADraftWaitsForThePRToBeRead: after a restart, a draft is not read before the poll has read
-// its PR (its base is not known yet), and is placed on the diff once it has.
 func TestADraftWaitsForThePRToBeRead(t *testing.T) {
 	t.Parallel()
 
@@ -213,7 +200,6 @@ func TestAnUnreadableRewriteKeepsTheDraft(t *testing.T) {
 	}
 }
 
-// snapshotReads is how often a draft file was read so far.
 func (w *world) snapshotReads() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()

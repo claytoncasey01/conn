@@ -16,26 +16,17 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// shellRunsScript is a fake login shell: it prints a banner like a profile does, then runs the
-// script it was given as its fourth argument (after -l -i -c).
 const shellRunsScript = "#!/bin/sh\nprintf 'welcome\\n'\nexec sh -c \"$4\"\n"
 
-// exePrintsEnvironment is a fake exe: the marker, then entries one of which holds a newline, one
-// the value of a variable the app's environment sets, and one the marker variable that Load gives
-// the shell (as the real exe prints it), then the end marker.
 const exePrintsEnvironment = "#!/bin/sh\n" +
 	"printf '\\000CONN-ENV\\000'\n" +
 	"printf 'B=9\\000C=line1\\nline2\\000SEEN=%s\\000' \"$FROM_BASE\"\n" +
 	"printf 'CONN_ENV_EXE=%s\\000junk\\000' \"$CONN_ENV_EXE\"\n" +
 	"printf '\\000CONN-ENV-END\\000'\n"
 
-// tracedExport is what a shell prints to its error output for an export when its profile is
-// traced with set -x. No error Load gives may hold any of it.
 const tracedExport = "PROFILE_VALUE=do-not-show-this"
 
-// writeScript saves an executable script. Tests write every script before they run in parallel,
-// because a process forked while a script is open for writing makes running it fail with "text
-// file busy".
+// Write every script before running in parallel: a fork mid-write makes it "text file busy".
 func writeScript(t *testing.T, dir, name, body string) string {
 	t.Helper()
 
@@ -183,7 +174,6 @@ func TestMerge(t *testing.T) {
 func TestArgs(t *testing.T) {
 	t.Parallel()
 
-	// Fish, zsh, bash and sh all take these flags, so one list serves every shell.
 	want := []string{"-l", "-i", "-c", `"$CONN_ENV_EXE" --print-env`}
 
 	got := shellenv.Args()
@@ -199,7 +189,6 @@ func TestArgs(t *testing.T) {
 func TestPrint(t *testing.T) {
 	t.Parallel()
 
-	// Entries with no '=' or no name are not written: Parse would drop them.
 	environ := []string{"A=1", "junk", "B=two words", "=novalue", "C=line1\nline2"}
 	entries := []string{"A=1", "B=two words", "C=line1\nline2"}
 
@@ -225,7 +214,6 @@ func TestPrint(t *testing.T) {
 	}
 }
 
-// failingWriter accepts writes until it has accepted maxWrites, then fails every write.
 type failingWriter struct {
 	maxWrites int
 	writes    int
@@ -247,8 +235,6 @@ var errDisk = errors.New("disk full")
 func TestPrintStopsAtTheFirstWriteError(t *testing.T) {
 	t.Parallel()
 
-	// Writes accepted before the failure: none (the marker fails), one (an entry fails), three
-	// (the end marker fails).
 	for _, maxWrites := range []int{0, 1, 3} {
 		writer := &failingWriter{maxWrites: maxWrites, writes: 0, err: errDisk}
 
@@ -263,7 +249,6 @@ func TestPrintStopsAtTheFirstWriteError(t *testing.T) {
 	}
 }
 
-// loadCase is one row of TestLoad: a fake shell, the environment the app has, and what Load gives.
 type loadCase struct {
 	name      string
 	shellBody string
@@ -272,8 +257,6 @@ type loadCase struct {
 	wantErr   error
 }
 
-// writeShells saves the fake shell of each case and returns their paths. A case with no body gets
-// the path of a shell that does not exist.
 func writeShells(t *testing.T, dir string, tests []loadCase) []string {
 	t.Helper()
 
@@ -289,7 +272,6 @@ func writeShells(t *testing.T, dir string, tests []loadCase) []string {
 	return shells
 }
 
-// loadCases are TestLoad's rows.
 func loadCases() []loadCase {
 	merged := []string{"A=1", "B=9", "FROM_BASE=kept", "C=line1\nline2", "SEEN=kept"}
 	base := []string{"A=1", "B=2", "FROM_BASE=kept"}
@@ -360,8 +342,6 @@ func TestLoad(t *testing.T) {
 	}
 }
 
-// checkShort fails the test when an error from Load holds what a shell printed, or is longer than
-// a short reason.
 func checkShort(t *testing.T, err error) {
 	t.Helper()
 
@@ -376,10 +356,6 @@ func checkShort(t *testing.T, err error) {
 	}
 }
 
-// TestLoadKeepsAnEnvironmentABackgroundJobHolds is a profile that leaves a job running in the
-// background with the shell's output open (cmd &, a plugin's update check): the run fails once
-// the output has stayed open too long, but the environment was printed whole and is used, and
-// the wait for the job is bounded.
 func TestLoadKeepsAnEnvironmentABackgroundJobHolds(t *testing.T) {
 	dir := t.TempDir()
 	shell := writeScript(t, dir, "shell with a job", "#!/bin/sh\nsleep 30 &\nexec sh -c \"$4\"\n")
@@ -400,15 +376,11 @@ func TestLoadKeepsAnEnvironmentABackgroundJobHolds(t *testing.T) {
 		t.Errorf("Load = %q, want %q", got, want)
 	}
 
-	// The job outlasts Load's own limit, so an output wait that was not cut short would end in an
-	// error above. The bound has room for a busy machine starting the scripts slowly.
 	if elapsed := time.Since(started); elapsed > testtime.Scaled(8*time.Second) {
 		t.Errorf("Load took %v, want it to wait for the job no longer than run's limit", elapsed)
 	}
 }
 
-// TestLoadStopsAShellThatNeverAnswers is a shell that starts the environment and then hangs, so
-// it never prints the end marker: it is stopped at the time limit and the environment is not used.
 func TestLoadStopsAShellThatNeverAnswers(t *testing.T) {
 	dir := t.TempDir()
 	shell := writeScript(t, dir, "slow shell",

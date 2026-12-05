@@ -169,8 +169,6 @@ func TestChildEnv(t *testing.T) {
 	}
 }
 
-// Whatever a Spec's environment asks for, a denied variable never reaches the program: for every
-// denied name, and a name under every denied prefix, in two cases.
 func TestStartNeverPassesADeniedVariable(t *testing.T) {
 	t.Parallel()
 
@@ -199,7 +197,6 @@ func TestStartNeverPassesADeniedVariable(t *testing.T) {
 	want := []string{"KEEP=1", "TERM=xterm-256color", "COLORTERM=truecolor"}
 
 	if !slices.Equal(got, want) {
-		// Only names: a value may be a secret.
 		names := make([]string, 0, len(got))
 		for _, entry := range got {
 			name, _, _ := strings.Cut(entry, "=")
@@ -210,8 +207,6 @@ func TestStartNeverPassesADeniedVariable(t *testing.T) {
 	}
 }
 
-// One row a variable that hands a parent session's trust, permissions, policy or relaunch to the
-// programs it runs, and the person's own settings beside them that stay.
 func TestChildEnvDropsAParentsHandoffs(t *testing.T) {
 	t.Parallel()
 

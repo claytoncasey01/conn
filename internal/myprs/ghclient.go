@@ -14,15 +14,11 @@ import (
 )
 
 const (
-	// maxFailureUnits is how much of a search's failure is kept.
 	maxFailureUnits = 200
-	// maxShownUnits is how much of a login or a pattern an error repeats.
-	maxShownUnits = 60
-	// ghAPI and ghGraphQL are gh's api command and its GraphQL endpoint.
-	ghAPI     = "api"
-	ghGraphQL = "graphql"
-	// msPerSecond turns GitHub's reset time in seconds into ms.
-	msPerSecond = 1000
+	maxShownUnits   = 60
+	ghAPI           = "api"
+	ghGraphQL       = "graphql"
+	msPerSecond     = 1000
 )
 
 var (
@@ -43,28 +39,22 @@ type FailureError struct {
 // Error is the message.
 func (f *FailureError) Error() string { return f.Message }
 
-// Exec runs gh with these arguments (no shell) and answers what it printed; on a failure it
-// answers what gh printed too (gh prints a GraphQL answer that carries errors and exits
-// non-zero).
+// Exec runs gh without a shell and answers what it printed, also when gh fails.
 type Exec func(ctx context.Context, args []string) (string, error)
 
 // Gh is the GitHub source for My PRs: gh.Large, or a fake.
 type Gh struct {
-	Exec Exec
-	// Trigger is the Greptile ask (config.GreptileTrigger): my own are left out of a PR's
-	// LastCommentAt.
+	Exec    Exec
 	Trigger string
 }
 
-// SearchFailure is a search that could not be made, by pattern, with gh's own first line
-// cleaned.
+// SearchFailure is a search that could not be made, by pattern.
 type SearchFailure struct {
 	Pattern string `json:"pattern"`
 	Error   string `json:"error"`
 }
 
-// Search is what PRs answers: the PRs, whether the list may be short, the patterns whose
-// search failed (the rest were read), and the cost seen.
+// Search is what PRs answers: the PRs, whether the list may be short, and the failures.
 type Search struct {
 	PRs    []*PR
 	Capped bool
@@ -82,15 +72,7 @@ func (g Gh) Login(ctx context.Context) (string, error) {
 	return login, nil
 }
 
-// PRs are the open PRs of me (a login, or `@me` for gh's own user) in the allowed patterns, one
-// search per pattern, each at most SearchLimit, merged and deduplicated by `owner/repo#number`;
-// a PR outside every pattern is dropped. Capped is true when the list may miss a PR. A search
-// with no result does not fail the rest: its pattern is in Failed and the others are read; this
-// fails only when every search failed (the first failure, pattern in front), or with
-// *ghbudget.RateLimitError as soon as GitHub says the limit is used up (the reset time from `gh
-// api rate_limit` when it answers). It fails before gh is touched when me is not a login, when
-// there are more than settings.MaxPatterns patterns or one is not a pattern. No patterns is no
-// PRs and no call.
+// PRs are the open PRs of me in the allowed patterns, one search each, merged by key.
 func (g Gh) PRs(ctx context.Context, login string, patterns []string) (Search, error) {
 	queries, err := checkSearch(login, patterns)
 	if err != nil {
@@ -120,8 +102,6 @@ func (g Gh) PRs(ctx context.Context, login string, patterns []string) (Search, e
 
 		out.Rate = ghbudget.AddRate(out.Rate, one.Rate)
 
-		// The search is by pattern, the check is by pattern too: whatever GitHub sends back that
-		// no pattern covers is not listed.
 		for _, pull := range one.PRs {
 			if repos.Allowed(pull.Repo, patterns) {
 				byKey.Set(lowerKey(pull.Repo, pull.Number), pull)
@@ -181,20 +161,16 @@ func checkSearch(login string, patterns []string) ([]patternQuery, error) {
 	return queries, nil
 }
 
-// lowerKey is `owner/repo#number` in lowercase, what two answers for one PR share.
 func lowerKey(repo string, number float64) string {
 	return EntryKey(strings.ToLower(repo), number)
 }
 
-// oneSearch is what one search found.
 type oneSearch struct {
 	PRs    []*PR
 	Capped bool
 	Rate   *ghbudget.RateInfo
 }
 
-// unreadable is why output that is not JSON gave nothing: the rate limit, gh's own failure, or
-// the output itself.
 func unreadable(failed error) error {
 	if failed == nil {
 		return errNotJSON
@@ -207,8 +183,6 @@ func unreadable(failed error) error {
 	return failed
 }
 
-// rateLimited is whether gh's answer (the JSON it printed, or its error line) says the rate
-// limit is used up.
 func rateLimited(answer any, failed error) bool {
 	errs, _ := field(answer, "errors").([]any)
 
@@ -234,9 +208,7 @@ func rateLimited(answer any, failed error) bool {
 	return ghbudget.RateLimitText.MatchString(failed.Error())
 }
 
-// ThreadInfo is one review thread as GitHub has it now (read only: the check right before a
-// write). It fails before gh is touched for an id that is not a node id, and when gh fails or
-// the answer is not a review thread with its PR.
+// ThreadInfo is one review thread as GitHub has it now.
 func (g Gh) ThreadInfo(ctx context.Context, threadID string) (*ThreadInfo, error) {
 	if !ThreadID.MatchString(threadID) {
 		return nil, errNotThreadID
@@ -262,9 +234,6 @@ func (g Gh) ThreadInfo(ctx context.Context, threadID string) (*ThreadInfo, error
 	return info, nil
 }
 
-// searchOne is one search: its PRs, whether it may be short and the cost. A gh that fails but
-// prints a search result still gives its PRs; *ghbudget.RateLimitError when the limit is used
-// up, else an error when there is no result.
 func (g Gh) searchOne(ctx context.Context, login, query string) (oneSearch, error) {
 	out, failed := g.Exec(ctx, []string{
 		ghAPI, ghGraphQL, "-f", "query=" + searchQuery, "-f", "q=" + query,
@@ -303,9 +272,8 @@ func (g Gh) searchOne(ctx context.Context, login, query string) (oneSearch, erro
 	return oneSearch{PRs: prs, Capped: capped, Rate: ghbudget.ParseRate(answer)}, nil
 }
 
-// resetOf is when the GraphQL rate limit resets (ms), from `gh api rate_limit` (a call that does
-// not count against the limit); nil when gh cannot say.
 func (g Gh) resetOf(ctx context.Context) *float64 {
+	// Asking for the rate limit does not count against it.
 	out, err := g.Exec(ctx, []string{ghAPI, "rate_limit"})
 	if err != nil {
 		return nil

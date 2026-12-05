@@ -13,11 +13,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// shellTimeout bounds one shell run of a round trip.
 const shellTimeout = 10 * time.Second
 
-// randomCases and maxRandomWords bound the generated round trips: each case is up to
-// maxRandomWords words of up to maxRandomUnits characters.
 const (
 	randomCases     = 300
 	maxRandomWords  = 6
@@ -26,8 +23,6 @@ const (
 	randomSeedLast  = 11
 )
 
-// hostileWords are values a ticket title, a branch, a folder or a session name could hold: each
-// must come out of a shell as the one word it went in as.
 func hostileWords() []string {
 	return []string{
 		"", " ", "it's", `say "hi"`, "$(whoami)", "`id`", "${HOME}", "$HOME", "a;rm -rf ~",
@@ -36,13 +31,10 @@ func hostileWords() []string {
 		"#comment", "a#b", "=cmd", "%1", "\\", `a\'b`, `\\'`, "'", "''", `'\''`, "\x1b[31mred",
 		"\r", "\u00e9\u65e5\u672c", "\u202eevil", "a\x7fb", "../../etc/passwd", "/tmp/it's here",
 		strings.Repeat("long ", 2000), "\xff\xfe", "(a)", "<in", ">out", "a&", "a^b",
-		// An advisor's settings (internal/advisor) put braces, quotes and a colon in one word.
 		`{"advisorModel":"fable"}`,
 	}
 }
 
-// TestShellLineKeepsPlainWordsBare: a word of the plain alphabet is written as it is, so the
-// line a person reads looks like what they would type.
 func TestShellLineKeepsPlainWordsBare(t *testing.T) {
 	t.Parallel()
 
@@ -77,8 +69,6 @@ func TestShellLineKeepsPlainWordsBare(t *testing.T) {
 	}
 }
 
-// TestShellLineRoundTripsThroughSh: every hostile word, alone and among others, comes back out
-// of /bin/sh as exactly the words that went in, so nothing in a value runs or splits.
 func TestShellLineRoundTripsThroughSh(t *testing.T) {
 	t.Parallel()
 
@@ -92,8 +82,6 @@ func TestShellLineRoundTripsThroughSh(t *testing.T) {
 	}
 }
 
-// TestShellLineRoundTripsRandomWords: words drawn from an alphabet of every character a shell
-// treats specially come back whole, through sh, dash, bash and zsh.
 func TestShellLineRoundTripsRandomWords(t *testing.T) {
 	t.Parallel()
 
@@ -120,8 +108,6 @@ func TestShellLineRoundTripsRandomWords(t *testing.T) {
 	}
 }
 
-// TestShellLineRoundTripsThroughFish: the person's own shell may be fish, whose single quotes
-// treat a backslash differently; the hostile words still come back whole.
 func TestShellLineRoundTripsThroughFish(t *testing.T) {
 	t.Parallel()
 
@@ -140,9 +126,6 @@ func TestShellLineRoundTripsThroughFish(t *testing.T) {
 	}
 }
 
-// TestShellLineIsOneTokenPerWord: many random words, checked against the line alone, never
-// against a shell: each word gives exactly one token, so the count of words a shell would see
-// is the count given.
 func TestShellLineIsOneTokenPerWord(t *testing.T) {
 	t.Parallel()
 
@@ -158,21 +141,16 @@ func TestShellLineIsOneTokenPerWord(t *testing.T) {
 	}
 }
 
-// sequence is a fixed series of numbers from a seed (a linear congruential generator), so a
-// generated case is the same on every run and a failure names it again.
 type sequence struct {
 	state uint64
 }
 
-// next is the next number of the series.
 func (s *sequence) next() uint64 {
 	s.state = s.state*6364136223846793005 + 1442695040888963407
 
 	return s.state >> 33
 }
 
-// randomCase is up to maxRandomWords words, each up to maxRandomUnits characters drawn from
-// the characters shells treat specially, letters and a few beyond ASCII.
 func randomCase(random *sequence) []string {
 	alphabet := [...]rune{
 		' ', '\t', '\n', '\'', '"', '\\', '$', '`', '!', '#', '&', ';', '|', '<', '>', '(', ')',
@@ -193,8 +171,6 @@ func randomCase(random *sequence) []string {
 	return words
 }
 
-// throughShell runs printf in shell over ShellLine(words) and answers the words printf saw,
-// each ended by a NUL.
 func throughShell(t *testing.T, shell string, words []string) []string {
 	t.Helper()
 
@@ -227,10 +203,6 @@ func throughShell(t *testing.T, shell string, words []string) []string {
 	return strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
 }
 
-// TestPastableRefusesWhatALineEditorActsOn: a word holding a control character (C0, DEL, C1), a
-// bidirectional control or bytes that are not UTF-8 is not pastable: a line editor acts on such
-// bytes before any shell reads the quotes, and a bidi control makes the shown line read
-// differently from the one that runs.
 func TestPastableRefusesWhatALineEditorActsOn(t *testing.T) {
 	t.Parallel()
 
@@ -269,10 +241,6 @@ func TestPastableRefusesWhatALineEditorActsOn(t *testing.T) {
 	}
 }
 
-// TestAPastableLineIsPrintableASCIIOnly: a line is offered to paste only when every byte is
-// printable ASCII. Under a C or POSIX locale, bash's readline reads each byte of 0x80 or more as a
-// Meta key (U+0112 is ESC D then ESC ^R, revert-line), so any other byte can rewrite the line
-// before a quote is read.
 func TestAPastableLineIsPrintableASCIIOnly(t *testing.T) {
 	t.Parallel()
 
@@ -302,8 +270,6 @@ func TestAPastableLineIsPrintableASCIIOnly(t *testing.T) {
 	}
 }
 
-// TestInvisibleCharactersAreFound: the zero-width and tag characters, which make a name shown
-// differ from the name used.
 func TestInvisibleCharactersAreFound(t *testing.T) {
 	t.Parallel()
 
@@ -313,8 +279,6 @@ func TestInvisibleCharactersAreFound(t *testing.T) {
 		invisible bool
 	}{
 		{"zero-width space", []rune{0x200b}, true},
-		// The joiners and the emoji presentation selector spell emoji sequences and Persian or
-		// Indic words: they are text, not hidden.
 		{"zero-width non-joiner and joiner", []rune{0x200c, 0x200d}, false},
 		{"emoji presentation selector", []rune{0xfe0f}, false},
 		{"word joiner and invisible operators", []rune{0x2060, 0x2061, 0x2064}, true},

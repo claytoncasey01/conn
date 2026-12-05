@@ -1,4 +1,3 @@
-// A hosted row with no Claude session behind it says so.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'

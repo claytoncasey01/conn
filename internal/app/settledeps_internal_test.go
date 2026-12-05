@@ -8,8 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
-// Reviews and My PRs read the launch's own settle: no "gone" before the resume is done, and
-// from when it was done after.
 func TestReviewsAndMyPrsReadTheLaunchsSettle(t *testing.T) {
 	t.Parallel()
 
@@ -56,7 +54,6 @@ func TestReviewsAndMyPrsReadTheLaunchsSettle(t *testing.T) {
 	}
 }
 
-// My PRs reads which folders the last quit's record named: a round there may be resuming.
 func TestMyPrsReadsTheFoldersTheRecordNamed(t *testing.T) {
 	t.Parallel()
 

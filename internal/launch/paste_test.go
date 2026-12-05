@@ -16,12 +16,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// shellTimeout bounds one shell run.
 const shellTimeout = 10 * time.Second
 
-// TestThePastedLineRunsTheSameProgramInTheSameFolder: the line shown to paste, run by a real
-// shell (each the person might use), lands in the session's folder and hands the program
-// exactly the spec's arguments, however hostile the folder's name and the arguments are.
 func TestThePastedLineRunsTheSameProgramInTheSameFolder(t *testing.T) {
 	t.Parallel()
 
@@ -76,16 +72,13 @@ func TestThePastedLineRunsTheSameProgramInTheSameFolder(t *testing.T) {
 	}
 }
 
-// runPasted runs script in shell from a folder of its own and answers what was printed, each
-// ended by a NUL.
 func runPasted(t *testing.T, shell, script string) []string {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), testtime.Scaled(shellTimeout))
 	defer cancel()
 
-	// The person's own startup files stay out: fish reads config.fish and zsh reads .zshenv even
-	// for -c, and a `cd` wrapped there (zoxide's, say) fails without the rest of that setup.
+	// Startup files stay out: fish reads config.fish and zsh .zshenv even for -c, so cd may fail.
 	noConfig := map[string][]string{"fish": {"--no-config"}, "zsh": {"-f"}}
 	args := append(slices.Clone(noConfig[filepath.Base(shell)]), "-c", script)
 

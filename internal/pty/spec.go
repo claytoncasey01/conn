@@ -9,8 +9,6 @@ import (
 	"slices"
 )
 
-// childSpec is requested as it is started: its own copy of Argv, and ChildEnv's environment. Its
-// limits are checked on the result, so they bound what the program gets.
 func childSpec(requested Spec) (Spec, error) {
 	spec := Spec{
 		Argv: slices.Clone(requested.Argv),
@@ -27,8 +25,7 @@ func childSpec(requested Spec) (Spec, error) {
 	return spec, nil
 }
 
-// checkSpec returns every problem with spec, each wrapping ErrInvalidSpec, or nil. No problem
-// quotes the spec's values: an argument or a variable may hold something private.
+// checkSpec returns every problem with spec; none quotes its values, which may be private.
 func checkSpec(spec Spec) error {
 	var problems []error
 
@@ -57,7 +54,6 @@ func checkSpec(spec Spec) error {
 	return errors.Join(problems...)
 }
 
-// checkArgv returns the problems with a Spec's Argv.
 func checkArgv(argv []string) []error {
 	if len(argv) == 0 {
 		return []error{fmt.Errorf("%w: argv is empty; give the program's absolute path first",
@@ -80,7 +76,6 @@ func checkArgv(argv []string) []error {
 	return problems
 }
 
-// newID is a fresh ID: idBytes from crypto/rand, in hex.
 func newID() (ID, error) {
 	raw := make([]byte, idBytes)
 
@@ -92,9 +87,7 @@ func newID() (ID, error) {
 	return ID(hex.EncodeToString(raw)), nil
 }
 
-// ParseID is the ID text names, which must have the one shape newID makes: idBytes bytes as
-// lowercase hex. Anything else is ErrInvalidID, which never quotes the text, so a client's text
-// can be refused before any session is looked up.
+// ParseID is the ID text names, or ErrInvalidID, which never quotes the text.
 func ParseID(text string) (ID, error) {
 	if len(text) != hex.EncodedLen(idBytes) {
 		return "", ErrInvalidID
@@ -109,7 +102,6 @@ func ParseID(text string) (ID, error) {
 	return ID(text), nil
 }
 
-// lowerHex says whether char is one of the digits hex.EncodeToString writes.
 func lowerHex(char byte) bool {
 	if char >= '0' {
 		if char <= '9' {

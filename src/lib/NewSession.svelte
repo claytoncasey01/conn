@@ -10,14 +10,10 @@
   let choices = $state<NewSessionChoices | null>(null)
   let repo = $state('')
   let name = $state('')
-  /** The advisor of this one session: Settings' unless picked here */
   let advisor = $state<Pick>('')
   let error = $state('')
-  /** A line the person runs themselves: sessions open as a command, or a start that did not happen */
   let manual = $state('')
-  /** What a dry run would have run */
   let dryCommand = $state('')
-  /** What the last start did, once the form is closed */
   let done = $state('')
   let doneNote = $state('')
 
@@ -25,7 +21,6 @@
   let picker: HTMLSelectElement | undefined = $state()
   let cancel: HTMLButtonElement | undefined = $state()
   let starter: HTMLButtonElement | undefined = $state()
-  /** A name past the server's byte limit is said here and not sent */
   const longName = $derived(nameTooLong(name))
   let form: HTMLFormElement | undefined = $state()
 
@@ -60,8 +55,6 @@
   async function start(event: SubmitEvent): Promise<void> {
     event.preventDefault()
     if (!repo || step === 'starting' || longName) return
-    // The control pressed (Start, or the name field's Enter) is disabled while the start runs, which drops its focus: it
-    // gets the focus back when the form is shown again.
     const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     step = 'starting'
     error = manual = dryCommand = ''
@@ -82,7 +75,6 @@
     await close()
   }
 
-  /** Escape anywhere in the form (a field, Start or Cancel) closes it, as Cancel does */
   function escape(event: KeyboardEvent): void {
     if (event.key !== 'Escape') return
     if (!(event.target instanceof Node) || !form?.contains(event.target)) return

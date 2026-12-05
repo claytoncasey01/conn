@@ -8,7 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/repos"
 )
 
-// Lookalikes: a Cyrillic e and a, and the Kelvin sign, which lowercases to a plain k.
 const (
 	cyrillicE  = "\u0435"
 	cyrillicA  = "\u0430"
@@ -103,8 +102,6 @@ func TestParsePatternRefusesAllElse(t *testing.T) {
 		"acme/.", "", "   ", "acme", "acme/", "/widgets", "acme/wid gets", "ac me/widgets",
 		"acme/wid?gets", "acme/wid#gets", "acme/wid\ngets", "https://github.com/acme/widgets",
 		"acme/widgets/", ".../*", "-a/b", "--help/x", "acme/-x", "acme/--force", "-a/*", "--x/*",
-		// A lookalike letter is not a name character, and the Kelvin sign must not slip through
-		// by lowercasing to a plain k.
 		"ac" + kelvinSign + "e/widgets", "acme/wid" + cyrillicE + "gets", cyrillicA + "cme/*",
 		nil, 5.0, true,
 		[]any{"acme/widgets"},
@@ -240,7 +237,6 @@ func TestFromRemoteReadsGitHubRemotes(t *testing.T) {
 	}
 }
 
-// The answers the page's own checks are held to (testdata/answers/repomatch.json).
 func TestRecordedParsePatternAnswers(t *testing.T) {
 	t.Parallel()
 

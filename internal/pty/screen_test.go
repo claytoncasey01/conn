@@ -10,7 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// newScreen is a Screen of columns by rows that the test fails without.
 func newScreen(t *testing.T, columns, rows uint16) *pty.Screen {
 	t.Helper()
 
@@ -102,12 +101,10 @@ func TestScreenLinesShowWhatWasDrawn(t *testing.T) {
 			[]string{"", "x"},
 		},
 		{"nothing drawn", 10, 2, "", []string{}},
-		// C1 controls, written as UTF-8, act as ESC and a byte, as in xterm.js.
 		{"a C1 CSI acts as ESC [", 10, 2, "A\u009b2JB", []string{" B"}},
 		{"a C1 ST ends device control", 10, 2, "\x1bPq\u009cTEXT", []string{"TEXT"}},
 		{"a C1 OSC and ST", 10, 2, "\u009d0;title\u009cx", []string{"x"}},
 		{"a C1 next line", 10, 3, "a\u0085b", []string{"a", "b"}},
-		// Leaving the alternate screen clears it, as xterm.js does.
 		{
 			"leaving mode 47 clears the alternate screen", 10, 2,
 			"\x1b[?47hgone\x1b[?47l\x1b[?47h",
@@ -234,7 +231,6 @@ func TestScreenAlternateScreenIsItsOwn(t *testing.T) {
 func TestScreenTakesUTF8SplitAcrossFeeds(t *testing.T) {
 	t.Parallel()
 
-	// Claude Code's start-up output was read in two chunks split inside a ─ (e2 94 80).
 	screen := newScreen(t, 10, 2)
 	screen.Feed([]byte("a\xe2\x94"))
 	screen.Feed([]byte("\x80b"))
@@ -331,8 +327,6 @@ func TestScreenResizeKeepsTheCursorsRow(t *testing.T) {
 	}
 }
 
-// TestScrollbackNeverReachesLines draws a forged permission prompt, scrolls it off the top with
-// more output, and then a real screen below: the forged prompt must not be read back.
 func TestScrollbackNeverReachesLines(t *testing.T) {
 	t.Parallel()
 
@@ -355,8 +349,6 @@ func TestScrollbackNeverReachesLines(t *testing.T) {
 		}
 	}
 
-	// The same holds on the alternate screen: what the main screen scrolled away is gone, and
-	// the alternate screen shows only its own frame.
 	screen.Feed([]byte("\x1b[?1049h\x1b[2J\x1b[Hframe"))
 
 	got := screen.Lines(80)
@@ -422,8 +414,6 @@ func TestScreenGenerationChangesOnResize(t *testing.T) {
 	}
 }
 
-// The screen follows the program's bracketed paste mode (2004): on, off, together with other
-// modes, and off again after a reset.
 func TestScreenFollowsBracketedPaste(t *testing.T) {
 	t.Parallel()
 
@@ -453,8 +443,6 @@ func TestScreenFollowsBracketedPaste(t *testing.T) {
 	}
 }
 
-// The screen follows the program's asking for focus reports (1004): on, off, and off again
-// after a reset.
 func TestScreenFollowsFocusReports(t *testing.T) {
 	t.Parallel()
 

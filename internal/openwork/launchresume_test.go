@@ -9,16 +9,10 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// The check a launch makes before it resumes a build session from the record of the hosted
-// sessions: the record names a run and a worktree, and the session is the run's own.
-
-// launchSpec is the session ResumeAtLaunch gives for the worktree of PROJ-1, and whether it
-// gives one.
 func launchSpec(made *world, worktree string) (pty.Spec, bool) {
 	return made.work.ResumeAtLaunch("PROJ-1", worktree)
 }
 
-// ownResume is the session RESUME SESSION opens for the leg-th leg of PROJ-1.
 func ownResume(made *world, leg int) pty.Spec {
 	record := made.record("PROJ-1")
 	spec, _ := openwork.ResumeSpec("claude", &record, record.Repos[leg], "claude-code")
@@ -74,14 +68,11 @@ func TestResumeAtLaunchOfTheSecondSplitSession(t *testing.T) {
 	sameSpec(t, got, ownResume(made, 1))
 }
 
-// launchRefusal is a record ResumeAtLaunch refuses: arrange makes the world and is the
-// worktree the record names.
 type launchRefusal struct {
 	name    string
 	arrange func(t *testing.T) (*world, string)
 }
 
-// recordRefusals are records that name no session of the run's own, or no conversation.
 func recordRefusals() []launchRefusal {
 	return []launchRefusal{
 		{"a folder that is no slot of the run", func(t *testing.T) (*world, string) {
@@ -115,7 +106,6 @@ func recordRefusals() []launchRefusal {
 	}
 }
 
-// moduleRefusals are records of a resumable run while Open work would start nothing real.
 func moduleRefusals() []launchRefusal {
 	known := `{"claudeSessionId":"` + sessionUUIDText + `"}`
 
@@ -139,7 +129,6 @@ func moduleRefusals() []launchRefusal {
 	}
 }
 
-// runRefusals are records of a session the run would not reopen now.
 func runRefusals() []launchRefusal {
 	return []launchRefusal{
 		{"a worktree that is gone", goneWorktree},
@@ -223,8 +212,6 @@ func offTheList(t *testing.T) (*world, string) {
 	return made, worktrees[0]
 }
 
-// A session resumed at launch is not in the session list until it registers: a RESUME SESSION
-// meanwhile opens no second one on the same conversation.
 func TestAResumeRightAfterTheLaunchsIsRefused(t *testing.T) {
 	t.Parallel()
 

@@ -10,8 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// pasteSession is a session whose program has asked for bracketed paste, as the host's screen
-// model has read it, and whose next write is cut after cut bytes.
 func pasteSession(t *testing.T, cut int) (*pty.Host, pty.ID, *fakeProcess) {
 	t.Helper()
 
@@ -30,7 +28,6 @@ func pasteSession(t *testing.T, cut int) (*pty.Host, pty.ID, *fakeProcess) {
 	return host, sessionID, process
 }
 
-// waitBracketed waits until the host's screen model reads bracketed paste as want.
 func waitBracketed(t *testing.T, host *pty.Host, sessionID pty.ID, want bool) {
 	t.Helper()
 
@@ -51,10 +48,6 @@ func waitBracketed(t *testing.T, host *pty.Host, sessionID pty.ID, want bool) {
 	t.Fatalf("the screen never read bracketed paste as %v", want)
 }
 
-// A paste cut short by the program not reading (the terminal's write deadline) leaves the
-// program inside the paste. The next input does not go in after it: the host closes the paste
-// alone, counted as input, and refuses that input, so nothing the person did not see is
-// submitted by their next key. A cut inside a marker is finished, never repeated whole.
 func TestAPasteCutShortIsClosedAloneAndTheNextInputRefused(t *testing.T) {
 	t.Parallel()
 
@@ -116,7 +109,6 @@ func TestAPasteCutShortIsClosedAloneAndTheNextInputRefused(t *testing.T) {
 				t.Fatalf("the program read %q, want %q", got, tt.program)
 			}
 
-			// Once closed, input is typed again.
 			err = host.Write(sessionID, []byte("z"))
 			if err != nil {
 				t.Fatal(err)
@@ -129,7 +121,6 @@ func TestAPasteCutShortIsClosedAloneAndTheNextInputRefused(t *testing.T) {
 	}
 }
 
-// Closing a paste counts as input: a screen read from before it no longer stands.
 func TestClosingAPasteCountsAsInput(t *testing.T) {
 	t.Parallel()
 
@@ -155,8 +146,6 @@ func TestClosingAPasteCountsAsInput(t *testing.T) {
 	}
 }
 
-// A reply typed on a screen check is refused while a paste is open: the program holds input the
-// screen does not show, so no screen read can say what the reply would do.
 func TestWriteIfStillRefusesWhileAPasteIsOpen(t *testing.T) {
 	t.Parallel()
 
@@ -165,7 +154,6 @@ func TestWriteIfStillRefusesWhileAPasteIsOpen(t *testing.T) {
 	_ = host.Write(sessionID, []byte("\x1b[200~rm -rf build\r\x1b[201~"))
 	written := string(process.writtenSoFar())
 
-	// Long enough after the cut write that the screen read is settled.
 	time.Sleep(testtime.Scaled(400 * time.Millisecond))
 
 	_, mark, err := host.ScreenLines(sessionID, readScreenLines)
@@ -184,7 +172,6 @@ func TestWriteIfStillRefusesWhileAPasteIsOpen(t *testing.T) {
 		t.Fatalf("a reply while a paste is open = %v, want ErrPasteOpen", err)
 	}
 
-	// Callers that refuse other input refuse it too.
 	if !errors.Is(err, pty.ErrOtherInput) {
 		t.Fatalf("ErrPasteOpen = %v, want it to be ErrOtherInput too", err)
 	}
@@ -194,15 +181,11 @@ func TestWriteIfStillRefusesWhileAPasteIsOpen(t *testing.T) {
 	}
 }
 
-// Answers to the program's queries and focus reports are held back while a paste is open: written
-// in, they would be pasted text in the program's input box. A held-back answer is counted. They
-// never close the paste; the person's next input does.
 func TestAnswersAndFocusReportsAreHeldBackInsideAPaste(t *testing.T) {
 	t.Parallel()
 
 	host, sessionID, process := pasteSession(t, 9)
 
-	// A program that asked for focus reports: they are then not input, as answers are not.
 	process.feed(t, []byte("\x1b[?1004h"))
 	waitFocusReportsAsked(t, host, sessionID)
 
@@ -210,7 +193,6 @@ func TestAnswersAndFocusReportsAreHeldBackInsideAPaste(t *testing.T) {
 
 	_ = host.Write(sessionID, []byte("\x1b[200~abcdef\x1b[201~"))
 
-	// The program asks for its device attributes; the host does not answer into the paste.
 	process.feed(t, []byte("\x1b[c"))
 
 	for host.AnswersHeldBack(sessionID) == 0 {
@@ -240,7 +222,6 @@ func TestAnswersAndFocusReportsAreHeldBackInsideAPaste(t *testing.T) {
 		t.Fatalf("the next input = %v, want ErrPasteClosed", err)
 	}
 
-	// Once closed, answers go through again.
 	process.feed(t, []byte("\x1b[c"))
 
 	for !bytes.Contains(process.writtenSoFar(), []byte("\x1b[?62;22c")) {
@@ -252,8 +233,6 @@ func TestAnswersAndFocusReportsAreHeldBackInsideAPaste(t *testing.T) {
 	}
 }
 
-// A program that stops asking for bracketed paste (it exited to a shell, or reset) is never sent
-// an end marker it would read as keys.
 func TestAPasteIsNotClosedForAProgramThatStoppedBracketing(t *testing.T) {
 	t.Parallel()
 
@@ -288,8 +267,6 @@ func TestAPasteIsNotClosedForAProgramThatStoppedBracketing(t *testing.T) {
 	}
 }
 
-// waitPasteResets waits until the host's screen model has read the program turning bracketed
-// paste off, or resetting, since the session began.
 func waitPasteResets(t *testing.T, host *pty.Host, sessionID pty.ID) {
 	t.Helper()
 
@@ -303,8 +280,6 @@ func waitPasteResets(t *testing.T, host *pty.Host, sessionID pty.ID) {
 	}
 }
 
-// A close that is itself cut short leaves the rest of it, never a whole marker again: the key
-// after it is refused and finishes the close, and the key after that is typed.
 func TestACloseCutShortIsFinishedNotRepeated(t *testing.T) {
 	t.Parallel()
 
@@ -335,8 +310,6 @@ func TestACloseCutShortIsFinishedNotRepeated(t *testing.T) {
 	}
 }
 
-// A program that turned bracketed paste off and on before the paste opened is still closed: only
-// a reset since the paste opened says the program has left it.
 func TestAResetBeforeThePasteDoesNotKeepItOpen(t *testing.T) {
 	t.Parallel()
 
@@ -358,9 +331,6 @@ func TestAResetBeforeThePasteDoesNotKeepItOpen(t *testing.T) {
 	}
 }
 
-// A program that turns bracketed paste off and on again while the write that opens the paste
-// waits for it (Claude Code exiting to a shell, inside the 5 s write window) is sent no end
-// marker: the reset count is taken before the write, not after it.
 func TestAResetWhileThePasteIsBeingWrittenIsSeen(t *testing.T) {
 	t.Parallel()
 
@@ -386,7 +356,6 @@ func TestAResetWhileThePasteIsBeingWrittenIsSeen(t *testing.T) {
 	}
 }
 
-// waitFocusReportsAsked waits until the host's screen model reads focus reports asked for.
 func waitFocusReportsAsked(t *testing.T, host *pty.Host, sessionID pty.ID) {
 	t.Helper()
 

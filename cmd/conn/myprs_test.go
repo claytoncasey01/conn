@@ -10,10 +10,6 @@ import (
 	"testing"
 )
 
-// A dry My PRs: the server's snapshot says why My PRs reads nothing (setup, GitHub off), and a dry
-// run with no settings file reads the seeded allowlist. No case here can reach the real gh: no page
-// is open, so nothing polls, and the seeded run is dry throughout.
-
 type myPrsFlags struct {
 	MyPrs struct {
 		Off     *string `json:"off"`

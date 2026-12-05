@@ -1,5 +1,3 @@
-// Every request the page makes goes through api() (api.ts), which adds the secret: a request made any other way would be
-// refused by the server, or, worse, would be a way round the rule. Pinned as text, as the other source tests are.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'

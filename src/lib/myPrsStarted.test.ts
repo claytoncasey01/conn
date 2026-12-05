@@ -3,7 +3,6 @@ import { test } from 'node:test'
 import { settleStarted, startedShows, type StartedAt } from './myPrsStarted.ts'
 
 const at = { status: 'idle' as const, round: 0 }
-/** What the row does after the press, step by step, with the press's own round settled as the row would settle it */
 function walk(start: StartedAt, rows: StartedAt[]): boolean[] {
   let a = start
   return rows.map(r => {
@@ -23,7 +22,6 @@ test('the note stays while the row is as it was, the round the press itself star
 test('a RE-REVIEW from findings: the new round reads idle at first, and the note stays until the session shows up', () => {
   const press = { status: 'findings' as const, round: 1 }
   assert.deepEqual(walk(press, [{ status: 'findings', round: 1 }, { status: 'idle', round: 2 }, { status: 'idle', round: 2 }, { status: 'running', round: 2 }]), [true, true, true, false])
-  // the new round seen before the answer came back: settled at once
   assert.deepEqual(walk(press, [{ status: 'idle', round: 2 }, { status: 'running', round: 2 }]), [true, false])
 })
 
@@ -32,7 +30,6 @@ test('the note goes once the session shows up, the status moves on after the pre
   assert.deepEqual(walk(at, [{ status: 'idle', round: 1 }, { status: 'waiting', round: 1 }]), [true, false])
   assert.deepEqual(walk(at, [{ status: 'idle', round: 1 }, { status: 'idle', round: 2 }]), [true, false])
   assert.equal(startedShows(at, { status: 'idle', round: 2 }), false)
-  // before its own round shows up, a status change also ends it
   assert.equal(startedShows(at, { status: 'fork', round: 0 }), false)
 })
 

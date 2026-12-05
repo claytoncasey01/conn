@@ -18,18 +18,11 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// The recorded answers in testdata/answers/openwork/pure.json.gz: slugs, the build target, the
-// default branch, PR URLs, linked worktrees, the reader prompts, the brief, the research with fakes
-// (every helper run's options, the records, the run file, the brief and the exclude file), the PR
-// polls, the dry PR, run records read and saved, the list API and START.
-
 const (
-	clock0 = 1_800_000_000_000
-	// dryPolls is how many dry PR polls the recorder took.
+	clock0   = 1_800_000_000_000
 	dryPolls = 6
 )
 
-// answersFor are the answers with the recorder's temp folder replaced by base.
 func answersFor(t *testing.T, base string) *js.Object {
 	t.Helper()
 
@@ -152,7 +145,6 @@ func TestBuildTargetsMatchTheRecordedAnswers(t *testing.T) {
 				return branch, known
 			})
 
-		// No choice: the default repository is the one a START builds in.
 		chosen, problems := openwork.ChooseTargets(all, nil, current.Atlassian.Jira.BuildRepo)
 
 		targets := make([]any, 0, len(chosen))
@@ -324,8 +316,6 @@ func TestPollsMatchTheRecordedAnswers(t *testing.T) {
 	}
 }
 
-// workSettings are the recorder's settings for a clone at clone: Open work on for PROJ,
-// building in acme/widgets.
 func workSettings(clone, extra string) any {
 	text := `{"version":1,"repos":{"allow":["acme/*"],"clones":{"acme/widgets":` +
 		js.Stringify(clone) + `},"cloneRoot":null},"github":{"enabled":true},"slack":` +
@@ -343,8 +333,6 @@ func TestRunsLoadInTheOrderOfTheirFileNames(t *testing.T) {
 
 	runsDir := t.TempDir()
 
-	// Written in an order no listing would return them in, and with a key that sorts before
-	// another only because of the ".json" after it.
 	records := listOf(get(get(answersFor(t, ""), "load"), "records"))
 	if len(records) < 2 {
 		t.Fatal("the recorded answers hold fewer than two runs to put in order")
@@ -355,8 +343,6 @@ func TestRunsLoadInTheOrderOfTheirFileNames(t *testing.T) {
 	for _, record := range slices.Backward(records) {
 		key := js.String(get(record, "key"))
 
-		// The recording also holds keys that must never become a file name, such as one that
-		// climbs out of the folder: those are not what this test is about, and are not written.
 		if !strings.HasPrefix(key, "PROJ-") {
 			continue
 		}
@@ -382,8 +368,6 @@ func TestRecordsReadAndSavedMatchTheRecordedAnswers(t *testing.T) {
 	load := get(answersFor(t, ""), "load")
 	made := newWorldFiles(t, listOf(get(load, "records")))
 
-	// The recording lists the runs in the order its filesystem listed their files, which is not
-	// the order of another's, so the runs are compared by key.
 	same(t, "snapshot", byKey(runsOf(t, made.work)), byKey(get(load, "snapshot")))
 
 	made.setClock(clock0 + 99)
@@ -391,9 +375,6 @@ func TestRecordsReadAndSavedMatchTheRecordedAnswers(t *testing.T) {
 	same(t, "files", made.files(), get(load, "files"))
 }
 
-// newWorldFiles is a world whose runs folder holds records, plus the files the recorder added
-// once the runs were read: one that is not JSON, one that is an array, and one that is not a
-// run's.
 func newWorldFiles(t *testing.T, records []any) *world {
 	t.Helper()
 

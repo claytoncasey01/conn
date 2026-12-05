@@ -13,7 +13,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/openwork"
 )
 
-// makeClone is the recorder's stand-in clone of acme/widgets under base.
 func makeClone(t *testing.T, base string) string {
 	t.Helper()
 
@@ -32,9 +31,6 @@ func makeClone(t *testing.T, base string) string {
 	return clone
 }
 
-// sequenced answers the helper runs as the recorder's fakes did, in the order they were made:
-// every reader's call (and the progress and denials it reports) in turn, then their answers in
-// the same order, each once the one before has been taken in.
 func (w *world) sequenced(order []string, given map[string]any) {
 	readers := 0
 
@@ -104,7 +100,6 @@ func stringsOf(list []any) []string {
 	return out
 }
 
-// count is the number of calls of a kind so far.
 func (w *world) count(kind string) int {
 	count := 0
 
@@ -185,13 +180,10 @@ func research(t *testing.T, base, clone string, item any) {
 	same(t, "snapshot", runsOf(t, made.work), get(item, "snapshot"))
 }
 
-// openedOK is whether cmux opened the session in this case: the recorder's choice shows in the
-// calls only through the log, so it is read from there.
 func openedOK(item any) bool {
 	return !strings.Contains(js.Stringify(get(item, "files")), "Could not open a cmux workspace")
 }
 
-// indexIn is the case's number, from its worktree's name.
 func indexIn(item any) int {
 	worktree := text(get(item, "wt"))
 	number, _ := strconv.Atoi(worktree[strings.LastIndex(worktree, "-")+1:])
@@ -321,7 +313,6 @@ func startCase(t *testing.T, base, clone string, index int, item any) {
 	_ = clone
 }
 
-// reordered is object with key first.
 func reordered(object *js.Object, key string) *js.Object {
 	out := js.NewObject()
 	value, _ := object.Get(key)
@@ -337,9 +328,6 @@ func reordered(object *js.Object, key string) *js.Object {
 	return out
 }
 
-// loneSurrogates are the run files with the half of an emoji a cut left (the recorded file
-// writes it as \ud83d) as U+FFFD, which is what Go's strings hold in its place: the one known
-// difference (see js.Cut).
 func loneSurrogates(files any) any {
 	out := js.NewObject()
 

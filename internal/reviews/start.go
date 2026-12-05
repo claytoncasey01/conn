@@ -14,7 +14,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// The HTTP codes the Reviews API answers with.
 const (
 	codeBadRequest = 400
 	codeNotFound   = 404
@@ -48,8 +47,6 @@ func okReply(fields ...any) Reply {
 	return Reply{Code: codeOK, Body: body}
 }
 
-// prNumber is a positive safe integer from a number or from a string of plain digits (not
-// '12abc', '1e3', '0x7', ' 7'); false otherwise.
 func prNumber(value any) (int64, bool) {
 	if found, isText := value.(string); isText {
 		if !plainDigits.MatchString(found) {
@@ -62,9 +59,7 @@ func prNumber(value any) (int64, bool) {
 	return safeInteger(value)
 }
 
-// Start is REVIEW pressed for PR number of repo (as the request sent them), on model, with the
-// advisor the request chose (nil for the settings'): it refuses before any git or cmux call, else
-// launches. An error only for a program fault (a 500).
+// Start is REVIEW pressed for a PR: it refuses before any call, else launches.
 func (r *Reviews) Start(ctx context.Context, repo, number, model, chosenAdvisor any) (
 	Reply, error,
 ) {
@@ -101,7 +96,6 @@ func (r *Reviews) Start(ctx context.Context, repo, number, model, chosenAdvisor 
 }
 
 // PicksProblem is what is wrong with a press's model and advisor, both at once, "" for nothing.
-// My PRs' presses send the same two picks, so it is shared with them.
 func PicksProblem(isModel, isAdvisor bool) string {
 	problems := []string{}
 
@@ -116,7 +110,6 @@ func PicksProblem(isModel, isAdvisor bool) string {
 	return strings.Join(problems, "; ")
 }
 
-// picks are the models a press chose: the session's, and its advisor's ("" for the settings').
 type picks struct {
 	model   string
 	advisor string
@@ -147,7 +140,6 @@ func (r *Reviews) startDry(key string, number int64) (Reply, error) {
 	return bad(codeNotFound, "that PR is not in the list"), nil
 }
 
-// launchable is a PR REVIEW may start on, with what the launch needs.
 type launchable struct {
 	pr    *PR
 	row   *Row
@@ -168,8 +160,6 @@ func (r *Reviews) start(ctx context.Context, key string, number int64, chosen pi
 		return reply, nil
 	}
 
-	// A launch that cannot be saved is lost at the next restart: its worktree is never swept and
-	// its session never closed.
 	if !r.writable {
 		return bad(codeBusy, r.notSaving()), nil
 	}
@@ -187,8 +177,6 @@ func (r *Reviews) start(ctx context.Context, key string, number int64, chosen pi
 	return r.launch(ctx, key, number, chosen, target)
 }
 
-// target is the PR a press names when it can be launched: listed now, searched at the last
-// poll, with a clone.
 func (r *Reviews) target(key string, current *settings.Settings) (launchable, *Reply) {
 	now := r.now()
 	pull, found := r.prs.Get(key)
@@ -235,7 +223,6 @@ func (r *Reviews) failedPatterns() []string {
 	return out
 }
 
-// refuseBeside refuses a second review beside one that is running, starting or being closed.
 func (r *Reviews) refuseBeside(key string, number int64, target launchable) (*Reply, error) {
 	base, err := r.names.ReviewName(target.pr.Repo, number, 0)
 	if err != nil {
@@ -252,8 +239,6 @@ func (r *Reviews) refuseBeside(key string, number int64, target launchable) (*Re
 	live := r.deps.Sessions()
 	digits := strconv.FormatInt(number, 10)
 
-	// Any folder: your own session under the name counts, so a second review never opens beside
-	// one.
 	if find(live, func(x *sessions.LiveSession) bool {
 		return r.names.IsReviewNameOf(x.Name, target.pr.Repo, number)
 	}) != nil {
@@ -262,8 +247,6 @@ func (r *Reviews) refuseBeside(key string, number int64, target launchable) (*Re
 		return &refusal, nil
 	}
 
-	// A review the version before this one started (named pr-<n> or pr-<n>-<k>, in
-	// reviews/pr-<n>/) is one of this number: it may be this PR's.
 	oldFolder := filepath.Join(r.dataDir(), "reviews", "pr-"+digits)
 	oldName := regexp.MustCompile(`^pr-` + digits + `(?:-\d+)?$`)
 
@@ -279,8 +262,6 @@ func (r *Reviews) refuseBeside(key string, number int64, target launchable) (*Re
 	return r.refuseRestart(key, target.entry), nil
 }
 
-// refuseRestart refuses a double click, and a second paid review beside one that is still
-// coming up (claude can take longer than restartMs to register its session).
 func (r *Reviews) refuseRestart(key string, entry *Entry) *Reply {
 	now := r.now()
 	recent := r.starting[key]
@@ -312,9 +293,6 @@ func (r *Reviews) refuseRestart(key string, entry *Entry) *Reply {
 	return r.refuseResuming(newest, now)
 }
 
-// refuseResuming refuses a second review beside an open launch while this launch of Conn
-// resumes its last quit's sessions, and until they have had the time to appear: its session may
-// be one the launch resumes, not yet registered. (One that is live is refused before, by name.)
 func (r *Reviews) refuseResuming(newest *Launch, now float64) *Reply {
 	if newest.ClosedAt != nil {
 		return nil
@@ -333,7 +311,6 @@ func (r *Reviews) refuseResuming(newest *Launch, now float64) *Reply {
 func (r *Reviews) launch(
 	ctx context.Context, key string, number int64, chosen picks, target launchable,
 ) (Reply, error) {
-	// The commit is known, or no re-review line is sent rather than a wrong one.
 	var sha *string
 
 	if last := mine(target.pr, *r.me); last != nil {
@@ -343,7 +320,6 @@ func (r *Reviews) launch(
 		}
 	}
 
-	// The re-review line goes in for a re-review, and for any launch after the first.
 	if !anyOf(target.row.State == StateRereview, len(target.entry.Launches) > 0) {
 		sha = nil
 	}
@@ -353,7 +329,6 @@ func (r *Reviews) launch(
 		return Reply{}, err
 	}
 
-	// Cleared however the launch ends, a panicking one too, so the PR is never left locked.
 	r.starting[key] = true
 	defer delete(r.starting, key)
 
@@ -368,8 +343,6 @@ func (r *Reviews) launch(
 	})
 
 	if !result.OK {
-		// The session did not start, or opens as a command: the worktree and the prompt are
-		// there, and the session the command opens is this launch's, tracked like any other.
 		if launchedByHand(result) {
 			r.recordLaunch(target, chosen.model, name, result, false)
 		}
@@ -387,8 +360,6 @@ func (r *Reviews) launch(
 	return reply, nil
 }
 
-// launchedByHand is a launch whose worktree is ready and whose session the person starts from the
-// command to paste.
 func launchedByHand(result LaunchResult) bool {
 	if result.ManualCommand == "" {
 		return false
@@ -397,15 +368,11 @@ func launchedByHand(result LaunchResult) bool {
 	return result.Worktree != ""
 }
 
-// recordLaunch records a launch; started is that its session really started.
 func (r *Reviews) recordLaunch(
 	target launchable, model, name string, result LaunchResult, started bool,
 ) {
 	launchedAt := r.now()
 
-	// A session that really started owns the worktree from here, and the earlier launches are
-	// retired. One launched by hand has started nothing yet: the earlier session keeps its
-	// tracking, and its close after the review, until one does.
 	for _, launch := range target.entry.Launches {
 		if !started {
 			break
@@ -416,8 +383,6 @@ func (r *Reviews) recordLaunch(
 		}
 	}
 
-	// The new review replaces the drafts of the earlier ones. One launched by hand sets them
-	// aside once its own draft is stored.
 	if started {
 		setAside(target.entry.Launches, SetAsideNewer)
 	}
@@ -432,8 +397,6 @@ func (r *Reviews) recordLaunch(
 	r.bump()
 }
 
-// failedReply is a launch's failure as the page shows it: the error, and the command to paste
-// when there is one.
 func failedReply(result LaunchResult) Reply {
 	reply := okReply("error", result.Error)
 	reply.Body.Set("ok", false)
@@ -445,8 +408,7 @@ func failedReply(result LaunchResult) Reply {
 	return reply
 }
 
-// PlaceLegacy puts an old review record the migration could not place under repo (the Settings
-// page asks), or every one (number is "all"). The repo must be allowed.
+// PlaceLegacy puts an old review record, or every one, under an allowed repo.
 func (r *Reviews) PlaceLegacy(number, repo any) (Reply, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

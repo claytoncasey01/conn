@@ -1,4 +1,3 @@
-// The Dock icon a theme means: the drawing its header uses, in its dark colors, and the bundle's own icon for Default.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -119,7 +118,6 @@ for (const [drawing, shapes] of drawings) {
     assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="1024" height="1024" viewBox="0 0 1024 1024">.*<\/svg>$/)
     assert.ok(svg.includes(shapes), 'the icon has drifted from brandMark.ts')
     assert.ok(svg.includes('color="#123456"'))
-    // Nothing is fetched: every url() names something in the icon itself
     assert.deepEqual([...svg.matchAll(/url\(([^)]*)\)/g)].filter((m) => !m[1].startsWith('#')), [])
     assert.ok(!/<script|href=/i.test(svg))
   })

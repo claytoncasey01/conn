@@ -10,13 +10,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// laterTicks is a few of the loop's ticks (600 ms each), for a snapshot read after the row has
-// gone.
 const laterTicks = 2 * time.Second
 
-// A hosted session a person ends on purpose leaves the list: a stop from its row, whether its
-// program still runs or has already ended by itself, and a close from Reviews. One that ends by
-// itself stays, ended, until then (TestAHostedSessionThatEndsCanNoLongerBeRepliedTo).
 func TestAHostedSessionEndedOnPurposeLeavesTheList(t *testing.T) {
 	t.Parallel()
 
@@ -47,8 +42,6 @@ func TestAHostedSessionEndedOnPurposeLeavesTheList(t *testing.T) {
 
 			waitRowGone(t, loop, hostedID)
 
-			// Ticks later, the row is still gone, and no row came back under the pid the
-			// program had, whatever its registry entry still says.
 			time.Sleep(testtime.Scaled(laterTicks))
 
 			got, _ := read(t, loop)
@@ -84,7 +77,6 @@ func closeFromReviews(t *testing.T, loop *sessions.Loop, rowID string, _ *progra
 	return loop.CloseWorkspace(t.Context(), rowID)
 }
 
-// waitRowGone waits, at most endShownWithin, until the snapshot has no row rowID.
 func waitRowGone(t *testing.T, loop *sessions.Loop, rowID string) {
 	t.Helper()
 

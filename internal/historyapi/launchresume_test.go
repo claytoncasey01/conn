@@ -20,8 +20,6 @@ import (
 
 const allowedRepo = "acme/widgets"
 
-// launchRig is an archive with one ended session in folder, and the deps of an API over it,
-// each of which a case may change before api builds it.
 type launchRig struct {
 	folder     string
 	transcript string
@@ -120,14 +118,11 @@ func TestResumeAtLaunchIsWhatResumeOpens(t *testing.T) {
 	}
 }
 
-// launchRefusal is a record ResumeAtLaunch refuses: arrange changes the rig and is the id and
-// folder to check.
 type launchRefusal struct {
 	name    string
 	arrange func(t *testing.T, rig *launchRig) (string, string)
 }
 
-// recordRefusals are records that name no session History holds as it is.
 func recordRefusals() []launchRefusal {
 	return []launchRefusal{
 		{"an id that is not a UUID", func(_ *testing.T, rig *launchRig) (string, string) {
@@ -142,7 +137,6 @@ func recordRefusals() []launchRefusal {
 	}
 }
 
-// stateRefusals are records of a session RESUME, or the allowlist, would not open now.
 func stateRefusals() []launchRefusal {
 	return []launchRefusal{
 		{"a repository off the allowlist", func(_ *testing.T, rig *launchRig) (string, string) {
@@ -185,8 +179,6 @@ func stateRefusals() []launchRefusal {
 	}
 }
 
-// folderRefusals are records whose folder has changed since the session ran so that a session
-// may not start in it by its path.
 func folderRefusals() []launchRefusal {
 	return []launchRefusal{
 		{"a folder that became a link", func(t *testing.T, rig *launchRig) (string, string) {
@@ -219,7 +211,6 @@ func folderRefusals() []launchRefusal {
 	}
 }
 
-// linkInPlace moves folder aside and puts a link to a new folder in its place.
 func linkInPlace(t *testing.T, folder string) {
 	t.Helper()
 
@@ -253,7 +244,6 @@ func TestResumeAtLaunchRefuses(t *testing.T) {
 	}
 }
 
-// removed is an arrangement that removes the path it names, then checks the good record.
 func removed(path func(rig *launchRig) string) func(t *testing.T, rig *launchRig) (string, string) {
 	return func(t *testing.T, rig *launchRig) (string, string) {
 		t.Helper()
@@ -267,8 +257,6 @@ func removed(path func(rig *launchRig) string) func(t *testing.T, rig *launchRig
 	}
 }
 
-// TestRESUMERefusesAFolderThatBecameALink: RESUME runs the same folder check as a launch, and
-// says what is wrong.
 func TestRESUMERefusesAFolderThatBecameALink(t *testing.T) {
 	t.Parallel()
 
@@ -294,8 +282,6 @@ func TestRESUMERefusesAFolderThatBecameALink(t *testing.T) {
 	}
 }
 
-// A session resumed at launch is not live until it registers: a RESUME meanwhile opens no
-// second one on the same conversation.
 func TestAResumeRightAfterTheLaunchsIsRefused(t *testing.T) {
 	t.Parallel()
 
@@ -322,7 +308,6 @@ func TestAResumeRightAfterTheLaunchsIsRefused(t *testing.T) {
 	}
 }
 
-// realTemp is a new folder by its real path, as claude records a session's folder.
 func realTemp(t *testing.T) string {
 	t.Helper()
 
@@ -331,8 +316,6 @@ func realTemp(t *testing.T) string {
 		t.Fatal(err)
 	}
 
-	// Private whatever the umask, as Conn's own folders are: a test folder another user could
-	// write would rightly be refused.
 	err = os.Chmod(folder, 0o700)
 	if err != nil {
 		t.Fatal(err)
@@ -341,14 +324,10 @@ func realTemp(t *testing.T) string {
 	return folder
 }
 
-// hRules are the rules the rig's folder is held to, as a review kind's worktree is.
 func hRules() []string {
 	return []string{"Bash(gh pr review:*)", "mcp__claude_ai_Slack__slack_send_message"}
 }
 
-// TestAResumedSessionIsHeldToItsKindsRules: a session in a folder Deps.Disallowed names rules
-// for (a review's or a self-review's worktree) is resumed with them ahead of the conversation,
-// by RESUME, at launch, and in the dry run's command; any other folder's session with none.
 func TestAResumedSessionIsHeldToItsKindsRules(t *testing.T) {
 	t.Parallel()
 
@@ -408,8 +387,6 @@ func TestAResumedSessionIsHeldToItsKindsRules(t *testing.T) {
 	}
 }
 
-// TestADryResumeShowsTheRulesInItsCommand: the dry run's command is the one a real RESUME runs,
-// the rules included.
 func TestADryResumeShowsTheRulesInItsCommand(t *testing.T) {
 	t.Parallel()
 

@@ -8,10 +8,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// The look can lay color under text: a card's wash, a glass card over the page, the backdrop's
-// pattern and orbs. tx and mu are measured over the worst of each: the strongest wash any card
-// paints (MaxWash of its state color) and the page where the pattern's line and the strongest
-// orb meet (an orb is at most MaxOrb of its hue).
+// MaxWash and MaxOrb are the strongest wash and orb a theme's colors paint.
 const (
 	MaxWash = 0.16
 	MaxOrb  = 0.22
@@ -19,19 +16,16 @@ const (
 	bloomShare  = 0.2
 	fixedPlaces = 2
 
-	// The least contrast text, muted text and the strong line need.
 	minTextContrast  = 4.5
 	minMutedContrast = 3
 	minLineContrast  = 1.5
 
-	// How strong an orb is, and how strongly the backdrop's pattern draws its line.
 	orbSoft      = 0.5
 	orbBright    = 1
 	patternLines = 0.09
 	patternDots  = 0.3
 )
 
-// The slots the gate measures by name.
 const (
 	slotBg    = "bg"
 	slotPanel = "panel"
@@ -43,23 +37,15 @@ const (
 	slotLine2 = "line2"
 )
 
-// The glass a card-fill of glass draws when a theme names none of its slots (tokens.ts
-// GLASS_DEFAULT): panel at 55% and no boost.
 const (
 	glassDefaultTint     = 0.55
 	glassDefaultSaturate = 1
 )
 
-// glassLight is what the look's light does in one mode (tokens.ts GLASS): how far the glass's
-// boost lifts or deepens the page behind it per unit past 1, and the most white the highlight
-// and the glow inside a card's edge lay under text.
 type glassLight struct{ tone, sheen, edgeGlow float64 }
 
-// maxGlassFilters is how many pages glassFilter gives for one: kept to 8 bits between its steps,
-// and carried through.
 const maxGlassFilters = 2
 
-// The light's numbers in each mode.
 const (
 	lightTone     = 0.06
 	lightSheen    = 0.32
@@ -79,7 +65,6 @@ func glassLightOf(mode string) glassLight {
 
 var varReference = regexp.MustCompile(`var\(--([a-z-]+)\)`)
 
-// minimum is the least contrast each measured token needs.
 func minimum(name string) float64 {
 	switch name {
 	case slotLine2:
@@ -91,7 +76,6 @@ func minimum(name string) float64 {
 	return minTextContrast
 }
 
-// pair is a token measured on a surface.
 type pair struct{ fg, on string }
 
 func pairs() []pair {
@@ -151,8 +135,7 @@ func withAlpha(color RGBA, share float64) RGBA {
 	return color
 }
 
-// CheckTheme parses and validates theme.json text and holds it to the contrast gate against
-// fallback (Default), which fills the slots it leaves out. The errors are empty when it passed.
+// CheckTheme parses theme.json text and holds it to the contrast gate against fallback.
 func CheckTheme(text string, context Context, fallback *Manifest) (Manifest, []string) {
 	manifest, errors := ParseManifest(text, context)
 	if len(errors) > 0 {
@@ -167,7 +150,7 @@ func CheckTheme(text string, context Context, fallback *Manifest) (Manifest, []s
 	return manifest, nil
 }
 
-// CheckContrast is the gate: one message per failing pair, naming the tokens. No waiver.
+// CheckContrast is the gate: one message per failing pair, naming the tokens.
 func CheckContrast(manifest, fallback *Manifest) []string {
 	variants := make([]*Variant, 0, 1+len(manifest.Accent.Variants))
 
@@ -196,8 +179,6 @@ func CheckContrast(manifest, fallback *Manifest) []string {
 	return out
 }
 
-// fallbackTokens are the fallback's tokens for mode; a missing mode reads its other one, so a
-// one-mode Default still backs a theme.
 func fallbackTokens(fallback *Manifest, mode string) Tokens {
 	for _, name := range []string{mode, ModeDark, ModeLight} {
 		tokens, ok := fallback.ModeTokens(name)
@@ -209,9 +190,7 @@ func fallbackTokens(fallback *Manifest, mode string) Tokens {
 	return nil
 }
 
-// merged is the fallback's tokens under the theme's own and the variant's, with each derived
-// slot the theme leaves unset painted from the theme's own values (edge is its mu), not the
-// fallback's literal.
+// Derived slots the theme leaves unset are painted from its own values, not the fallback's.
 func merged(base, own Tokens, variant *Variant) map[string]string {
 	tokens := map[string]string{}
 
@@ -258,7 +237,6 @@ func setBy(own Tokens, variant *Variant, slot string) bool {
 	return variantSets
 }
 
-// resolve fills each var(--name) in form from tokens, and is false when one is unset.
 func resolve(form string, tokens map[string]string) (string, bool) {
 	for _, match := range varReference.FindAllStringSubmatch(form, -1) {
 		_, ok := tokens[match[1]]
@@ -274,8 +252,6 @@ func resolve(form string, tokens map[string]string) (string, bool) {
 	}), true
 }
 
-// surfaces are the opaque colors text sits on: bg over the mode's floor, panel on bg, raise on
-// panel, ac on bg. Each is false when it cannot be painted.
 type surfaces struct {
 	bg, panel, raise, ac             RGBA
 	hasBg, hasPanel, hasRaise, hasAc bool
@@ -379,7 +355,6 @@ func ratioProblem(where, fg, on string, ratio float64) string {
 		":1, needs at least " + js.Number(minimum(fg)) + ":1"
 }
 
-// look measures tx and mu over the layers the look lays under text.
 type look struct {
 	tokens map[string]string
 	where  string
@@ -389,7 +364,6 @@ type look struct {
 	out    []string
 }
 
-// check measures tx and mu over the worst of ons.
 func (l *look) check(ons []RGBA, what string) {
 	for _, measured := range []struct {
 		name string
@@ -406,7 +380,6 @@ func (l *look) check(ons []RGBA, what string) {
 	}
 }
 
-// hue reads a layer's hue, saying so when it is set but cannot be painted.
 func (l *look) hue(name string) (RGBA, bool) {
 	color, ok := l.read(name)
 	if ok {
@@ -422,7 +395,6 @@ func (l *look) hue(name string) (RGBA, bool) {
 	return RGBA{}, false
 }
 
-// share is a 0 to 1 token as Math.min(1, Math.max(0, Number(t[slot] ?? 0) || 0)) reads it.
 func (l *look) share(slot string) float64 {
 	value, ok := l.tokens[slot]
 	if !ok {
@@ -475,7 +447,6 @@ func lookContrast(tokens map[string]string, mode, where string, read func(string
 	return measure.out
 }
 
-// washes measures the strongest wash of each hue over ons, and returns every washed fill.
 func (l *look) washes(ons []RGBA) []RGBA {
 	var cards []RGBA
 
@@ -497,8 +468,6 @@ func (l *look) washes(ons []RGBA) []RGBA {
 	return cards
 }
 
-// glass measures panel at glass-tint over each page, which the glass boosts by glass-saturate
-// and lifts or deepens by its mode's tone, and returns those fills.
 func (l *look) glass(pages []RGBA, light glassLight) []RGBA {
 	panel, painted := l.read(slotPanel)
 	if !painted {
@@ -521,8 +490,6 @@ func (l *look) glass(pages []RGBA, light glassLight) []RGBA {
 	return glassed
 }
 
-// light measures tx and mu over every card fill under the glow inside its edge and the
-// highlight, both white, at their strongest.
 func (l *look) light(cards []RGBA, light glassLight) {
 	edgeLight := float64(l.amount("glass-edge", 0) * light.edgeGlow)
 	sheen := float64(l.amount("card-sheen", 0) * light.sheen)
@@ -540,7 +507,6 @@ func (l *look) light(cards []RGBA, light glassLight) {
 	l.check(lit, "a card under its edge light and highlight")
 }
 
-// amount is a number slot as the look reads it, or fallback when the theme leaves it out.
 func (l *look) amount(slot string, fallback float64) float64 {
 	value, ok := l.tokens[slot]
 	if !ok {
@@ -555,8 +521,6 @@ func (l *look) amount(slot string, fallback float64) float64 {
 	return number
 }
 
-// pages is the page as text and see-through layers find it: plain, all over the wallpaper, and
-// where the pattern's line and each orb are strongest over each of those.
 func (l *look) pages(page RGBA) []RGBA {
 	bases := append([]RGBA{page}, l.wallpaper(page)...)
 
@@ -609,15 +573,12 @@ func (l *look) pages(page RGBA) []RGBA {
 	return pages
 }
 
-// layers are what the backdrop lays over the page at its strongest: an orb, when there are
-// orbs, and the pattern's line.
 type layers struct {
 	orb    RGBA
 	hasOrb bool
 	line   RGBA
 }
 
-// strongestPages is each base under the backdrop's layers.
 func strongestPages(bases []RGBA, over layers) []RGBA {
 	strongest := make([]RGBA, 0, len(bases))
 
@@ -633,8 +594,6 @@ func strongestPages(bases []RGBA, over layers) []RGBA {
 	return strongest
 }
 
-// wallpaper is the page at each of the wallpaper's samples, measured as the page text finds it,
-// or none when the theme draws no wallpaper.
 func (l *look) wallpaper(page RGBA) []RGBA {
 	strength := l.amount("wallpaper-strength", 0)
 	if strength <= 0 {

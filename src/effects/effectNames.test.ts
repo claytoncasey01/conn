@@ -1,7 +1,3 @@
-// The effect names live in three places: the validator's list (KNOWN_EFFECTS), the registry (one module per effect) and
-// the themes that name them. This keeps the three in step: a typo in a theme is refused when it loads, and a name added
-// to one list without the others fails here. The registry is built the way Vite builds it, from the files in this folder
-// (Bun has no import.meta.glob, so the registry itself is empty under test).
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -11,12 +7,10 @@ import { validateManifest } from '../lib/theme/validate.ts'
 import { buildRegistry } from './lib/build.ts'
 import { createEffectsHost } from './lib/host.ts'
 
-// Named by a theme and accepted by the validator on purpose, with no module: docs/themes.md reserves the name
 const NO_MODULE = ['glow']
 
 const dir = import.meta.dirname
 const repo = new URL('../../', import.meta.url).pathname
-// the shipped themes and the gallery's seed themes
 const THEME_DIRS = ['themes/', 'gallery-seed/']
 
 async function realRegistry() {
@@ -32,7 +26,6 @@ test('the registry and KNOWN_EFFECTS name the same effects, apart from the reser
   const registry = await realRegistry()
   assert.ok(Object.keys(registry).length >= 4, 'the folder scan found the effects')
   assert.deepEqual(names(Object.keys(registry)), names(KNOWN_EFFECTS.filter((n) => !NO_MODULE.includes(n))))
-  // the allowance is not a back door: a reserved name with a module of its own would belong in both
   for (const n of NO_MODULE) assert.ok(KNOWN_EFFECTS.includes(n), `${n} is allowed to lack a module but is not in KNOWN_EFFECTS`)
   for (const n of NO_MODULE) assert.ok(!Object.hasOwn(registry, n), `${n} has a module now: drop it from NO_MODULE`)
 })
@@ -55,7 +48,6 @@ test('every effect a theme in themes/ or gallery-seed/ names is in KNOWN_EFFECTS
       assert.ok(Object.hasOwn(registry, e.name) || NO_MODULE.includes(e.name), `${dir} names ${e.name}, which has no module`)
     }
   }
-  // the scan reads real manifests: the shipped themes use these
   for (const n of ['rain', 'scanlines', 'vignette', 'flicker']) assert.ok(named.includes(n), `no theme names ${n}`)
 })
 
@@ -74,7 +66,6 @@ test('a typo in an effect name is refused when the theme loads, naming it and th
     assert.match(r.errors[0], /is not a known effect/)
     for (const n of KNOWN_EFFECTS) assert.ok(r.errors[0].includes(n), `the refusal lists ${n}`)
   }
-  // case matters, and so does a name that is no string
   for (const bad of ['Rain', 'rain ', '', 'toString', '__proto__']) {
     assert.equal(validateManifest(theme([{ name: bad }]), { source: 'user', builtinIds: new Set() }).ok, false, JSON.stringify(bad))
   }

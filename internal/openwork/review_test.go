@@ -7,15 +7,12 @@ import (
 	"github.com/claytoncasey01/conn/internal/prstatus"
 )
 
-// When the ticket moves to review, and when a run counts as merged: both read only the record.
-
 func TestTheReviewMoveIsDueAsTheSettingSays(t *testing.T) {
 	t.Parallel()
 
 	rows := []struct {
-		name   string
-		policy string
-		// opened are the legs with a PR, withCommits the legs with commits or a PR.
+		name                string
+		policy              string
 		opened, withCommits int
 		moved               bool
 		want                bool
@@ -43,7 +40,6 @@ func TestTheReviewMoveIsDueAsTheSettingSays(t *testing.T) {
 	}
 }
 
-// legWith is a leg whose PR is in state ("" no PR, "none" a PR not read yet), with ahead commits.
 func legWith(state string, ahead float64) *openwork.Leg {
 	leg := &openwork.Leg{Repo: "acme/widgets", Ahead: ahead}
 

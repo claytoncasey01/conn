@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// The icon is written whole over the one before, in a folder made for it that only this user
-// can open, with nothing left beside it.
 func TestWriteIconReplacesTheIconWhole(t *testing.T) {
 	t.Parallel()
 

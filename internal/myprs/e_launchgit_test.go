@@ -18,20 +18,12 @@ import (
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
-// Launch against real git, a bare origin and its clones in
-// a temp folder, so nothing reaches the network; cmux is a fake that only records. The fakes of
-// e_launch_test.go answer whatever sha a test hands them: only real git can put a reused
-// worktree ahead of the PR's head.
-
-// eGitEnv is git with no global or system config, so a signing or hook setting of this machine
-// never reaches a test.
 func eGitEnv() []string {
 	return append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t",
 		"GIT_COMMITTER_EMAIL=t@t")
 }
 
-// eRunGit runs git in dir; a failure's error is git's stderr, as the launch's git gives it.
 func eRunGit(ctx context.Context, dir string, args ...string) (string, error) {
 	var stdout, stderr bytes.Buffer
 
@@ -49,7 +41,6 @@ func eRunGit(ctx context.Context, dir string, args ...string) (string, error) {
 	return stdout.String(), nil
 }
 
-// eMustGit runs git in dir and answers what it printed, trimmed.
 func eMustGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 
@@ -73,17 +64,12 @@ func eCommit(t *testing.T, dir, file string) {
 	eMustGit(t, dir, "commit", "-qm", file)
 }
 
-// eGitWorld is a bare origin with a branch feat, a seed clone that pushes to it, the clone web
-// the launches use, and the names of the workspaces opened.
 type eGitWorld struct {
 	seed, clone, data string
 	mu                sync.Mutex
 	opens             []string
 }
 
-// eNewGitWorld sets the world up. narrow clones once main and feat are on origin, then narrows
-// the clone's fetch refspec to main: its origin/feat is the clone's, and neither a plain fetch
-// of feat nor a push to it moves it.
 func eNewGitWorld(t *testing.T, narrow bool) *eGitWorld {
 	t.Helper()
 
@@ -158,7 +144,6 @@ func (w *eGitWorld) deps() reviews.LaunchDeps {
 	}
 }
 
-// round launches round of acme/web#12 from branch feat.
 func (w *eGitWorld) round(t *testing.T, round float64) myprs.LaunchResult {
 	t.Helper()
 
@@ -173,14 +158,12 @@ func (w *eGitWorld) round(t *testing.T, round float64) myprs.LaunchResult {
 	})
 }
 
-// originHead is origin/feat as the clone has it.
 func (w *eGitWorld) originHead(t *testing.T) string {
 	t.Helper()
 
 	return eMustGit(t, w.clone, "rev-parse", "origin/feat")
 }
 
-// prHead is the PR's head as origin has it, not as the clone remembers it.
 func (w *eGitWorld) prHead(t *testing.T) string {
 	t.Helper()
 
@@ -189,7 +172,6 @@ func (w *eGitWorld) prHead(t *testing.T) string {
 	return sha
 }
 
-// firstRound launches round 1 and checks it went.
 func (w *eGitWorld) firstRound(t *testing.T) myprs.LaunchResult {
 	t.Helper()
 
@@ -211,7 +193,6 @@ func TestELaunchGitRefusesAWorktreeAheadOfOrigin(t *testing.T) {
 		t.Errorf("round 1 at %s", first.HeadSha)
 	}
 
-	// Round 1's session commits a fix and is closed before it pushes.
 	eCommit(t, first.Worktree, "b")
 	local := eMustGit(t, first.Worktree, "rev-parse", "HEAD")
 
@@ -255,7 +236,6 @@ func TestELaunchGitReusesAWorktree(t *testing.T) {
 	tests := []struct {
 		name   string
 		narrow bool
-		// pushed is the round's own push of a fix; else a push from elsewhere.
 		pushed bool
 	}{
 		{"pushed", false, true},
@@ -315,9 +295,6 @@ func eCheckReused(t *testing.T, world *eGitWorld, first, second myprs.LaunchResu
 	}
 }
 
-// TestALaunchRemovesARepliesFileTheBranchCommitted: a PR branch that commits .conn/replies.json
-// (a link to a file that changes often would end every round at once) has it removed before the
-// session starts, and what the link pointed to is left as it was.
 func TestALaunchRemovesARepliesFileTheBranchCommitted(t *testing.T) {
 	t.Parallel()
 

@@ -19,10 +19,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// stopWait bounds the wait for a started server to stop and let its folder go.
 const stopWait = 3 * time.Second
 
-// pollEvery is how often a test reads the lock file while it waits.
 const pollEvery = 10 * time.Millisecond
 
 func TestStart(t *testing.T) {
@@ -77,9 +75,6 @@ func checkAnswersAndPublishes(t *testing.T, env map[string]string) {
 	checkTheTerminalsAreServed(t, server)
 }
 
-// checkTheTerminalsAreServed checks that the terminal route is the hosted sessions' WebSocket,
-// behind the secret: a request with the secret that is no handshake is asked to upgrade, and one
-// without the secret is refused before that.
 func checkTheTerminalsAreServed(t *testing.T, server *app.Server) {
 	t.Helper()
 
@@ -108,8 +103,6 @@ func checkTheTerminalsAreServed(t *testing.T, server *app.Server) {
 	}
 }
 
-// checkTheSecretIsAskedFor checks that the API answers only with the secret the server published
-// in the lock file.
 func checkTheSecretIsAskedFor(t *testing.T, server *app.Server, holder instance.Holder) {
 	t.Helper()
 
@@ -219,8 +212,6 @@ func checkStopsOnCancel(t *testing.T, env map[string]string) {
 	folderReleased(t, env["CONN_DATA"])
 }
 
-// environment is one Conn's: its own data folder, home and page bundle, on a port the system
-// picks.
 func environment(t *testing.T) map[string]string {
 	t.Helper()
 
@@ -236,7 +227,6 @@ func environment(t *testing.T) map[string]string {
 	}
 }
 
-// start starts a Conn on env, and stops it before the test's folders are removed.
 func start(t *testing.T, env map[string]string) *app.Server {
 	t.Helper()
 
@@ -282,9 +272,6 @@ func statusOf(t *testing.T, url string) int {
 	return response.StatusCode
 }
 
-// folderReleased fails the test unless the data folder is free within stopWait. A lock lasts
-// until every copy of its file descriptor is closed, and a process another parallel test is
-// starting holds a copy between fork and exec, so the folder can read as held for a moment.
 func folderReleased(t *testing.T, dataDir string) {
 	t.Helper()
 

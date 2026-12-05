@@ -13,7 +13,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// fileOf is a recorded version 2 file as Go holds it, read the way ReadFile reads one.
 func fileOf(t *testing.T, value any) *reviews.File {
 	t.Helper()
 
@@ -54,8 +53,6 @@ func TestStoreFilesMatchTheRecording(t *testing.T) {
 	}
 }
 
-// migrateContext is the recorded migration's context: its origins, and its answers to exists in
-// the order they were asked.
 func migrateContext(row any) reviews.MigrateContext {
 	answersLeft := items(get(row, "exists"))
 	origins := get(row, "origins")
@@ -134,7 +131,6 @@ func keyChecks(t *testing.T, data *js.Object) {
 	}
 }
 
-// scriptedGh answers each gh call with the next recorded step, and keeps the calls.
 type scriptedGh struct {
 	steps []any
 	calls [][]string
@@ -181,8 +177,6 @@ func TestGraphQLCallsMatchTheRecording(t *testing.T) {
 	}
 }
 
-// keptError is an error from the package under test, kept word for word: the check compares its
-// text with the recorded one.
 type keptError struct {
 	err error
 }
@@ -191,7 +185,6 @@ func (e *keptError) Error() string { return e.err.Error() }
 
 func (e *keptError) Unwrap() error { return e.err }
 
-// kept wraps err without changing its text; nil stays nil.
 func kept(err error) error {
 	if err == nil {
 		return nil

@@ -1,8 +1,5 @@
 package reviews_test
 
-// What the Settings cards learn from Reviews (the module status), and a reviews.json that could
-// not be opened for writing.
-
 import (
 	"slices"
 	"strings"
@@ -15,7 +12,6 @@ import (
 const cSignedOutLine = "slack failing: Slack is signed out: sign in to the claude.ai Slack " +
 	"connector"
 
-// cLast is the last record.
 func cLast(fakes *world) string { return cLastRecord(fakes, func(string) bool { return true }) }
 
 func TestOrchCPollRecordsHowGitHubAnswered(t *testing.T) {
@@ -175,7 +171,6 @@ func TestOrchCReadingWhatAChannelScanFoundRecordsHowGitHubAnswered(t *testing.T)
 			})
 			tab.Tick()
 			tab.Settle()
-			// The DM scan of the same tick ends while the scan's read is out.
 			tab.Tick()
 			reads.reached(t)
 			cWaitFor(t, "the DM scan", cRecorded(fakes, "slack ok: Reviews scanned your Slack DMs"))
@@ -190,7 +185,6 @@ func TestOrchCReadingWhatAChannelScanFoundRecordsHowGitHubAnswered(t *testing.T)
 	}
 }
 
-// cRecorded is whether Reviews told the Settings cards line.
 func cRecorded(fakes *world, line string) func() bool {
 	return func() bool { return slices.Contains(cRecords(fakes), line) }
 }

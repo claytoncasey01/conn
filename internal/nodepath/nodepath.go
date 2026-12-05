@@ -1,6 +1,4 @@
-// Package nodepath is Node's posix path functions where they differ from Go's: a trailing slash is
-// kept by Normalize and ignored by Dir and Base, an empty path is "" to Base and "." to Dir. The
-// folders a record names are compared by these rules.
+// Package nodepath is Node's posix path functions where they differ from Go's.
 package nodepath
 
 import (
@@ -76,8 +74,7 @@ func Normalize(name string) string {
 	return clean
 }
 
-// Resolve is path.resolve(base, name): name when it is absolute, else name under base,
-// cleaned, with no trailing slash.
+// Resolve is path.resolve(base, name): name under base, cleaned, with no trailing slash.
 func Resolve(base, name string) string {
 	if filepath.IsAbs(name) {
 		return filepath.Clean(name)

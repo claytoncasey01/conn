@@ -10,7 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/update"
 )
 
-// longTag is a release tag of the version shape that is exactly size bytes long.
 func longTag(size int) string {
 	const prefix = "v1.2.3-"
 
@@ -136,7 +135,6 @@ func TestEnabled(t *testing.T) {
 		{"no", false},
 		{"none", false},
 		{"Disabled", false},
-		// The whitespace config's tests wrap its off values in.
 		{" off\n", false},
 		{" 0 ", false},
 		{"\tdisabled\n", false},
@@ -155,8 +153,6 @@ func TestEnabled(t *testing.T) {
 	}
 }
 
-// The off values are config.ThemeIndexOff's, so one list of words turns off every switch. The
-// package keeps its own copy because it imports only the standard library.
 func TestEnabledOffValuesAreConfigs(t *testing.T) {
 	t.Parallel()
 
@@ -166,7 +162,6 @@ func TestEnabledOffValuesAreConfigs(t *testing.T) {
 		}
 	}
 
-	// The reverse: every word this package turns the check off by is config's.
 	for _, word := range update.OffValues() {
 		if !slices.Contains(config.ThemeIndexOff(), word) {
 			t.Errorf("%q turns the check off here and is not one of config's off values", word)

@@ -1,5 +1,4 @@
-// Package transcript reads Claude Code's transcripts: JSONL files that grow while a session
-// runs, read by byte offset so only the lines appended since the last read are ever parsed.
+// Package transcript reads Claude Code's transcripts, JSONL files that grow while a session runs.
 package transcript
 
 import (
@@ -12,20 +11,15 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// chunkBytes is the most one read call takes from the file.
 const chunkBytes = 4 << 20
 
 // Tail reads a growing JSONL file by byte offset.
 type Tail struct {
-	path   string
-	offset int64
-	// rest is a partial last line, held until it is completed.
-	rest []byte
-	// missing is set when the file could not be opened at the last read: nothing more can be
-	// consumed, so a replay loop must end.
+	path    string
+	offset  int64
+	rest    []byte
 	missing bool
 
-	// Size and ModTimeMs are the file's size and modification time (Unix ms) at the last read.
 	Size      int64
 	ModTimeMs float64
 }
@@ -38,8 +32,7 @@ func NewTail(path string) *Tail {
 // Path is the file the tail reads.
 func (t *Tail) Path() string { return t.path }
 
-// AtEnd is whether everything up to the size seen at the last read has been consumed. A held
-// partial last line is not pending work.
+// AtEnd is whether everything up to the size seen at the last read has been consumed.
 func (t *Tail) AtEnd() bool {
 	if t.missing {
 		return true
@@ -48,12 +41,10 @@ func (t *Tail) AtEnd() bool {
 	return t.offset >= t.Size
 }
 
-// ReadAll is every complete line appended since the last read, parsed (js.Parse). A bad or
-// partial line is skipped.
+// ReadAll is every complete line appended since the last read, parsed (js.Parse).
 func (t *Tail) ReadAll() []any { return t.Read(math.MaxInt64) }
 
-// Read is as ReadAll, but stops after about maxBytes bytes, so a caller can yield between calls
-// and loop until AtEnd.
+// Read is as ReadAll, but stops after about maxBytes bytes.
 func (t *Tail) Read(maxBytes int64) []any {
 	file, err := os.Open(t.path)
 	if err != nil {
@@ -113,7 +104,6 @@ func (t *Tail) consume(file io.ReaderAt, maxBytes int64) []any {
 	return lines
 }
 
-// split adds data to the held partial line and parses every complete line in it.
 func (t *Tail) split(data []byte) []any {
 	if len(t.rest) > 0 {
 		data = append(t.rest, data...)

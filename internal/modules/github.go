@@ -12,49 +12,36 @@ import (
 )
 
 const (
-	// authTimeout stops `gh auth status`.
-	authTimeout = 15 * time.Second
-	// maxAuthBytes caps what `gh auth status` may print.
+	authTimeout  = 15 * time.Second
 	maxAuthBytes = 256 << 10
 )
 
 var (
-	// login is a GitHub login (an Enterprise Managed User's has an underscore).
-	login = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$`)
-	// accountHead is an account's first line: a check mark or a cross, then what it says.
+	// A GitHub login; an Enterprise Managed User's has an underscore.
+	login       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$`)
 	accountHead = regexp.MustCompile(
 		`^(\x{2713}|\x{2714}|X|\x{2717}|x)[` + js.SpaceClass + `]+([^\n\r\x{2028}\x{2029}]*)$`)
-	// accountName is the login in "account jane" or, in older versions, "as jane".
 	accountName = regexp.MustCompile(`(?:account|as) ([^` + js.SpaceClass + `]+)`)
-	// activeLine is an account's "Active account: true" line.
-	activeLine = regexp.MustCompile(
+	activeLine  = regexp.MustCompile(
 		`(?i)^-?[` + js.SpaceClass + `]*Active account:[` + js.SpaceClass + `]*(true|false)`)
-	// factLine is a line under an account that is a fact about it, not a reason.
 	factLine = regexp.MustCompile(`(?i)^-?[` + js.SpaceClass + `]*(?:` +
 		`(?:Active account|Git operations protocol|Token(?: scopes)?):|` +
 		`To re-authenticate|To (?:log in|authenticate))`)
-	// leadingDash is the "- " that starts a line under an account.
 	leadingDash = regexp.MustCompile(`^-[` + js.SpaceClass + `]*`)
-	// hostLine is a line that is only a host name: the header gh prints above its accounts.
-	hostLine = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}$`)
-	// symbolsOnly is a line with no letter, digit or underscore.
+	hostLine    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}$`)
 	symbolsOnly = regexp.MustCompile(`^\W*$`)
-	// notSignedIn is gh saying no account is signed in.
 	notSignedIn = regexp.MustCompile(`(?i)not logged in|not logged into`)
-	// tokenWord is a token-shaped word: it never reaches the card, whatever gh printed around it.
+	// A token-shaped word never reaches the card, whatever gh printed around it.
 	tokenWord = regexp.MustCompile(
 		`\b(?:gh[opusr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{8,})\b`)
 )
 
-// AuthRun is how one `gh auth status` ended. Some gh versions print to stdout and some to stderr,
-// so both are kept.
+// AuthRun is how one `gh auth status` ended.
 type AuthRun struct {
-	// Exited is false when the process was killed or never started; Code is its exit code.
-	Exited bool
-	Code   int
-	Out    string
-	Err    string
-	// SpawnError is set when the process never ran: "ENOENT" for a missing gh.
+	Exited     bool
+	Code       int
+	Out        string
+	Err        string
 	SpawnError string
 }
 
@@ -84,29 +71,22 @@ func GhAuthStatus(ctx context.Context) AuthRun {
 	return ended
 }
 
-// active is what an account's "Active account" line said.
 type active int
 
 const (
-	// activeUnknown is a gh version that prints no such line.
 	activeUnknown active = iota
 	activeYes
 	activeNo
 )
 
-// account is one account `gh auth status` lists.
 type account struct {
-	ok bool
-	// login is "" when the line names none, or one that is not a valid login.
+	ok     bool
 	login  string
 	active active
-	// why is the first line under it that says why it does not work.
-	why string
+	why    string
 }
 
-// accounts are the accounts `gh auth status` lists, in both layouts: "✓ Logged in to HOST
-// account NAME (store)" with an "Active account" line (multi-account gh), and "✓ Logged in to
-// HOST as NAME (store)" or "X HOST: authentication failed" (older gh).
+// gh prints "account NAME" with an "Active account" line, or in older versions "as NAME".
 func accounts(text string) []account {
 	found := []account{}
 
@@ -156,8 +136,6 @@ func newAccount(mark, rest string) account {
 	return account{ok: works, login: named, active: activeUnknown, why: why}
 }
 
-// describe reads one line under an account: its "Active account" line, or the first reason it
-// does not work.
 func describe(current *account, line string) {
 	if match := activeLine.FindStringSubmatch(line); match != nil {
 		current.active = activeNo
@@ -187,8 +165,7 @@ func describe(current *account, line string) {
 	current.why += ": " + leadingDash.ReplaceAllLiteralString(line, "")
 }
 
-// LoginFrom is the signed-in login `gh auth status` reports ("Logged in to github.com account
-// jane", or "as jane" in older versions), only when it is a valid login; "" otherwise.
+// LoginFrom is the signed-in login `gh auth status` reports, only when it is a valid login.
 func LoginFrom(text string) string {
 	for _, found := range accounts(text) {
 		if !found.ok {
@@ -203,10 +180,7 @@ func LoginFrom(text string) string {
 	return ""
 }
 
-// GitHubProbe is `gh auth status`. The active account decides: exit 0 is signed in, and so is a
-// nonzero exit while the active account has its check mark (a second, stale account is what
-// makes gh exit 1). Only a parsed login, a fixed sentence or one cleaned line about the failing
-// account is shown, never the raw output: it holds the host header and token lines.
+// GitHubProbe is `gh auth status`.
 func GitHubProbe(runner AuthRunner) Probe {
 	return func(ctx context.Context) (ProbeResult, error) {
 		ended := runner(ctx)
@@ -222,7 +196,6 @@ func GitHubProbe(runner AuthRunner) Probe {
 	}
 }
 
-// liveAccount is the first working account that is not known to be inactive.
 func liveAccount(found []account) (account, bool) {
 	for _, candidate := range found {
 		if !candidate.ok {
@@ -301,8 +274,6 @@ func failedDetail(ended AuthRun, found []account, text string) string {
 	return detail
 }
 
-// failingAccount is the account that should have worked: the active one that failed, else the
-// first that failed.
 func failingAccount(found []account) account {
 	for _, candidate := range found {
 		if candidate.ok {
@@ -323,7 +294,6 @@ func failingAccount(found []account) account {
 	return account{}
 }
 
-// firstMeaningfulLine is the first line with a letter or digit that is not just a host name.
 func firstMeaningfulLine(text string) string {
 	for raw := range strings.SplitSeq(text, "\n") {
 		line := js.Trim(raw)

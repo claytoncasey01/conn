@@ -1,4 +1,3 @@
-// A run's terminal panel shows its own hosted session and no other: by id, else by name or folder only when one matches.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runTerminalSession } from './runTerminal.ts'

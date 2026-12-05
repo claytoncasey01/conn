@@ -9,17 +9,12 @@ import (
 	"github.com/claytoncasey01/conn/internal/myprs"
 )
 
-// The self-review round's summary: read from the replies file, kept on the launch, shown on the
-// row.
-
 const (
-	// fMaxSummaryUnits is the longest summary kept; the code's own limit is private.
 	fMaxSummaryUnits = 8000
 	fSummary         = "- Fixed the lost write: the lock was released early.\n" +
 		"- Left the retry: not this PR."
 )
 
-// fFile is a replies file holding summary and no thread entries.
 func fFile(summary string) *string {
 	data, err := json.Marshal(summary)
 	if err != nil {

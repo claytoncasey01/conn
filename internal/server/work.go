@@ -8,10 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/openwork"
 )
 
-// work answers Open work's routes, and is false for any other path: GET /api/work, and the
-// POSTs that change something outside this process, with the same guard as a session's stop.
-// While Open work is off none of them is there: after the guard and the size check, they answer
-// 404 with the reason.
 func (s *Server) work(w http.ResponseWriter, r *http.Request, urlPath string) bool {
 	if s.Work == nil {
 		return false

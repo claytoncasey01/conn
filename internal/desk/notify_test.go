@@ -10,11 +10,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/desk"
 )
 
-// notificationCasesFile holds the limits and cases the page's tests read too
-// (src/lib/nativeNotify.test.ts), so the page never sends what the app refuses.
 const notificationCasesFile = "../../testdata/notification-cases.json"
 
-// notificationCases is testdata/notification-cases.json.
 type notificationCases struct {
 	Limits struct {
 		Title int `json:"title"`
@@ -52,7 +49,6 @@ func readNotificationCases(t *testing.T) notificationCases {
 	return cases
 }
 
-// The limits in the shared file are the app's, so the page cuts its text to what the app takes.
 func TestNotificationLimitsMatchTheSharedCases(t *testing.T) {
 	t.Parallel()
 
@@ -100,12 +96,10 @@ func TestCheckNotificationSharedCases(t *testing.T) {
 	}
 }
 
-// Each field is held to its limit: at the limit it is shown, one character over it is refused.
 func TestCheckNotificationLimits(t *testing.T) {
 	t.Parallel()
 
 	fits := desk.Notification{Title: "t", Body: "b", Tag: "g", Href: "#/s/1"}
-	// A two-byte character, so the limit is shown to count characters, not bytes.
 	long := func(count int) string { return strings.Repeat("é", count) }
 	route := func(count int) string { return "#/" + strings.Repeat("a", count-len("#/")) }
 
@@ -157,7 +151,6 @@ func TestCheckNotificationLimits(t *testing.T) {
 	}
 }
 
-// Every problem is reported at once, not only the first.
 func TestCheckNotificationReportsEveryProblem(t *testing.T) {
 	t.Parallel()
 

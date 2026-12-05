@@ -16,8 +16,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// goldenSpec checks spec against testdata/name: the argv one argument a line as JSON, the
-// folder and the name. CONN_UPDATE_GOLDEN=1 rewrites it.
 func goldenSpec(t *testing.T, name string, spec pty.Spec) {
 	t.Helper()
 
@@ -47,8 +45,6 @@ func goldenSpec(t *testing.T, name string, spec pty.Spec) {
 	}
 }
 
-// TestTheReviewSessionsArgvIsGolden: a review launch hands the opener claude, its arguments
-// (the prompt stays in its file), the worktree and the review's name.
 func TestTheReviewSessionsArgvIsGolden(t *testing.T) {
 	t.Parallel()
 
@@ -103,8 +99,6 @@ func TestTheReviewSessionsArgvIsGolden(t *testing.T) {
 	}
 }
 
-// TestReviewDisallowedBlocksEveryGitHubWrite: a review session cannot post, merge or write to
-// GitHub through gh, nor send anything to Slack, whatever its settings allow.
 func TestReviewDisallowedBlocksEveryGitHubWrite(t *testing.T) {
 	t.Parallel()
 
@@ -135,8 +129,7 @@ func TestReviewDisallowedBlocksEveryGitHubWrite(t *testing.T) {
 	}
 }
 
-// ruleMatches is whether a Bash permission rule refuses command, read as Claude Code reads one:
-// a trailing ":*" matches any rest of the command and each other "*" any text.
+// ruleMatches reads a Bash permission rule as Claude Code does: a trailing ":*" or "*" matches.
 func ruleMatches(rule, command string) bool {
 	inner, isBash := strings.CutPrefix(rule, "Bash(")
 	if !isBash {
@@ -154,9 +147,6 @@ func ruleMatches(rule, command string) bool {
 	return regexp.MustCompile("^" + strings.Join(parts, ".*") + "$").MatchString(command)
 }
 
-// TestReviewDisallowedRefusesWritesAndKeepsReads: each GitHub write a review session might
-// try is refused by some rule, with a short flag glued to its value too, and a read of a repo
-// whose name holds a dash and a letter stays allowed.
 func TestReviewDisallowedRefusesWritesAndKeepsReads(t *testing.T) {
 	t.Parallel()
 
@@ -191,7 +181,6 @@ func TestReviewDisallowedRefusesWritesAndKeepsReads(t *testing.T) {
 		{"gh pr view 7 --comments", false},
 		{"gh pr diff 7", false},
 		{"gh issue view 7", false},
-		// The reads skills/deep-code-review/SKILL.md tells the session to make.
 		{"gh pr view 7 --json number,title,body,baseRefName,headRefName,url", false},
 		{"gh pr view 7 --json comments", false},
 		{"gh api repos/acme/app/pulls/7/comments", false},

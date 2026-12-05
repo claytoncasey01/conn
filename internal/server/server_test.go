@@ -24,15 +24,12 @@ func bundle() fstest.MapFS {
 	}
 }
 
-// answer is what a request got back.
 type answer struct {
 	status int
 	header http.Header
 	body   string
 }
 
-// get sends a GET for target to handler, as a page on this machine would unless host or origin
-// say otherwise.
 func get(t *testing.T, handler http.Handler, target, host, origin string) answer {
 	t.Helper()
 
@@ -80,7 +77,6 @@ func TestOnlyThisMachineAndItsOwnPages(t *testing.T) {
 		{"localhost host", "localhost:7777", "", http.StatusOK},
 		{"host without port", "127.0.0.1", "", http.StatusOK},
 		{"own origin", "", "http://127.0.0.1:7777", http.StatusOK},
-		// An /api request's Origin must be this very origin: another loopback page is refused.
 		{"dev origin", "", "http://localhost:5173", http.StatusForbidden},
 		{"origin in capitals", "", "http://LOCALHOST:5173", http.StatusForbidden},
 		{"other host", "evil.example", "", http.StatusForbidden},
@@ -165,11 +161,9 @@ func TestStaticFilesAndThePageShell(t *testing.T) {
 		{"/assets/index-1.css", "body{}", "text/css; charset=utf-8", immutable},
 		{"/assets/font.woff2", "wOF2", "font/woff2", immutable},
 		{"/assets/blob.bin", "\x00\x01", "application/octet-stream", immutable},
-		// A page route, a missing file and a folder all get the shell.
 		{"/history", shell, html, "no-cache"},
 		{"/assets/missing.js", shell, html, "no-cache"},
 		{"/assets", shell, html, "no-cache"},
-		// A climb out of the bundle stays inside it.
 		{"/../../etc/passwd", shell, html, "no-cache"},
 		{"/assets/../favicon.svg", "<svg/>", "image/svg+xml", "no-cache"},
 	}

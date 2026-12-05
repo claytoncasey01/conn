@@ -9,14 +9,9 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// noCommits is why no pull request opens for a branch with nothing on it.
 const noCommits = "the branch has no commits yet"
 
-// OpenPR pushes the branch of each leg asked for and opens its PR: the leg in repo, or with no
-// repo every leg that has no PR yet. The record is read from disk: only a branch this tool would
-// have made (the ticket's own key, lowercase, then a slug) is pushed, never a protected one, and
-// the branch and the bases must each be one plain branch name. Each leg is checked on its own,
-// and a leg refused does not stop the others.
+// OpenPR pushes the branch of each leg asked for and opens its PR.
 func (w *Work) OpenPR(key, repo string) Reply {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -54,7 +49,6 @@ func (w *Work) OpenPR(key, repo string) Reply {
 		pushes = append(pushes, legPush{leg: leg, repo: repos[leg], ahead: 0})
 	}
 
-	// A press made while another of the run is out leaves that one's error to it.
 	alone := !w.runBusy(record)
 	release := w.hold(key, legs)
 
@@ -67,8 +61,6 @@ func (w *Work) OpenPR(key, repo string) Reply {
 	return ok()
 }
 
-// openable is whether OPEN PR may run: while the run builds, and while its PR is open as long as
-// a leg has none yet.
 func openable(record *Record) bool {
 	switch record.State {
 	case stateBuilding:
@@ -80,7 +72,6 @@ func openable(record *Record) bool {
 	return false
 }
 
-// prLegsAsked are the legs an OPEN PR asks for: the one in repo, or every leg with no PR yet.
 func prLegsAsked(record *Record, repo string) ([]*Leg, Reply, bool) {
 	if repo == "" {
 		return slices.DeleteFunc(slices.Clone(record.Repos), func(leg *Leg) bool {
@@ -100,9 +91,6 @@ func prLegsAsked(record *Record, repo string) ([]*Leg, Reply, bool) {
 	return legs, Reply{}, false
 }
 
-// openRefusal is why a leg's branch may not be pushed now: its PR is already being opened, the
-// branch or a base is not one this tool would push, GitHub is off, or its repository is off the
-// list or has no clone.
 func (w *Work) openRefusal(key string, leg *Leg, repo string) (Reply, bool) {
 	if w.legBusy(key, leg) {
 		return conflict("a pull request is already being opened"), true
@@ -123,9 +111,6 @@ func (w *Work) openRefusal(key string, leg *Leg, repo string) (Reply, bool) {
 	return w.cloneRefusal(leg)
 }
 
-// originRefusal refuses a push from a worktree whose origin is not the repository the leg
-// recorded: git pushes to the origin, whatever the record says. A run from before Settings
-// recorded none and is known by its origin alone; the dry run pushes nothing.
 func (w *Work) originRefusal(leg *Leg) (Reply, bool) {
 	if w.deps.Dry {
 		return Reply{}, false
@@ -153,9 +138,6 @@ func (w *Work) originRefusal(leg *Leg) (Reply, bool) {
 		": refusing to push " + leg.Branch), true
 }
 
-// cloneRefusal refuses a push from a leg whose repository has no clone in Settings now: the
-// clone is looked up again on every push, never taken from the record. A run from before
-// Settings, which recorded no repository, keeps its worktree's origin as its only check.
 func (w *Work) cloneRefusal(leg *Leg) (Reply, bool) {
 	if w.deps.Dry {
 		return Reply{}, false
@@ -172,19 +154,12 @@ func (w *Work) cloneRefusal(leg *Leg) (Reply, bool) {
 	return Reply{}, false
 }
 
-// legPush is one leg OPEN PR pushes: its repository, checked against the allowlist, and the
-// commits git counted on its branch.
 type legPush struct {
 	leg   *Leg
 	repo  string
 	ahead float64
 }
 
-// openPRs pushes and opens each leg's PR, one after another, the lock never held across a call
-// to the outside. A leg with no commits is skipped while another has some; with none anywhere
-// the answer is that the branch has none. A failure leaves the PRs that opened in place and is
-// said with its repository. A press alone clears the run's last error first; one made while
-// another press is out keeps that press's error and adds its own.
 func (w *Work) openPRs(step *task, record *Record, pushes []legPush, alone bool) {
 	if alone {
 		record.Error = nil
@@ -226,8 +201,6 @@ func (w *Work) openPRs(step *task, record *Record, pushes []legPush, alone bool)
 	w.prFailed(record, failures)
 }
 
-// prFailed says a press's failures: in the log, and as the run's error after any other press
-// set while this one was out.
 func (w *Work) prFailed(record *Record, failures []string) {
 	if len(failures) == 0 {
 		return
@@ -244,7 +217,6 @@ func (w *Work) prFailed(record *Record, failures []string) {
 	w.log(record, logError, "Pull request failed: "+message)
 }
 
-// countPushes asks git for each leg's commits, and says which legs it could not.
 func (w *Work) countPushes(step *task, record *Record, pushes []legPush) ([]legPush, []string) {
 	counted := make([]legPush, 0, len(pushes))
 	failures := []string{}
@@ -271,9 +243,6 @@ func (w *Work) countPushes(step *task, record *Record, pushes []legPush) ([]legP
 	return counted, failures
 }
 
-// skipEmpty says of each counted leg with no commits that it is skipped, when some leg has
-// commits or failed on its own; when none of them has any, that the branch has none is the
-// failure, as a run of one says it.
 func (w *Work) skipEmpty(record *Record, counted, withCommits []legPush, failures []string,
 ) []string {
 	if len(counted) == len(withCommits) {
@@ -295,8 +264,6 @@ func (w *Work) skipEmpty(record *Record, counted, withCommits []legPush, failure
 	return failures
 }
 
-// pushNowRefusal is why a leg may not be pushed now, "" when it may: the checks made after a
-// push, and its clone in Settings.
 func (w *Work) pushNowRefusal(push legPush) string {
 	if refusal := w.prRefusal(push.repo); refusal != "" {
 		return refusal + "."
@@ -309,13 +276,9 @@ func (w *Work) pushNowRefusal(push legPush) string {
 	return ""
 }
 
-// pushLeg pushes a leg's branch and opens its PR in repo, the repository OpenPR checked against
-// the allowlist (named to gh, never left to it).
 func (w *Work) pushLeg(step *task, record *Record, push legPush) error {
 	leg := push.leg
 
-	// An earlier leg's push can take minutes: Settings may have changed meanwhile, so the list
-	// and the clone are checked again right before this one.
 	if refusal := w.pushNowRefusal(push); refusal != "" {
 		return textError(refusal + " " + leg.Branch + " was not pushed: press OPEN PR again " +
 			"once that is fixed.")
@@ -339,9 +302,6 @@ func (w *Work) pushLeg(step *task, record *Record, push legPush) error {
 		return err
 	}
 
-	// The push can take minutes (and the body's git call more): Settings may have changed
-	// meanwhile, and opening the PR is a GitHub write to that repository, so this is checked
-	// last, right before it.
 	if after := w.prRefusal(push.repo); after != "" {
 		return textError(after + ". " + leg.Branch + " was pushed, and no pull request was " +
 			"opened: press OPEN PR again once that is fixed.")
@@ -350,9 +310,7 @@ func (w *Work) pushLeg(step *task, record *Record, push legPush) error {
 	return w.createPR(step, record, leg, push.repo, prText)
 }
 
-// createPR opens the pull request with the body on gh's standard input (--body-file -): never a
-// path in the worktree, and never an argument, which a long body would overflow and which other
-// users of the machine can read in the process table.
+// createPR gives gh the body on standard input, never an argument the process table shows.
 func (w *Work) createPR(step *task, record *Record, leg *Leg, repo, prText string) error {
 	var (
 		out string
@@ -387,11 +345,6 @@ func (w *Work) createPR(step *task, record *Record, leg *Leg, repo, prText strin
 	return nil
 }
 
-// reviewDue is whether the ticket moves to review now that a PR opened, as policy (Settings'
-// reviewMove) says: "first" once any leg has a PR, "all" once every leg with commits has one,
-// "never" never; and only while no move was answered. opened are the legs with a PR,
-// withCommits the legs with commits or a PR (so every leg with commits has a PR once opened
-// reaches it). A move that failed is not one answered, so the next PR that opens tries again.
 func reviewDue(policy string, opened, withCommits int, moved bool) bool {
 	if moved {
 		return false
@@ -411,8 +364,6 @@ func reviewDue(policy string, opened, withCommits int, moved bool) bool {
 	return false
 }
 
-// reviewCounts are reviewDue's counts for a run: the legs with a PR, and the legs with commits or
-// a PR. A leg's commits are what git just said (fresh) or else what it last counted.
 func reviewCounts(record *Record, fresh map[*Leg]float64) (int, int) {
 	opened, withCommits := 0, 0
 
@@ -437,9 +388,6 @@ func reviewCounts(record *Record, fresh map[*Leg]float64) (int, int) {
 	return opened, withCommits
 }
 
-// reviewAfterOpen moves the ticket to review when Settings says it is due now. Jira's answer
-// (moved, already there, or no single review status) records the move as made; a failure does
-// not.
 func (w *Work) reviewAfterOpen(step *task, record *Record, fresh map[*Leg]float64) {
 	opened, withCommits := reviewCounts(record, fresh)
 	policy := w.settings().Atlassian.Jira.ReviewMove
@@ -448,7 +396,6 @@ func (w *Work) reviewAfterOpen(step *task, record *Record, fresh map[*Leg]float6
 		return
 	}
 
-	// Another press's move is out: it is the one move; a failure is tried again at a later PR.
 	if w.reviewMoving[record.Key] {
 		return
 	}
@@ -466,8 +413,6 @@ func (w *Work) reviewAfterOpen(step *task, record *Record, fresh map[*Leg]float6
 	w.log(record, logStatus, "Jira "+record.Key+" is now In Review")
 }
 
-// dryPR is the dry run's push and PR for a leg. The first leg's PR number comes from the
-// ticket's, each later leg's from the ticket's and the leg's place.
 func (w *Work) dryPR(step *task, record *Record, leg *Leg) {
 	w.log(record, logPR, legSaid(record, leg, "Pushing "+leg.Branch))
 	step.outside(func() { w.deps.Sleep(w.ctx, dryPRWait) })

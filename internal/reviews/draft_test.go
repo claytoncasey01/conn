@@ -12,11 +12,8 @@ import (
 
 const goodCommit = "0123456789abcdef0123456789abcdef01234567"
 
-// quoted is text as a JSON string.
 func quoted(text string) string { return js.Stringify(text) }
 
-// finding is one entry of a draft's findings, as JSON; line is a JSON literal and an empty side
-// leaves the side out.
 func finding(path, line, side, severity, body string) string {
 	parts := []string{
 		`"path":` + quoted(path), `"line":` + line,
@@ -29,16 +26,13 @@ func finding(path, line, side, severity, body string) string {
 	return "{" + strings.Join(parts, ",") + "}"
 }
 
-// goodFinding is a finding that is kept.
 func goodFinding() string { return finding("src/a.go", "10", "RIGHT", "P1", "Check this.") }
 
-// draftFile is a draft with the commit, summary and verdict given (JSON each) and findings.
 func draftFile(commit, summary, verdict string, findings ...string) string {
 	return `{"commit":` + commit + `,"summary":` + summary + `,"verdict":` + verdict +
 		`,"findings":[` + strings.Join(findings, ",") + `]}`
 }
 
-// readable is a draft that is whole except for its findings.
 func readable(findings ...string) string {
 	return draftFile(quoted(goodCommit), quoted("Looks fine."), quoted("comment"), findings...)
 }

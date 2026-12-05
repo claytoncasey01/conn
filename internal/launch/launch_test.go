@@ -33,7 +33,6 @@ type opening struct {
 	args  []string
 }
 
-// rig is an Opener's world: what each of its calls was given, and what they answer.
 type rig struct {
 	mu        sync.Mutex
 	sessions  settings.Sessions
@@ -123,9 +122,6 @@ func reviewSpec() pty.Spec {
 	}
 }
 
-// TestInsideStartsTheProgramItselfOnConnsTerminal: inside Conn, the host is given the program
-// found on PATH as argv[0] (no shell, no wrapper), the same arguments and folder, and the login
-// environment; nothing is asked of cmux or a terminal.
 func TestInsideStartsTheProgramItselfOnConnsTerminal(t *testing.T) {
 	t.Parallel()
 
@@ -162,7 +158,6 @@ func TestInsideStartsTheProgramItselfOnConnsTerminal(t *testing.T) {
 	}
 }
 
-// TestInsideRunsAnAbsoluteProgramAsItIs: CONN_CLAUDE naming a path is never looked up.
 func TestInsideRunsAnAbsoluteProgramAsItIs(t *testing.T) {
 	t.Parallel()
 
@@ -178,8 +173,6 @@ func TestInsideRunsAnAbsoluteProgramAsItIs(t *testing.T) {
 	}
 }
 
-// TestInsideRefusesAProgramNotFoundAtAnAbsolutePath: a program not on PATH, or found only at a
-// relative path, starts nothing, and the person gets the line to paste.
 func TestInsideRefusesAProgramNotFoundAtAnAbsolutePath(t *testing.T) {
 	t.Parallel()
 
@@ -219,7 +212,6 @@ func TestInsideRefusesAProgramNotFoundAtAnAbsolutePath(t *testing.T) {
 	}
 }
 
-// TestInsideSaysWhyTheHostRefused: a host that cannot start it leaves the line to paste.
 func TestInsideSaysWhyTheHostRefused(t *testing.T) {
 	t.Parallel()
 
@@ -353,8 +345,6 @@ func TestAFailedCmuxLeavesTheLineToPaste(t *testing.T) {
 	}
 }
 
-// TestAsACommandNothingStarts: the person is shown the line to paste: into the folder, then the
-// program, through ShellLine.
 func TestAsACommandNothingStarts(t *testing.T) {
 	t.Parallel()
 
@@ -375,8 +365,6 @@ func TestAsACommandNothingStarts(t *testing.T) {
 	}
 }
 
-// TestASpecNoSessionMayStartFromStartsNothing: no program, a relative folder, no name, a NUL or
-// an argument too long are refused, all at once, wherever sessions open.
 func TestASpecNoSessionMayStartFromStartsNothing(t *testing.T) {
 	t.Parallel()
 
@@ -392,13 +380,11 @@ func TestASpecNoSessionMayStartFromStartsNothing(t *testing.T) {
 	}
 }
 
-// namedSpec is a spec a table row names.
 type namedSpec struct {
 	name string
 	spec pty.Spec
 }
 
-// specsNoSessionMayStartFrom are specs no session may start from, one problem each.
 func specsNoSessionMayStartFrom() []namedSpec {
 	return []namedSpec{
 		{"no program", pty.Spec{Argv: nil, Dir: "/w", Env: nil, Name: "n"}},
@@ -438,8 +424,6 @@ func specsNoSessionMayStartFrom() []namedSpec {
 	}
 }
 
-// checkNothingStarted opens spec where sessions open and fails unless nothing started, no line
-// to paste was given, and Check calls it invalid.
 func checkNothingStarted(t *testing.T, where string, spec pty.Spec) {
 	t.Helper()
 
@@ -463,7 +447,6 @@ func checkNothingStarted(t *testing.T, where string, spec pty.Spec) {
 	}
 }
 
-// TestCheckNamesEveryProblem: one spec with three problems gets all three.
 func TestCheckNamesEveryProblem(t *testing.T) {
 	t.Parallel()
 
@@ -482,9 +465,6 @@ func TestCheckNamesEveryProblem(t *testing.T) {
 	}
 }
 
-// TestNoLineToPasteHoldsAByteBeyondPrintableASCII: a folder holding a letter beyond ASCII (or a
-// line separator) still starts inside Conn, where no shell reads it, but neither showing the
-// command nor a failed start offers a line to paste, and both say why.
 func TestNoLineToPasteHoldsAByteBeyondPrintableASCII(t *testing.T) {
 	t.Parallel()
 
@@ -514,10 +494,6 @@ func TestNoLineToPasteHoldsAByteBeyondPrintableASCII(t *testing.T) {
 	}
 }
 
-// TestInvisibleCharactersInTheNameOrFolderStartNothing: a name or folder holding a zero-width
-// space, a word joiner, a byte order mark or a tag character, shown differently from what it is,
-// is refused. The joiners and the emoji presentation selector are part of how emoji and Persian
-// or Indic words are spelled: those names and folders start inside Conn, with no line to paste.
 func TestInvisibleCharactersInTheNameOrFolderStartNothing(t *testing.T) {
 	t.Parallel()
 
@@ -569,8 +545,6 @@ func TestInvisibleCharactersInTheNameOrFolderStartNothing(t *testing.T) {
 	}
 }
 
-// TestCheckNameIsChecksRuleForTheName: a name is refused by CheckName exactly when Check refuses
-// a spec for its name alone, so a caller can check a name before it builds the spec.
 func TestCheckNameIsChecksRuleForTheName(t *testing.T) {
 	t.Parallel()
 

@@ -7,8 +7,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// environOf is a process's environment from the kernel's record of its arguments and
-// environment (sysctl kern.procargs2). The kernel bounds the record, at kern.argmax.
+// The kernel bounds the record, at kern.argmax.
 func environOf(pid int) ([]string, error) {
 	raw, err := unix.SysctlRaw("kern.procargs2", pid)
 	if err != nil {
@@ -23,5 +22,4 @@ func environOf(pid int) ([]string, error) {
 	return environment, nil
 }
 
-// errEnvironmentUnreadable is an environment that could not be read as one.
 var errEnvironmentUnreadable = errors.New("the environment could not be read")

@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// Closing the window hides it and keeps the app: desk.Run is not ended, so the server it owns
-// and every hosted session run on, and nothing is recorded or stopped.
 func TestClosingTheWindowOnlyHidesIt(t *testing.T) {
 	t.Parallel()
 

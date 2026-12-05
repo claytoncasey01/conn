@@ -13,8 +13,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// drainInBackground reads and discards conn's messages from now on, until conn closes; a reader
-// must be running for a ping to be answered.
 func drainInBackground(conn *websocket.Conn) {
 	go func() {
 		for {
@@ -26,8 +24,6 @@ func drainInBackground(conn *websocket.Conn) {
 	}()
 }
 
-// settled waits until the server has read every frame sent on conn so far: it reads frames in
-// order, and answers a ping only once it has read what came before it.
 func settled(t *testing.T, conn *websocket.Conn) {
 	t.Helper()
 
@@ -40,7 +36,6 @@ func settled(t *testing.T, conn *websocket.Conn) {
 	}
 }
 
-// takeNext lets the program take its next Write, failing the test if none comes.
 func takeNext(t *testing.T, replies chan<- error) {
 	t.Helper()
 
@@ -51,9 +46,6 @@ func takeNext(t *testing.T, replies chan<- error) {
 	}
 }
 
-// Once a frame is dropped because the queue is full, every input frame after it is dropped too
-// until the queue has emptied: a paste that outruns a slow program loses its tail, never a piece
-// from its middle.
 func TestInputAfterADroppedFrameWaitsForTheQueueToEmpty(t *testing.T) {
 	t.Parallel()
 
@@ -67,7 +59,6 @@ func TestInputAfterADroppedFrameWaitsForTheQueueToEmpty(t *testing.T) {
 	letters := "abcdefghijklmnopqrst"
 	queueFull := server.MaxInputQueueFrames + 1
 
-	// a is in the program; b to q fill the queue; r is dropped.
 	sendMessage(t, conn, websocket.MessageText, inputFrame(letters[:1]))
 	eventually(t, "the first frame never reached the program", func() bool {
 		return program.attemptsSoFar() == 1
@@ -79,13 +70,11 @@ func TestInputAfterADroppedFrameWaitsForTheQueueToEmpty(t *testing.T) {
 
 	settled(t, conn)
 
-	// The program takes a and then is given b: the queue is no longer full, but not empty.
 	takeNext(t, replies)
 	eventually(t, "the second frame never reached the program", func() bool {
 		return program.attemptsSoFar() == 2
 	})
 
-	// s comes while what was queued before the drop is still being typed: it goes too.
 	sendMessage(t, conn, websocket.MessageText, inputFrame(letters[queueFull+1:queueFull+2]))
 	settled(t, conn)
 
@@ -93,7 +82,6 @@ func TestInputAfterADroppedFrameWaitsForTheQueueToEmpty(t *testing.T) {
 		takeNext(t, replies)
 	}
 
-	// The queue is empty now: t is typed.
 	sendMessage(t, conn, websocket.MessageText, inputFrame(letters[queueFull+2:queueFull+3]))
 	takeNext(t, replies)
 
@@ -108,8 +96,6 @@ func TestInputAfterADroppedFrameWaitsForTheQueueToEmpty(t *testing.T) {
 	}
 }
 
-// A resize is never lost to a full queue or a program that is not taking input: the terminal
-// ends at the last size the viewer sent, while the program's input is still held up.
 func TestAResizeIsNeverLost(t *testing.T) {
 	t.Parallel()
 
@@ -146,11 +132,8 @@ func TestAResizeIsNeverLost(t *testing.T) {
 	})
 }
 
-// typistRounds is how many terminals the stopped-typist test ends: a typist that picks between
-// an ended terminal and a queued frame at random types in about half of them.
 const typistRounds = 8
 
-// Once a terminal has ended, its typist types nothing more of what was queued.
 func TestATypistStopsWhenItsTerminalEnds(t *testing.T) {
 	t.Parallel()
 
@@ -177,9 +160,6 @@ func TestATypistStopsWhenItsTerminalEnds(t *testing.T) {
 			sendMessage(t, conn, websocket.MessageText, inputFrame("b"))
 		}
 
-		// The viewer goes while its first frame is in the program and the rest are queued. The
-		// program takes the frame only once the terminal has been told to end, and what the
-		// typist did is looked at once the terminal is done.
 		_ = conn.CloseNow()
 
 		waitEnded(t, ended, sessionID)
@@ -195,7 +175,6 @@ func TestATypistStopsWhenItsTerminalEnds(t *testing.T) {
 	}
 }
 
-// waitEnded waits until the server has told sessionID's terminal to end.
 func waitEnded(t *testing.T, ended <-chan pty.ID, sessionID pty.ID) {
 	t.Helper()
 
@@ -209,20 +188,15 @@ func waitEnded(t *testing.T, ended <-chan pty.ID, sessionID pty.ID) {
 	}
 }
 
-// A replay that runs out of time gives its bytes back to the bound before the close is sent, not
-// after the close's own wait for a peer that does not answer.
 func TestAReplayOutOfTimeGivesItsBytesBackAtOnce(t *testing.T) {
 	t.Parallel()
 
 	host := &scriptedHost{replay: []byte(strings.Repeat("r", server.MaxReplayBytesInFlight))}
 	rig := newTerminalRig(t, rigSetup{
-		host: host,
-		// The replay is out of time before its first frame, so it is closed with 1013 rather
-		// than hung up on in the middle of a frame.
+		host:  host,
 		times: server.TerminalTimes{ReplayWriteTimeout: time.Nanosecond},
 	})
 
-	// This viewer never reads, so it never answers the close.
 	rig.open(t, sessionShape)
 
 	deadline := time.Now().Add(testtime.Scaled(2 * time.Second))

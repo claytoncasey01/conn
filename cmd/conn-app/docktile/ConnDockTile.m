@@ -1,18 +1,4 @@
-// The Dock tile plug-in of Conn.app, which the Dock loads while the app is kept in the Dock, so
-// the icon the person chose in Settings > App icon shows while the app is closed too. It draws
-// the icon file the app writes (../dockicon_darwin.h has where), or nothing, which leaves the
-// bundle's own icon. The app posts a distributed notification whenever it writes or removes the
-// file, and the plug-in reads it again then. Finder, Launchpad and Spotlight keep the bundle's
-// icon: changing that would mean writing into the signed bundle.
-//
-// scripts/build-app.sh builds this into Conn.app/Contents/PlugIns/ConnDockTile.docktileplugin,
-// with ARC, for both architectures; Info.plist.tmpl beside it is the plug-in's.
-//
-// The Dock may load the plug-ins of several copies of Conn (built with other identifiers) into
-// one process, where Objective-C keeps one class of each name. The class finds its bundle by
-// itself (bundleForClass), so two copies sharing a name would both read the first copy's icon.
-// build-app.sh names the class after the bundle identifier instead, as CONN_DOCKTILE_CLASS, and
-// puts the same name in the plug-in's Info.plist.
+// The Dock loads several copies' plug-ins into one process: build-app.sh names the class apart.
 #import <Cocoa/Cocoa.h>
 
 #include "../dockicon_darwin.h"
@@ -28,7 +14,6 @@
 
 @implementation CONN_DOCKTILE_CLASS
 
-// appIdentifierOf is the bundle identifier of the app the plug-in is inside:
 // Conn.app/Contents/PlugIns/ConnDockTile.docktileplugin is three folders down.
 static NSString *appIdentifierOf(NSBundle *plugin) {
 	NSString *app = plugin.bundlePath.stringByDeletingLastPathComponent
@@ -37,8 +22,7 @@ static NSString *appIdentifierOf(NSBundle *plugin) {
 	return [NSBundle bundleWithPath:app].bundleIdentifier;
 }
 
-// The Dock hands the plug-in the app's tile when it loads it, and nil when the app leaves the
-// Dock.
+// The Dock hands the plug-in the app's tile when it loads it, and nil when the app leaves the Dock.
 - (void)setDockTile:(NSDockTile *)dockTile {
 	NSDistributedNotificationCenter *center = NSDistributedNotificationCenter.defaultCenter;
 	[center removeObserver:self];
@@ -64,7 +48,6 @@ static NSString *appIdentifierOf(NSBundle *plugin) {
 	[self draw];
 }
 
-// draw shows the icon file, or clears the tile so the Dock shows the bundle's icon.
 - (void)draw {
 	NSString *path = connDockIconPath(self.appIdentifier);
 	NSImage *image = path == nil ? nil : [[NSImage alloc] initWithContentsOfFile:path];

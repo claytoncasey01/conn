@@ -1,5 +1,3 @@
-// A glow whose colour is code (a helper's return, a prop) is invisible to the token codemod, so its --glow scaling is by hand.
-// These checks pin, as text, that the hand-wrapped glows keep it: a theme with --glow: 0 must show no halo.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
@@ -15,7 +13,6 @@ test('the agent dots scale their glow by --glow: the switcher tab and the agent 
 
 test('no page or row builds a zero-offset glow straight from a code colour', () => {
   const files = [...readdirSync(new URL('../pages/', import.meta.url)).filter((f) => f.endsWith('.svelte')).map((f) => `../pages/${f}`), './MyPrRow.svelte']
-  // `0 0 10px {x}` or `'0 0 8px ' + x` is bare; a `{c ? '…' : '…'}` whose every branch is already --glow-scaled is not
   const scaled = (code: string) => {
     const branches = code.match(/'[^']*'/g)
     return !!branches && branches.every((b) => b.includes('var(--glow)'))

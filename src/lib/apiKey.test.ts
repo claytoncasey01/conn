@@ -104,7 +104,6 @@ test('api sends nothing to a path that is not one of the server\'s own /api rout
     await assert.rejects(api(path), /not an \/api route/, path)
   }
   assert.deepEqual(seen, [])
-  // A name with dots in it is not a climb
   await api('/api/themes/a..b/theme.css')
   assert.deepEqual(seen, ['/api/themes/a..b/theme.css'])
 })

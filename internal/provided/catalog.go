@@ -1,7 +1,4 @@
-// Package provided is the agents and skills Conn carries in its binary. It copies them into the
-// data folder and links them from Claude Code's folder: an agent when the server starts, a skill
-// only when the user presses INSTALL. The state of a link is read from the disk each time, never
-// kept: a link is Conn's only if it points at Conn's own copy.
+// Package provided is the agents and skills Conn carries in its binary.
 package provided
 
 import (
@@ -14,7 +11,6 @@ import (
 	"strings"
 )
 
-// The limits on what is provided: what a catalog may hold and what is read from it.
 const (
 	maxItems         = 64
 	maxFilesPerSkill = 64
@@ -27,14 +23,13 @@ const (
 // Kind is an agent or a skill.
 type Kind string
 
-// The kinds of item. Their values are folder names under the data folder and Claude's folder.
+// The kinds of item.
 const (
 	KindAgent Kind = "agents"
 	KindSkill Kind = "skills"
 )
 
 var (
-	// errCatalog is a provided item that cannot be used: a program bug, found by a test.
 	errCatalog = errors.New("the provided files are not usable")
 
 	namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
@@ -42,7 +37,6 @@ var (
 
 // File is one file of an item, read whole.
 type File struct {
-	// Path is relative to the item's folder, slash-separated.
 	Path string
 	Data []byte
 }
@@ -54,10 +48,7 @@ type Item struct {
 	Files []File
 }
 
-// ReadCatalog reads the agents (each a .md file at the root of agents) and the skills (each a
-// folder with a SKILL.md at the root of skills). A skills entry that is not such a folder, such
-// as the README, is not an item. An item that breaks a limit or has an unusable name is an
-// error: it names the one, and nothing is half-read.
+// ReadCatalog reads the agents and skills the binary carries.
 func ReadCatalog(agents, skills fs.FS) ([]Item, error) {
 	found, err := readAgents(agents)
 	if err != nil {

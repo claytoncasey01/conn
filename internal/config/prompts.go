@@ -1,8 +1,5 @@
 package config
 
-// The prompts review and self-review sessions start with.
-
-// reviewPrompt is the prompt a review session starts with.
 const reviewPrompt = "Please do a comprehensive review of pull request #{pr} in the GitHub " +
 	"repository {repo}. If a `/deep-code-review` skill is installed, use it for this review. " +
 	"Please check any documents in Confluence, Slack conversations, the ticket, and the " +
@@ -19,11 +16,9 @@ const reviewPrompt = "Please do a comprehensive review of pull request #{pr} in 
 	"\"body\":\"<markdown>\"}]}. The verdict is `approve` when no P0 or P1 finding survived, " +
 	"otherwise `comment`. Write the file even when there are no findings."
 
-// reReviewLine is appended to reviewPrompt for a re-review.
 const reReviewLine = "This is a re-review. My previous review was on commit {sha}; check whether " +
 	"my earlier comments were addressed and review what changed since."
 
-// selfReviewPrompt is the prompt a self-review session starts with.
 const selfReviewPrompt = "Self-review pull request #{pr} in the GitHub repository {repo}, round " +
 	"{round}: it is my own PR, so fix what you find instead of commenting on it. If a " +
 	"`/deep-code-review` skill is installed, use it for the review. Please check any documents " +

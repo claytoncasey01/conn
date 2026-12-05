@@ -1,5 +1,3 @@
-// A hosted session's rows as the server builds them, read from testdata/answers/sessions/hosted.json, which the Go tests
-// hold the server to: the page shows them like any other row, and the ask panel is the same one.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'

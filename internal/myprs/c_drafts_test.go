@@ -12,19 +12,14 @@ import (
 	"github.com/claytoncasey01/conn/internal/myprs"
 )
 
-// The Slack draft of a ready round.
-
 const cTwoHoursMs = 2 * hourMs
 
-// cNewerReviewed is the PR at head newer, which Greptile reviewed.
 func cNewerReviewed() *myprs.PR { return pr(cHead("newer"), cReviewed("newer")) }
 
-// cAskNewer records that the newest launch asked for head newer.
 func cAskNewer(entry *myprs.Entry) {
 	entry.Launches[len(entry.Launches)-1].AskedSha = new("newer")
 }
 
-// cPollWorld moves world's clock on and runs a poll of myPrs, waiting for all it started.
 func cPollWorld(world *World, myPrs *myprs.MyPrs, advanceMs float64) {
 	world.Advance(advanceMs)
 	myPrs.Refresh()
@@ -60,7 +55,6 @@ func TestCDraftsOncePerShaAcrossPolls(t *testing.T) {
 	round.poll(cTwoHoursMs)
 	round.poll(cTwoHoursMs)
 	cSame(t, "drafts", len(round.drafts()), 1)
-	// A restart (a new poller on the same file) does not draft again either.
 	world, again := cRestart(t, round.file, round.cur)
 	tick(again)
 	world.Change(func(w *World) { cSame(t, "searches", w.Calls, 1) })
@@ -74,7 +68,6 @@ func TestCNewHeadWithACleanReviewIsDraftedAgain(t *testing.T) {
 	round := cReadyRound(t, cRoundOpts{})
 	round.poll(0)
 	cSame(t, "drafts", len(round.drafts()), 1)
-	// The round pushes again, Greptile is asked for it and is clean.
 	round.editFile(func(entry *myprs.Entry) { entry.Launches[0].AskedSha = new("newer") })
 
 	world, again := cRestart(t, round.file, cNewerReviewed())
@@ -100,15 +93,12 @@ func TestCFailedDraftIsStoredAndNotRetriedEveryPoll(t *testing.T) {
 	cSame(t, "text", saved.Text, drafts[0].Text)
 	cSame(t, "status", round.status(), "draft-failed")
 	cSame(t, "row's draft", round.row().SlackDraft, saved)
-	// The row says when it is tried again.
 	cSame(t, "retry at", round.row().DraftRetryAt, new(saved.At+myprs.DraftRetryMs))
-	// Polls inside the back-off do not draft.
 	round.poll(cMinuteMs)
 	round.poll(5 * cMinuteMs)
 	round.poll(myprs.DraftRetryMs - 7*cMinuteMs)
 	cSame(t, "drafts in the back-off", len(round.drafts()), 1)
 	cSame(t, "status in the back-off", round.status(), "draft-failed")
-	// After it, one retry; success replaces the failure.
 	round.setDraft(myprs.DraftResult{OK: true, Error: "", Final: false})
 	round.poll(2 * cMinuteMs)
 	cSame(t, "drafts after the retry", len(round.drafts()), 2)
@@ -201,8 +191,6 @@ func TestCNoDraftWhenTheRoundIsNotReady(t *testing.T) {
 func TestCLaterRoundThatPushedNothingKeepsAnEarlierRoundsReadiness(t *testing.T) {
 	t.Parallel()
 
-	// Round 1 asked for this head and Greptile reviewed it; round 2 started from it, pushed
-	// nothing and was disarmed.
 	earlier := []func(launch *myprs.Launch){cAskedNew}
 	round := cReadyRound(t, cRoundOpts{
 		extra:  earlier,
@@ -220,7 +208,6 @@ func TestCLaterRoundThatPushedNothingKeepsAnEarlierRoundsReadiness(t *testing.T)
 		t.Errorf("the draft %q lacks round 2", drafts[0].Text)
 	}
 
-	// Findings and waiting read the same launch.
 	waiting := cNewRound(t, cRoundOpts{
 		extra: earlier, launch: []func(launch *myprs.Launch){cLaunchHead("new"), cDisarmed},
 	})
@@ -231,7 +218,6 @@ func TestCLaterRoundThatPushedNothingKeepsAnEarlierRoundsReadiness(t *testing.T)
 func TestCLaterArmedRoundHidesAnEarlierRoundsReadiness(t *testing.T) {
 	t.Parallel()
 
-	// Round 2 is a round to paste whose command has not been pasted: armed, at this head.
 	round := cReadyRound(t, cRoundOpts{
 		extra: []func(launch *myprs.Launch){cAskedNew},
 		launch: []func(launch *myprs.Launch){
@@ -245,7 +231,6 @@ func TestCLaterArmedRoundHidesAnEarlierRoundsReadiness(t *testing.T) {
 	cSame(t, "drafts", len(round.drafts()), 0)
 }
 
-// cRounds are the saved launches' rounds, armed flags and asked shas.
 func cRounds(launches []*myprs.Launch) []string {
 	out := make([]string, 0, len(launches))
 
@@ -264,13 +249,10 @@ func cRounds(launches []*myprs.Launch) []string {
 func TestCRoundToPasteThenEmptyRoundLeavesTheReviewedHeadReady(t *testing.T) {
 	t.Parallel()
 
-	// Round 2 asked for this head, Greptile reviewed it and the draft is saved (round 1 is long
-	// over).
 	round := cReadyRound(t, cRoundOpts{extra: []func(launch *myprs.Launch){cDisarmed}})
 	round.poll(0)
 	cSame(t, "status", round.status(), "ready")
 	cSame(t, "draft", round.savedDraft().State, "saved")
-	// Round 3: cmux fails, the command is never pasted.
 	round.world.Change(func(w *World) {
 		w.LaunchResult = func(myprs.LaunchOpts) myprs.LaunchResult {
 			return myprs.LaunchResult{
@@ -283,7 +265,6 @@ func TestCRoundToPasteThenEmptyRoundLeavesTheReviewedHeadReady(t *testing.T) {
 	command, _ := round.start().Get("manualCommand")
 	cSame(t, "manual command", command, "cd /wt && claude")
 	cSame(t, "status after round 3", round.status(), "idle")
-	// Round 4, six minutes later: it finds nothing to fix, pushes nothing and ends.
 	round.world.Advance(6 * cMinuteMs)
 	round.world.Change(func(w *World) { w.LaunchResult = nil })
 	cSame(t, "round 4", js.Stringify(round.start()), `{"ok":true,"name":"self-repo-7-4"}`)
@@ -294,8 +275,7 @@ func TestCRoundToPasteThenEmptyRoundLeavesTheReviewedHeadReady(t *testing.T) {
 		[]string{"1 false null", "2 false new", "3 false null", "4 false null"})
 	cSame(t, "status after round 4", round.status(), "ready")
 	cSame(t, "asks", len(round.asks()), 0)
-	// The round to paste, pasted after all, is not the one that decides: its push would not be
-	// asked for (the head moving ends readiness).
+
 	pasted := cSession("self-repo-7-3", "/wt/self-repo-7-3", "busy")
 	pasted.SessionID = "s3"
 	pasted.PID = 3
@@ -307,8 +287,6 @@ func TestCRoundToPasteThenEmptyRoundLeavesTheReviewedHeadReady(t *testing.T) {
 	cSame(t, "asks at the end", len(round.asks()), 0)
 }
 
-// The alerts half of this case (diffAlerts from src/lib/alerts.ts) is page code: only the
-// server half is here.
 func TestCReReviewThatPushesNothingLeavesTheRowReadyAgain(t *testing.T) {
 	t.Parallel()
 
@@ -324,7 +302,6 @@ func TestCReReviewThatPushesNothingLeavesTheRowReadyAgain(t *testing.T) {
 	round.poll(cMinuteMs)
 	cSame(t, "status running", round.status(), "running")
 	round.setSessions()
-	// The round ended with nothing pushed.
 	round.poll(2 * cMinuteMs)
 
 	launches := round.saved()
@@ -333,7 +310,6 @@ func TestCReReviewThatPushesNothingLeavesTheRowReadyAgain(t *testing.T) {
 	cSame(t, "asks", len(round.asks()), 0)
 }
 
-// cPollNoWait runs a poll and waits for it alone, not for the drafts it started.
 func cPollNoWait(t *testing.T, round *cRound, advanceMs float64) {
 	t.Helper()
 
@@ -369,7 +345,7 @@ func TestCTwoPollsNeverRunTwoDraftsForOnePR(t *testing.T) {
 	cPollNoWait(t, round, cMinuteMs)
 	cPollNoWait(t, round, cMinuteMs)
 	cSame(t, "started", started.Load(), int32(1))
-	// The draft being held back does not hold the poll up.
+
 	refresh := round.myPrs.Snapshot().Refresh
 	cSame(t, "done", refresh.Done, refresh.Seq)
 	once.Do(func() { close(release) })
@@ -461,14 +437,13 @@ func TestCDraftRetriesStopAfterTheCap(t *testing.T) {
 
 	drafts := round.drafts()
 	cSame(t, "drafts", len(drafts), 3)
-	// The row keeps the failure and the text to copy.
+
 	saved := round.savedDraft()
 	cSame(t, "state", saved.State, "failed")
 	cSame(t, "error", saved.Error, new("timed out after 90s"))
 	cSame(t, "tries", saved.Tries, 3)
 	cSame(t, "status", round.status(), "draft-failed")
 	cSame(t, "row's text", round.row().SlackDraft.Text, drafts[0].Text)
-	// Nothing tries it again: no retry time.
 	cSame(t, "retry at", round.row().DraftRetryAt, (*float64)(nil))
 }
 
@@ -496,8 +471,7 @@ func TestCDraftRefusedAsOneIsWaitingIsNotTriedAgain(t *testing.T) {
 
 	drafts := round.drafts()
 	cSame(t, "drafts", len(drafts), 1)
-	// The attempts are used at once, so the row needs me now (the alert and the badge go by
-	// the count).
+
 	saved := round.savedDraft()
 	cSame(t, "state", saved.State, "failed")
 	cSame(t, "error", saved.Error, new(why))
@@ -510,7 +484,6 @@ func TestCDraftRefusedAsOneIsWaitingIsNotTriedAgain(t *testing.T) {
 	}
 
 	cSame(t, "drafts later", len(round.drafts()), 1)
-	// A new head is a new draft, counted from one.
 	round.setDraft(myprs.DraftResult{OK: true, Error: "", Final: false})
 	round.setPR(cNewerReviewed())
 	round.editFile(cAskNewer)
@@ -535,7 +508,6 @@ func TestCDraftTriesSurviveARestart(t *testing.T) {
 	round.poll(0)
 	round.poll(myprs.DraftRetryMs)
 	cSame(t, "tries", round.savedDraft().Tries, 2)
-	// A new poller on the same file: one more attempt is left, then none.
 	world, again := cRestart(t, round.file, round.cur)
 	cSetDraft(world, myprs.DraftResult{OK: false, Error: "nope", Final: false})
 	world.Change(func(w *World) { w.Now = round.now() + myprs.DraftRetryMs })
@@ -548,7 +520,6 @@ func TestCDraftTriesSurviveARestart(t *testing.T) {
 	}
 
 	cSame(t, "drafts later", len(cDrafts(world)), 1)
-	// And another restart after the cap drafts nothing.
 	third, last := cRestart(t, round.file, round.cur)
 	later := cWorldNow(world) + 24*hourMs
 
@@ -582,7 +553,6 @@ func TestCNewHeadStartsAgainAtOneAttempt(t *testing.T) {
 	cSame(t, "drafts after", len(cDrafts(world)), 1)
 	cSame(t, "sha", round.savedDraft().Sha, "newer")
 	cSame(t, "tries", round.savedDraft().Tries, 1)
-	// The retry that works is attempt two, and is final.
 	cSetDraft(world, myprs.DraftResult{OK: true, Error: "", Final: false})
 	cPollWorld(world, again, myprs.DraftRetryMs)
 	cSame(t, "state at the end", round.savedDraft().State, "saved")

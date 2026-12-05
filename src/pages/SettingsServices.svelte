@@ -1,7 +1,4 @@
 <script lang="ts">
-  // The Services cards (GitHub, Slack, Atlassian), the Reviews sources block and where sessions open. A card's switch and settings are a draft until its own
-  // save button is pressed (one PUT of its own section, nothing on a timer, nothing on input). CHECK is the only thing here that asks
-  // the server to probe a module, and only a press does. The page owns the view; this block reports back what it saved or checked.
   import { tick, untrack } from 'svelte'
   import { plainText } from '../lib/ask.ts'
   import { checkModule, getRexSessions, putSection, withSavedSection, withStatus, type ModuleName, type SettingsView } from '../lib/settingsApi.ts'
@@ -50,7 +47,6 @@
     jira: { projects: [...a.jira.projects], buildRepo: a.jira.buildRepo, baseBranch: a.jira.baseBranch ?? null, baseBranches: { ...a.jira.baseBranches }, reviewMove: a.jira.reviewMove, sessionLayout: a.jira.sessionLayout },
   })
 
-  // ---- drafts: what is on screen; what the server holds is view.settings ----
   let ghOn = $state(untrack(() => view.settings.github.enabled))
   let slack = $state<SlackSettings>(untrack(() => copySlack(view.settings.slack)))
   let atl = $state<AtlassianSettings>(untrack(() => copyAtl(view.settings.atlassian)))
@@ -64,7 +60,6 @@
   let rexSession = $state(untrack(() => view.settings.sessions.rexSession))
   const sessionsDraft = $derived<SessionsSettings>({ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession })
 
-  // A draft nobody has touched follows what the server now holds (a save from another tab); an edited one stays.
   let baseGh = untrack(() => view.settings.github)
   let baseSlack = untrack(() => view.settings.slack)
   let baseAtl = untrack(() => view.settings.atlassian)
@@ -120,11 +115,9 @@
   const revDirty = $derived(requested !== view.settings.reviews.requested || allOpen !== view.settings.reviews.allOpen)
   const sessionsDirty = $derived(sessionsDiffer(sessionsDraft, view.settings.sessions))
 
-  // ---- the status line: what the server holds for a saved-on module, else the off line ----
   const savedOn = $derived<Record<ModuleName, boolean>>({ github: view.settings.github.enabled, slack: view.settings.slack.enabled, atlassian: view.settings.atlassian.enabled })
   let now = $state(Date.now())
   $effect(() => {
-    // so "3 min ago" moves; a clock only, it never asks the server anything
     const t = setInterval(() => (now = Date.now()), 30_000)
     return () => clearInterval(t)
   })
@@ -134,8 +127,6 @@
     return s.state === 'off' ? { state: 'unchecked', detail: 'Not checked yet', at: null } : s
   }
 
-  // ---- CHECK ----
-  // what a CHECK answered, said once to a screen reader; the status lines themselves carry a clock and are not live
   let announce = $state('')
   let checking = $state<Record<ModuleName, boolean>>({ github: false, slack: false, atlassian: false })
   let checkError = $state<Record<ModuleName, string | null>>({ github: null, slack: null, atlassian: null })
@@ -147,13 +138,11 @@
     checking[name] = false
     if (!r.ok) return void (checkError[name] = r.error)
     apply(withStatus(view, name, r.status))
-    // cleared first, so the same answer twice is said twice
     announce = ''
     await tick()
     announce = `${NAMES[name]}: ${stateWord(r.status.state)} ${r.status.detail}`.replace(/\s+/g, ' ')
   }
 
-  // ---- saves: one section each, only from its button ----
   type Section = 'github' | 'slack' | 'atlassian' | 'reviews' | 'sessions'
   let saving = $state<Record<Section, boolean>>({ github: false, slack: false, atlassian: false, reviews: false, sessions: false })
   let saveError = $state<Record<Section, string | null>>({ github: null, slack: null, atlassian: null, reviews: null, sessions: null })
@@ -184,7 +173,6 @@
     const r = await putSection('slack', body)
     saving.slack = false
     if (!r.ok) return void (saveError.slack = r.error)
-    // what was typed while the save was in flight stays: the draft is put back to the saved form only if it is still what was sent
     if (sameSlack(slack, sent)) slack = copySlack(body)
     apply(withSavedSection(view, 'slack', body))
     wrote.slack = wroteSlack(body)
@@ -231,7 +219,6 @@
     await reload()
   }
 
-  // ---- the Rex sessions ----
   let rexList = $state<RexSession[]>([])
   let rexError = $state<string | null>(null)
   let rexAsking = $state(false)
@@ -251,13 +238,10 @@
   })
   const rexChoices = $derived(rexSessionChoices(rexList, rexSession))
 
-  // ---- derived text and choices ----
   const draftOptions = $derived(draftChannelOptions(slack.channels))
   const buildOptions = $derived(buildRepoOptions(view.settings.repos.allow, view.clones, atl.jira.buildRepo))
-  // the base branch as typed: a name the server would refuse is said under the box, and the card's Save waits for a good one
   const baseCheck = $derived(parseBaseBranch(atl.jira.baseBranch ?? ''))
   const baseProblem = $derived(baseCheck.ok ? null : baseCheck.reason)
-  // each repository's own base branch as typed: the repositories that get a box, and the ones whose text a save would refuse
   const baseRepos = $derived(baseBranchRepos(view.settings.repos.allow, view.clones, atl.jira.baseBranches))
   const repoProblems = $derived(baseBranchProblems(atl.jira.baseBranches))
   const anyBaseProblem = $derived(baseProblem !== null || Object.keys(repoProblems).length > 0)
@@ -269,9 +253,7 @@
     atl.jira.sessionLayout = (SESSION_LAYOUTS.find((l) => l.value === value)?.value ?? 'shared') satisfies SessionLayout
     edited('atlassian')
   }
-  // a chosen build repo the list no longer covers stays on screen, named, and the card says why a save will be refused
   const buildStale = $derived(atl.jira.buildRepo !== null && !covered(atl.jira.buildRepo, view.settings.repos.allow))
-  // the modules and Slack's channels as they are SAVED (they are what conn does now); the two review switches as edited, which is the point of a live sentence
   const sources = $derived({ github: view.settings.github.enabled, slackOn: view.settings.slack.enabled, channels: view.settings.slack.channels, dms: view.settings.slack.dms, requested, allOpen })
   const reads = $derived(slackReads(sources))
   const lists = $derived(listsSentence(sources))
@@ -307,7 +289,6 @@
   <p class="sub">Switch a service off and conn stops calling it and hides the screens that need it. Each card saves on its own.</p>
 
   <div class="grid">
-    <!-- GitHub -->
     <article class="mod" class:off={!ghOn} aria-labelledby="mod-github">
       <header class="mhead">
         {@render sw(ghOn, 'GitHub', () => { ghOn = !ghOn; edited('github') }, 'mod-github')}
@@ -322,7 +303,6 @@
       {@render saveRow('github', ghDirty, saveGithub)}
     </article>
 
-    <!-- Slack -->
     <article class="mod" class:off={!slack.enabled} aria-labelledby="mod-slack">
       <header class="mhead">
         {@render sw(slack.enabled, 'Slack', () => { slack.enabled = !slack.enabled; edited('slack') }, 'mod-slack')}
@@ -365,7 +345,6 @@
       {@render saveRow('slack', slackDirty, saveSlack)}
     </article>
 
-    <!-- Atlassian -->
     <article class="mod" class:off={!atl.enabled} aria-labelledby="mod-atlassian">
       <header class="mhead">
         {@render sw(atl.enabled, 'Atlassian', () => { atl.enabled = !atl.enabled; edited('atlassian') }, 'mod-atlassian')}
@@ -558,7 +537,6 @@
 {/if}
 
 <style>
-  /* Tokens only, so the block reads in every theme */
   h2 {
     margin: 0 0 4px;
     font-size: 15px;
@@ -640,7 +618,6 @@
     border: 0;
     border-top: 1px var(--border-style) var(--line);
   }
-  /* a module that is off keeps its settings in view, greyed, and says why */
   .mod.off .mset,
   .mod.off .info {
     opacity: 0.55;

@@ -22,22 +22,18 @@
 
   startLive()
 
-  // First launch: until a repository list is saved every page but the theme gallery and Settings is Settings. The page switches at
-  // once; the address follows (replace, so Back does not bounce between the two).
   const setup = $derived(needsSetup(router.route, live.snap))
   const route = $derived(setup ? { page: 'settings' as const } : router.route)
   $effect(() => {
     if (setup) location.replace(href.settings())
   })
 
-  // A hosted program asks its terminal's background as it starts (OSC 11): the server answers with the one this page's theme
-  // draws the terminal on, told here once the theme list is read and whenever the look changes
+  // A hosted program asks its terminal's background (OSC 11); the server answers with the theme's
   const sendBackground = backgroundSender()
   $effect(() => {
     if (theme.ready) void sendBackground(theme.resolved.tokens)
   })
 
-  // A PR that stopped waiting on me can raise the tab badge again the next time it is asked for another review
   $effect(() => {
     const rows = live.snap?.reviews?.rows
     if (rows) pruneShown(rows)
@@ -50,7 +46,6 @@
 
 <ResumedBanner />
 
-<!-- Each page kind has its own branch, so moving between a live session and an archived one remounts the page -->
 {#if route.page === 'sessions'}
   <Sessions />
 {:else if route.page === 'overview'}

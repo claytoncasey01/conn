@@ -11,8 +11,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// How long an index answer is kept: a good read a minute, a failed one only briefly, so a network
-// that came back shows up quickly.
+// How long an index answer is kept: a good read a minute, a failed one only briefly.
 const (
 	IndexTTL     = 60 * time.Second
 	IndexFailTTL = 5 * time.Second
@@ -72,16 +71,13 @@ type Answer struct {
 	Error     string  `json:"error,omitempty"`
 }
 
-// kept is the last index answer and how long it holds.
 type kept struct {
 	at     int64
 	ttl    time.Duration
 	answer Answer
 }
 
-// API answers the gallery routes. Any page can make a browser fire a GET at the index, so it is
-// read at most once a minute and GETs at once share one read. Install and uninstall never use
-// the kept answer: an install reads its own fresh index.
+// API answers the gallery routes.
 type API struct {
 	gallery *Gallery
 	repo    string
@@ -92,8 +88,7 @@ type API struct {
 	reads flight.Group[string, Answer]
 }
 
-// NewAPI answers for gallery, whose index is repo ("" when CONN_THEME_INDEX is off: then
-// nothing is fetched, and install and uninstall do not exist). now is the clock, in Unix ms.
+// NewAPI answers for gallery, whose index is repo ("" when CONN_THEME_INDEX is off).
 func NewAPI(gallery *Gallery, repo string, now func() int64) *API {
 	return &API{
 		gallery: gallery, repo: repo, now: now,
@@ -163,8 +158,7 @@ func (a *API) index(ctx context.Context) Answer {
 	return answer
 }
 
-// read reads the index and keeps the answer. A failed read is a 200 with its message: the
-// gallery is up, and the page shows why it has nothing to list.
+// A failed read is a 200 with its message, so the page shows why it has nothing to list.
 func (a *API) read(ctx context.Context) Answer {
 	repo := a.repo
 	index, problem := a.gallery.FetchIndex(ctx)

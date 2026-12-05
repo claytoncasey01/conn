@@ -1,6 +1,3 @@
-// The tests run without a browser, so AskPanel's DOM is not mounted here. Its decisions are pure helpers in ask.ts and
-// tested there; these checks pin the wiring those tests cannot see, as text: they fail if the keyed body, the pre-paint
-// sync or the click-time check is taken out, not if the behaviour around them breaks.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'

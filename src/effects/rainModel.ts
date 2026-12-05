@@ -1,6 +1,4 @@
-// The pure part of the rain effect: where each column of glyphs is and how it falls. No canvas, no clock, no DOM.
 
-// Half-width katakana (mirrored in the font file) and the digits, the whole set the font carries
 export const GLYPHS: string[] = [
   ...Array.from({ length: 0xff9d - 0xff66 + 1 }, (_, i) => String.fromCharCode(0xff66 + i)),
   ...'0123456789',
@@ -8,16 +6,12 @@ export const GLYPHS: string[] = [
 
 export type Column = {
   x: number
-  /** px of the head from the top of the canvas; negative while the column is still above it */
   y: number
-  /** px per second at speed 1 */
   speed: number
-  /** 0 is far (slower), 1 is near (faster) */
   depth: 0 | 1
   glyphs: string[]
 }
 
-// One column per this many px of width at density 1
 const COLUMN_PX = 14
 const POOL = 32
 const SPEED = { 0: [60, 110], 1: [130, 220] } as const
@@ -37,7 +31,6 @@ export function createColumns(width: number, height: number, density: number, rn
 export function stepColumns(cols: Column[], dtMs: number, height: number, speed: number, rng: () => number): void {
   for (const c of cols) {
     c.y += (c.speed * speed * dtMs) / 1000
-    // past the bottom: back to somewhere above the top, with new glyphs
     if (c.y > height) {
       c.y = -rng() * height * 0.5
       c.glyphs = fresh(rng)

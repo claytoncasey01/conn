@@ -9,8 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// resumedGolden is the snapshot's "resumed" as the page reads it: src/lib/resumed.test.ts reads
-// the same file.
 const resumedGolden = "../../testdata/answers/sessions/resumed.json"
 
 func TestTheResumedSessionsThePageListsAreGolden(t *testing.T) {

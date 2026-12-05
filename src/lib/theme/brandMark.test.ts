@@ -1,5 +1,3 @@
-// The Conn mark is one drawing in three places (the header tile, the gallery preview, the favicon), with two more of the same
-// C and pill a theme can draw it as, shown by one token; every bundled theme shows one of them.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'

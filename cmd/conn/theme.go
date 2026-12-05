@@ -14,7 +14,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/themes"
 )
 
-// modulePath is this repository's module: a go.mod naming it marks a conn checkout.
 const modulePath = "github.com/claytoncasey01/conn"
 
 const themeUsage = `usage: conn theme <command>
@@ -24,7 +23,6 @@ commands:
   index    build the gallery repo's index.json ("conn theme index" with no options for more)
 `
 
-// themeCommand runs `conn theme check` or `conn theme index`.
 func themeCommand(args []string, lookup config.LookupFunc, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		_, _ = fmt.Fprint(stderr, themeUsage)
@@ -46,10 +44,6 @@ func themeCommand(args []string, lookup config.LookupFunc, stdout, stderr io.Wri
 	return exitUsage
 }
 
-// themeIO is what the theme commands read and print to. The built-in themes they read are, in a
-// conn checkout, its themes/ folder, so an edit to a built-in is judged as it is now and a
-// folder given by path there is judged as a built-in; anywhere else, the themes this binary
-// carries.
 func themeIO(stdout, stderr io.Writer, user string) themecmd.IO {
 	streams := themecmd.IO{
 		Out: stdout, Err: stderr, Builtin: themes.Embedded(conn.Themes()), BuiltinDir: "",
@@ -64,7 +58,6 @@ func themeIO(stdout, stderr io.Writer, user string) themecmd.IO {
 	return streams
 }
 
-// checkoutThemes is the themes/ folder of the conn checkout the working folder is in.
 func checkoutThemes() (string, bool) {
 	current, err := os.Getwd()
 	if err != nil {
@@ -92,7 +85,6 @@ func checkoutThemes() (string, bool) {
 	}
 }
 
-// isConnModule is whether the go.mod at path declares this repository's module.
 func isConnModule(path string) bool {
 	file, err := os.Open(path)
 	if err != nil {

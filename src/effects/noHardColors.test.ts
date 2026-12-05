@@ -1,7 +1,3 @@
-// An effect takes its colors from the theme's tokens, so a theme can change them; a literal here would stay the same
-// under every theme. This fails on one in src/effects (the library files, and any CSS or Svelte beside them) and names
-// the file, the line and the match. A literal that has to stay is listed in ALLOWED with the reason, and an entry that
-// no longer matches anything fails too, so the list cannot grow stale. Tests and the font folder are not scanned.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -9,10 +5,8 @@ import { Glob } from 'bun'
 
 const root = new URL('../../', import.meta.url).pathname
 const skip = (f: string) => /\.test\.ts$/.test(f) || f.startsWith('src/effects/fonts/')
-// #rgb, #rgba, #rrggbb, #rrggbbaa (and %23), then every color function; any case, so RGB( is caught
 const LITERAL = /(?<![\w&])(?:#|%23)(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(|\bcolor\(/gi
 
-// 'file: match' to how many times it appears there and the reason it stays (one more of the same is a new literal)
 const ALLOWED: Record<string, { times: number; why: string }> = {
   'src/effects/rain.ts: rgb(': {
     times: 1,

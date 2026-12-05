@@ -1,6 +1,4 @@
-// Package history is the archive of finished sessions: one SQLite file (history.db) holding each
-// session's row, its stored detail and agent pages, its search text and its At a Glance summary.
-// An existing file is opened as it is.
+// Package history is the archive of finished sessions, one SQLite file (history.db).
 package history
 
 import (
@@ -20,15 +18,12 @@ import (
 const SchemaVersion = 3
 
 const (
-	// namedVersion is the version that added the named column.
 	namedVersion = 2
-	// repoVersion is the version that added the repo column.
-	repoVersion = 3
-	// repoColumn is the repo column's name.
-	repoColumn = "repo"
-	memory     = ":memory:"
-	dirMode    = 0o700
-	fileMode   = 0o600
+	repoVersion  = 3
+	repoColumn   = "repo"
+	memory       = ":memory:"
+	dirMode      = 0o700
+	fileMode     = 0o600
 )
 
 var errNewer = errors.New("history database is newer than this build")
@@ -60,26 +55,20 @@ CREATE VIRTUAL TABLE entries_fts USING fts5 (search_text, summary, tokenize = 'u
 CREATE TABLE failures (id TEXT PRIMARY KEY, error TEXT NOT NULL, at INTEGER NOT NULL);
 `
 
-// DB is the archive. It is safe to use from several goroutines: one connection, so every
-// statement and transaction runs in turn.
+// DB is the archive.
 type DB struct {
-	db *sql.DB
-	// originOf is where a folder's repo is read from, for the migration that fills repo.
+	db       *sql.DB
 	originOf func(folder string) string
-	// now is the clock for summary and failure times.
-	now func() float64
+	now      func() float64
 }
 
 // Options are what a DB reads besides its file.
 type Options struct {
-	// OriginOf is the repo of a folder that exists, "" for none.
 	OriginOf func(folder string) string
 	Now      func() float64
 }
 
-// Open opens (or creates) the archive at path. A file that is not a database, or a newer one,
-// is an error and is left exactly as it is: the version is checked before any pragma that
-// writes. The archive is owner-only, as the transcripts it holds are.
+// Open opens (or creates) the archive at path.
 func Open(ctx context.Context, path string, opts Options) (*DB, error) {
 	onDisk := path != memory
 	if onDisk {
@@ -122,8 +111,7 @@ func (d *DB) Close() error {
 	return nil
 }
 
-// create makes the folder and an empty file, private from the first byte: there is no moment the
-// file exists readable by others.
+// The file is private from the first byte: it never exists readable by others.
 func create(path string) error {
 	err := os.MkdirAll(filepath.Dir(path), dirMode)
 	if err != nil {
@@ -143,8 +131,6 @@ func create(path string) error {
 	return nil
 }
 
-// keepPrivate makes the file and its WAL files owner-only, tightening one an earlier build or a
-// crash left readable.
 func keepPrivate(path string) {
 	for _, name := range []string{path, path + "-wal", path + "-shm"} {
 		_ = os.Chmod(name, fileMode)
@@ -170,7 +156,6 @@ func (d *DB) prepare(ctx context.Context) error {
 	return d.migrate(ctx)
 }
 
-// version is the file's user_version; a newer one than this build understands is an error.
 func (d *DB) version(ctx context.Context) (int, error) {
 	var version int
 
@@ -187,8 +172,6 @@ func (d *DB) version(ctx context.Context) (int, error) {
 	return version, nil
 }
 
-// migrate brings the file to SchemaVersion: version 0 is a fresh file; later versions add steps,
-// never drop data.
 func (d *DB) migrate(ctx context.Context) error {
 	version, err := d.version(ctx)
 	if err != nil {
@@ -207,8 +190,6 @@ func (d *DB) migrate(ctx context.Context) error {
 			}
 		}
 
-		// Rows from before this column read as not named, so a resume of one leaves the
-		// session's name alone.
 		if version < namedVersion {
 			_, err := txn.ExecContext(ctx,
 				"ALTER TABLE entries ADD COLUMN named INTEGER NOT NULL DEFAULT 0")
@@ -233,8 +214,6 @@ func (d *DB) migrate(ctx context.Context) error {
 	})
 }
 
-// addRepo is version 3: the repo column, filled for the rows whose folder still exists. The rest
-// stay NULL, which counts as in no repo: visible. Idempotent.
 func (d *DB) addRepo(ctx context.Context, txn *sql.Tx) error {
 	has, err := hasColumn(ctx, txn, repoColumn)
 	if err != nil {
@@ -283,12 +262,10 @@ func (d *DB) fillRepos(ctx context.Context, txn *sql.Tx) error {
 	return nil
 }
 
-// queryer is a connection or a transaction.
 type queryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-// strings1 is the one text column of a query's rows.
 func strings1(ctx context.Context, from queryer, query string, args ...any) ([]string, error) {
 	rows, err := from.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -318,7 +295,6 @@ func strings1(ctx context.Context, from queryer, query string, args ...any) ([]s
 	return out, nil
 }
 
-// hasColumn is whether the entries table has the named column.
 func hasColumn(ctx context.Context, txn *sql.Tx, column string) (bool, error) {
 	rows, err := txn.QueryContext(ctx, "PRAGMA table_info(entries)")
 	if err != nil {
@@ -354,7 +330,6 @@ func hasColumn(ctx context.Context, txn *sql.Tx, column string) (bool, error) {
 	return has, nil
 }
 
-// transaction runs work in one transaction, rolled back when it fails.
 func (d *DB) transaction(ctx context.Context, work func(txn *sql.Tx) error) error {
 	txn, err := d.db.BeginTx(ctx, nil)
 	if err != nil {

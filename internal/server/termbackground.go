@@ -11,32 +11,21 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// The page's terminal background. A hosted program asks its terminal for the background colour
-// (OSC 11) to pick a light or a dark palette, and the host answers it (pty's answers). Only the
-// page knows the theme it wears (the person's choice, the system's light or dark), so it says
-// the background its terminal is drawn on here, as it loads and whenever its theme changes, and
-// the host answers with it from then on. The last page to say wins. What is taken is a colour
-// and nothing else: #rrggbb, three channels, never text a program could be answered with.
+// Only a #rrggbb colour is taken, never text a program could be answered with.
 
 const (
-	// terminalBackgroundPath is the route.
 	terminalBackgroundPath = "/api/term/background"
-	// maxBackgroundBodyBytes bounds the body: {"background":"#rrggbb"} with room to spare.
 	maxBackgroundBodyBytes = 256
 )
 
-// backgroundShape is the only colour the route takes: # and six hex digits.
 var backgroundShape = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 
 var errNotBackground = errors.New(`the body must be {"background":"#rrggbb"}`)
 
-// backgroundTold is the route's answer once the host is told.
 type backgroundTold struct {
 	OK bool `json:"ok"`
 }
 
-// terminalBackground answers PUT /api/term/background, the write guard and the body first. A
-// server with no host to tell answers not found.
 func (s *Server) terminalBackground(w http.ResponseWriter, r *http.Request) {
 	if s.TerminalBackground == nil {
 		sendJSON(w, http.StatusNotFound, errorBody{Error: textNotFound})
@@ -80,7 +69,6 @@ func (s *Server) terminalBackground(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, http.StatusOK, backgroundTold{OK: true})
 }
 
-// backgroundOf is the colour a body names, and false when it names none.
 func backgroundOf(data []byte) (pty.RGB, bool) {
 	parsed, err := js.Parse(data)
 	if err != nil {

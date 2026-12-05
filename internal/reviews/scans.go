@@ -11,14 +11,9 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// scanPlan is what one scan asks.
 type scanPlan struct {
-	// now is when the scan started: the schedule is read at this moment, so a scan that comes
-	// late covers every step already due.
-	now float64
-	// current is the settings it was planned with.
-	current settings.Settings
-	// unmatched are PRs (keys) with no post yet whose scan is due.
+	now       float64
+	current   settings.Settings
 	unmatched []string
 	threads   []Thread
 }
@@ -28,8 +23,6 @@ type unmatchedPR struct {
 	firstSeenAt float64
 }
 
-// plan is what the next scan would ask, or nil when nothing is due. It also restarts a PR's
-// thread schedule when its head moved.
 func (r *Reviews) plan(now float64, current settings.Settings) *scanPlan {
 	if r.file == nil {
 		return nil
@@ -45,7 +38,6 @@ func (r *Reviews) plan(now float64, current settings.Settings) *scanPlan {
 		r.save()
 	}
 
-	// The newest first, so a long list asks about the PRs most likely to have a fresh post.
 	js.Sort(unmatched, func(first, second unmatchedPR) float64 {
 		return second.firstSeenAt - first.firstSeenAt
 	})
@@ -55,8 +47,6 @@ func (r *Reviews) plan(now float64, current settings.Settings) *scanPlan {
 		keys = append(keys, item.key)
 	}
 
-	// With nothing to look for, a scan still runs now and then: a post is how a PR nobody
-	// requested of me is found.
 	if all(len(keys) == 0, len(threads) == 0, now < r.nextDiscovery) {
 		return nil
 	}
@@ -66,8 +56,6 @@ func (r *Reviews) plan(now float64, current settings.Settings) *scanPlan {
 	return &scanPlan{now: now, current: current, unmatched: keys, threads: threads}
 }
 
-// planCandidates are the PRs a scan may ask about: those with no post yet whose scan is due,
-// and the threads to read; and whether a thread schedule was restarted.
 func (r *Reviews) planCandidates(
 	now float64, current *settings.Settings,
 ) ([]unmatchedPR, []Thread, bool) {
@@ -110,10 +98,6 @@ func (r *Reviews) planCandidates(
 	return unmatched, threads, changed
 }
 
-// threadDue is the thread to read for a PR I reviewed whose head then moved, with no ask yet,
-// and whether its schedule was restarted. The schedule is measured from when the head moved, so
-// an author who pushes and never asks cannot keep a scan firing. A post kept from before channels
-// were chosen names no channel: it is taken to be the first chosen one.
 func (r *Reviews) threadDue(
 	key string, pull *PR, entry *Entry, now float64, current *settings.Settings,
 ) (*Thread, bool) {
@@ -143,7 +127,6 @@ func (r *Reviews) threadDue(
 		moved = true
 	}
 
-	// lastAt is that moment; a try only counts up.
 	scan := Scan{Tries: entry.ThreadScan.Tries, LastAt: entry.ThreadScan.LastAt}
 	if !ScanDue(scan, entry.ThreadScan.LastAt, now) {
 		return nil, moved
@@ -154,10 +137,6 @@ func (r *Reviews) threadDue(
 	}, moved
 }
 
-// scanSince is where a channel's scan reads from. Its cursor, except that when PRs still have no
-// post it is pulled back to 15 minutes before the older of the cursor and the earliest of those
-// PRs' first-seen times. Never later than the cursor, and never further back than the first-scan
-// window. No cursor is the window.
 func (r *Reviews) scanSince(plan *scanPlan, channel string) *string {
 	if r.file == nil {
 		return nil
@@ -233,8 +212,6 @@ func (r *Reviews) scanOnce(plan *scanPlan, input ScanInput) {
 		r.bump()
 	}()
 
-	// Slack (or GitHub, or every channel) switched off while the run was out: what it read is
-	// dropped, and nothing is recorded or moved for a module that is off now.
 	current, _ := r.settings()
 	if !r.channelsOn(&current) {
 		return
@@ -250,11 +227,6 @@ func (r *Reviews) scanOnce(plan *scanPlan, input ScanInput) {
 	r.readFound()
 }
 
-// readFound reads from GitHub up to FetchPerScan of the PRs the scans named that are not known
-// yet, the oldest finds first; the rest wait for the next scan. One counts only when GitHub has
-// it open in an allowed repo: a message cannot invent a PR. A find whose read failed waits too;
-// one GitHub has not got, or has closed, is dropped, and so is a draft or a PR of my own. The
-// settings are read now, not as the scan found them.
 func (r *Reviews) readFound() {
 	file := r.file
 	current, _ := r.settings()
@@ -291,7 +263,6 @@ func (r *Reviews) readFound() {
 
 	if err != nil {
 		if limit, isLimit := errors.AsType[*ghbudget.RateLimitError](err); isLimit {
-			// The same pause a poll takes: nothing more is asked of GitHub until the reset.
 			r.pauseFor(limit)
 
 			return
@@ -308,8 +279,6 @@ func (r *Reviews) readFound() {
 	r.save()
 }
 
-// leadsToRead are the finds to read now: a lead counts only while the source that found it is
-// on (a DM while the DM scan is, a post while its channel is chosen).
 func (r *Reviews) leadsToRead(file *File, current *settings.Settings) []string {
 	type lead struct {
 		key string
@@ -392,7 +361,6 @@ func (r *Reviews) trackFound(file *File, keys []string, read *js.Map[*PR], allow
 	}
 }
 
-// track lists a PR GitHub has open, with what a scan found about it, from now on.
 func (r *Reviews) track(key string, pull *PR, found *Found, now float64) {
 	entry := TrackOf(r.file, key, now)
 	entry.SeenAt = now
@@ -435,8 +403,6 @@ func (r *Reviews) track(key string, pull *PR, found *Found, now float64) {
 	}
 }
 
-// remember keeps a find for a later read: a post and a DM about the same PR are kept together,
-// the earliest of each.
 func (r *Reviews) remember(key string, now float64, slack *FoundSlack, direct *FoundDM) {
 	have, found := r.file.Found.Get(key)
 	if !found {
@@ -480,8 +446,6 @@ func (r *Reviews) remember(key string, now float64, slack *FoundSlack, direct *F
 	}
 }
 
-// dmReady is whether a DM scan could start, the schedule aside: switched on, a dashboard open,
-// the reviewer known and the file read.
 func (r *Reviews) dmReady(current *settings.Settings) bool {
 	return all(r.dmsOn(current), r.deps.HasClients(), r.me != nil, r.file != nil)
 }
@@ -494,8 +458,6 @@ func (r *Reviews) dmDue(now float64, current *settings.Settings) bool {
 	return r.dmReady(current)
 }
 
-// dmSince is where the DM scan reads from: the cursor less its overlap, never further back than
-// the first-scan window (which is also where the first run starts).
 func (r *Reviews) dmSince(startedAt float64) string {
 	floor := startedAt - float64(r.deps.Config.FirstWindowDays*dayMs)
 
@@ -532,8 +494,6 @@ func (r *Reviews) startDMScan(startedAt float64, current settings.Settings) {
 			r.bump()
 		}()
 
-		// The DM scan (or Slack, or GitHub) switched off while the run was out: what it read is
-		// dropped, and nothing is recorded or moved.
 		now, _ := r.settings()
 		if !r.dmsOn(&now) {
 			return
@@ -550,8 +510,6 @@ func (r *Reviews) startDMScan(startedAt float64, current settings.Settings) {
 	})
 }
 
-// dmScanFailed: a signed-out Slack is shared with the channel scan, and the DM scan backs off
-// with it. Any other failure is the DM scan's own and leaves the Slack state alone.
 func (r *Reviews) dmScanFailed(err error) {
 	if r.file == nil {
 		return
@@ -583,9 +541,6 @@ func signedOut(err error) bool {
 	return len(scanErr.NeedsAuth) > 0
 }
 
-// finishDMScan applies a DM scan that read. It clears a signed-out Slack (a DM scan that read
-// proves the sign-in is back), never an error of the channel scan. The cursor moves only on a
-// success.
 func (r *Reviews) finishDMScan(startedAt float64, posts []DMFind) {
 	file := r.file
 	if file == nil {
@@ -639,9 +594,6 @@ func (r *Reviews) signedOut(now float64) {
 	r.signedOutDelay = math.Min(float64(r.signedOutDelay*signedOutBackoff), signedOutDelayMaxMs)
 }
 
-// burn spends one try for each PR the scan asked about, so a scan that fails is not repeated
-// forever. A scan that comes late also spends every step of the schedule that had already come
-// due when it started: one catch-up scan, not one per step.
 func (r *Reviews) burn(plan *scanPlan, now float64) {
 	elapsed := func(since float64) float64 {
 		count := 0
@@ -679,7 +631,6 @@ func (r *Reviews) burn(plan *scanPlan, now float64) {
 	}
 }
 
-// scanFailed: a signed-out Slack is not a scan that failed, so no try is spent on it.
 func (r *Reviews) scanFailed(plan *scanPlan, err error) {
 	if r.file == nil {
 		return
@@ -734,9 +685,6 @@ func (r *Reviews) finishScan(plan *scanPlan, result ScanResult) {
 		}
 	}
 
-	// The run read every channel up to when it started: each cursor moves to that moment less the
-	// overlap, so a quiet channel is not read from the first-scan window again on every run. A run
-	// that was partly signed out may not have read every channel: the cursors stay.
 	if len(result.NeedsAuth) == 0 {
 		read := MsTS(plan.now - scanOverlapMs)
 		for _, channel := range plan.current.Slack.Channels {
@@ -769,7 +717,6 @@ func (r *Reviews) takePosts(file *File, posts []Post, now float64) {
 	}
 }
 
-// moveCursor moves a channel's cursor to ts when that is later.
 func moveCursor(file *File, channel, stamp string) {
 	cursor, found := file.Cursors.Get(channel)
 	if !found {

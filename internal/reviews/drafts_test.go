@@ -1,9 +1,5 @@
 package reviews_test
 
-// The draft a review session writes (.conn/review.json) is read on the tick, placed on the PR's
-// diff, stored on its launch in reviews.json, and set aside once it is no longer the review to
-// post.
-
 import (
 	"context"
 	"errors"
@@ -17,16 +13,12 @@ import (
 )
 
 const (
-	// dCommit is the head the session reviewed.
 	dCommit = "0123456789abcdef0123456789abcdef01234567"
-	// dHalf is a draft caught half written.
-	dHalf = `{"commit":`
+	dHalf   = `{"commit":`
 )
 
-// errDiffRefused is GitHub refusing the diff.
 var errDiffRefused = errors.New("diff refused")
 
-// dDraft is a whole draft with summary: one finding on a line of the diff, one outside it.
 func dDraft(summary string) string {
 	return `{"commit":"` + dCommit + `","summary":"` + summary + `","verdict":"comment",` +
 		`"findings":[` +
@@ -34,13 +26,11 @@ func dDraft(summary string) string {
 		`{"path":"docs/README.md","line":4,"severity":"P3","body":"Say why."}]}`
 }
 
-// dWrite is the session writing content as its review.json, min minutes after the launch.
 func dWrite(run *bHarness, minutes float64, content string) {
 	worktree := worktreeOf(run.fakes.dir, worldRepo, run.number)
 	run.fakes.writeDraft(worktree, worldT0+minutes*minuteMs, content)
 }
 
-// dLaunches are the launches as Reviews holds them now (copies, read holding its lock).
 func dLaunches(run *bHarness) []reviews.Launch {
 	var out []reviews.Launch
 
@@ -64,7 +54,6 @@ func dLaunches(run *bHarness) []reviews.Launch {
 	return out
 }
 
-// dStored is the stored draft of the PR's first launch, read back from reviews.json.
 func dStored(t *testing.T, run *bHarness) *reviews.StoredDraft {
 	t.Helper()
 
@@ -123,7 +112,6 @@ func TestAHalfWrittenDraftIsReadAgain(t *testing.T) {
 		t.Error("the half-written file's problem is not recorded")
 	}
 
-	// The same file is not read again.
 	run.at(3)
 
 	if reads := run.fakes.draftReads; reads != 1 {
@@ -142,24 +130,20 @@ func TestAHalfWrittenDraftIsReadAgain(t *testing.T) {
 	}
 }
 
-// dRetry is how long, in minutes, a failed read of the diff waits before it is tried again.
 const dRetry = float64(reviews.DiffRetryMs) / minuteMs
 
-// dDiffFails makes every read of the diff fail with err.
 func dDiffFails(run *bHarness, err error) {
 	run.fakes.with(func(w *world) {
 		w.diff = func(string, string, string) (string, error) { return "", err }
 	})
 }
 
-// dDiffReads makes every read of the diff answer worldDiff.
 func dDiffReads(run *bHarness) {
 	run.fakes.with(func(w *world) {
 		w.diff = func(string, string, string) (string, error) { return worldDiff, nil }
 	})
 }
 
-// dDiffCalls is how many reads of the diff were asked for.
 func dDiffCalls(run *bHarness) int {
 	calls := 0
 
@@ -168,9 +152,6 @@ func dDiffCalls(run *bHarness) int {
 	return calls
 }
 
-// TestADraftWhoseDiffCannotBeReadIsPlacedOnALaterTry: a draft whose diff read failed is stored
-// with every finding in the body, and the diff is read again, no sooner than DiffRetryMs later,
-// until its findings are placed.
 func TestADraftWhoseDiffCannotBeReadIsPlacedOnALaterTry(t *testing.T) {
 	t.Parallel()
 
@@ -187,7 +168,6 @@ func TestADraftWhoseDiffCannotBeReadIsPlacedOnALaterTry(t *testing.T) {
 		t.Errorf("diffTries %d, want 1", tries)
 	}
 
-	// Not on every tick: only once the retry's wait is over.
 	run.at(2 + dRetry/2)
 
 	if calls := dDiffCalls(run); calls != 1 {
@@ -208,8 +188,6 @@ func TestADraftWhoseDiffCannotBeReadIsPlacedOnALaterTry(t *testing.T) {
 	}
 }
 
-// TestADiffThatKeepsFailingIsTriedAtMostMaxDiffTries: the tries are counted on the stored draft,
-// so a restart does not start them over, and a read cut short by Conn stopping is not one.
 func TestADiffThatKeepsFailingIsTriedAtMostMaxDiffTries(t *testing.T) {
 	t.Parallel()
 
@@ -250,8 +228,6 @@ func TestADiffThatKeepsFailingIsTriedAtMostMaxDiffTries(t *testing.T) {
 	}
 }
 
-// TestAPostedDraftIsNeverPlacedAgain: once posted, a draft's findings stay where the post put
-// them, whatever a later read of the diff would say.
 func TestAPostedDraftIsNeverPlacedAgain(t *testing.T) {
 	t.Parallel()
 
@@ -308,13 +284,11 @@ func TestAPostedDraftIsNeverReplaced(t *testing.T) {
 	}
 }
 
-// dStore is a draft written at minute minutes and stored on the tick a minute later.
 func dStore(run *bHarness, minutes float64) {
 	dWrite(run, minutes, dDraft("Sound."))
 	run.at(minutes + 1)
 }
 
-// dRelaunch is REVIEW pressed again after the first launch's session went away.
 func dRelaunch(t *testing.T, run *bHarness, minutes float64) {
 	t.Helper()
 
@@ -326,7 +300,6 @@ func dRelaunch(t *testing.T, run *bHarness, minutes float64) {
 	}
 }
 
-// dByHand makes the next launch one whose session the person starts from a command.
 func dByHand(run *bHarness) {
 	run.fakes.with(func(w *world) {
 		w.launchResult = func(opts reviews.LaunchOpts) reviews.LaunchResult {

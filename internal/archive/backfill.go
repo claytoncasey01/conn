@@ -31,25 +31,20 @@ type Progress struct {
 	Total, Done, Imported, Skipped, Failed int
 }
 
-// Backfill brings the archive up to date with the transcripts on disk: sessions that ended while
-// conn was down are imported, and a row that is only a live checkpoint (its session is over, but
-// its final capture never happened) is replaced by a full replay.
+// Backfill brings the archive up to date with the transcripts on disk.
 type Backfill struct {
-	DB    *history.DB
-	Root  string
-	Env   Env
-	Gate  *Gate
-	Leads *sessions.Leads
-	// LiveIDs are the sessions running now.
-	LiveIDs func() map[string]bool
-	// MinAgeMs is how recently touched a transcript may be and still be skipped (0 for MinAgeMs).
+	DB         *history.DB
+	Root       string
+	Env        Env
+	Gate       *Gate
+	Leads      *sessions.Leads
+	LiveIDs    func() map[string]bool
 	MinAgeMs   float64
 	OnProgress func(Progress)
 	Now        func() float64
 }
 
-// HeadCwd is the working folder a transcript names in its first lines, or "": a cheap look that
-// lets a transcript of a repo off the list be skipped without replaying it.
+// HeadCwd is the working folder a transcript names in its first lines, or "".
 func HeadCwd(path string) string {
 	file, err := os.Open(path)
 	if err != nil {
@@ -92,8 +87,7 @@ func HeadCwd(path string) string {
 	return ""
 }
 
-// Pass is one pass over every transcript under the root. It says how many transcripts it skipped
-// only for being too new.
+// Pass is one pass over every transcript under the root.
 func (b *Backfill) Pass(ctx context.Context) (Progress, int) {
 	started := b.Now()
 	tooNew := 0
@@ -126,7 +120,6 @@ func (b *Backfill) Pass(ctx context.Context) (Progress, int) {
 		b.report(progress)
 	}
 
-	// A failure about a transcript that is no longer there cannot be retried.
 	ids := make([]string, 0, len(found))
 	for _, file := range found {
 		ids = append(ids, file.SessionID)
@@ -149,22 +142,12 @@ const (
 	outcomeTooNew
 )
 
-// one handles a transcript. An error's message is recorded as the transcript's failure, so it
-// is passed on as the archive wrote it:
-//   - a teammate's transcript whose lead's is in the same folder is skipped: the lead's entry
-//     holds it;
-//   - a final row whose transcript has not grown, a live session, a file touched lately and a
-//     helper run are skipped, and so is a file gone or empty by replay time;
-//   - no row: imported as backfill;
-//   - a checkpoint, or a final row whose transcript has grown (a resume): replayed in full and
-//     written as final, keeping the row's source, name, kind, PR and outcome.
 func (b *Backfill) one(ctx context.Context, file Transcript) (int, error) {
 	sessionID := file.SessionID
 	if b.LiveIDs()[sessionID] {
 		return outcomeSkipped, nil
 	}
 
-	// A pass that starts before the first list is saved reads nothing at all.
 	if b.settingUp() {
 		return outcomeSkipped, nil
 	}
@@ -195,7 +178,6 @@ func (b *Backfill) one(ctx context.Context, file Transcript) (int, error) {
 	return b.replay(ctx, file, final)
 }
 
-// settingUp is whether the first list is still to be saved.
 func (b *Backfill) settingUp() bool {
 	if b.Gate == nil {
 		return false
@@ -204,8 +186,6 @@ func (b *Backfill) settingUp() bool {
 	return b.Gate.Setup()
 }
 
-// offTheList is whether a transcript's folder exists in a repo off the list: it is skipped from
-// its head.
 func (b *Backfill) offTheList(path string) bool {
 	if b.Gate == nil {
 		return false
@@ -219,8 +199,6 @@ func (b *Backfill) offTheList(path string) bool {
 	return !b.Gate.admits(repo)
 }
 
-// replay replays a transcript in full and writes it; a file gone or empty by now, and a helper
-// run, are skipped.
 func (b *Backfill) replay(ctx context.Context, file Transcript, final bool) (int, error) {
 	replayed, found := Replay(file.Path, b.Leads)
 	if !found {
@@ -244,8 +222,7 @@ func (b *Backfill) minAge() float64 {
 	return b.MinAgeMs
 }
 
-// teammate is whether a transcript is a teammate's with its lead's at hand: part of the lead's
-// entry. A checkpoint a build without teammates wrote for it would be counted twice, so it goes.
+// A checkpoint written for a teammate's transcript would be counted twice, so it goes.
 func (b *Backfill) teammate(ctx context.Context, file Transcript) bool {
 	tag := sessions.ReadTeamHead(file.Path).Tag
 	if tag == nil {
@@ -263,7 +240,6 @@ func (b *Backfill) teammate(ctx context.Context, file Transcript) bool {
 	return true
 }
 
-// write imports a new session, or repairs the row it has.
 func (b *Backfill) write(ctx context.Context, replayed Replayed, settled bool) (int, error) {
 	sessionID := replayed.SessionID
 
@@ -275,7 +251,7 @@ func (b *Backfill) write(ctx context.Context, replayed Replayed, settled bool) (
 	if !found {
 		fresh := FromReplay(replayed, ReplayOpts{
 			Source: sourceBackfill, Kind: sessions.KindAdhoc, Name: "", PR: nil, Run: nil, PID: 0,
-			StartedAt: 0, Cwd: "", NotFinal: false,
+			StartedAt: 0, Cwd: "",
 		}, b.Env)
 		if !b.Gate.admits(fresh.Repo) {
 			return outcomeSkipped, nil
@@ -298,8 +274,6 @@ func (b *Backfill) write(ctx context.Context, replayed Replayed, settled bool) (
 	return b.repair(ctx, replayed, had, settled)
 }
 
-// repair replaces a row with the full replay. The registry facts live only in the row, so they
-// are carried over.
 func (b *Backfill) repair(ctx context.Context, replayed Replayed, had history.Stored,
 	settled bool,
 ) (int, error) {
@@ -310,7 +284,7 @@ func (b *Backfill) repair(ctx context.Context, replayed Replayed, had history.St
 
 	entry := FromReplay(replayed, ReplayOpts{
 		Source: had.Row.Source, Kind: had.Row.Kind, Name: had.Row.Name, PR: storedPR(detail),
-		Run: nil, PID: pid, StartedAt: had.Row.StartedAt, Cwd: cwd, NotFinal: false,
+		Run: nil, PID: pid, StartedAt: had.Row.StartedAt, Cwd: cwd,
 	}, b.Env)
 
 	rowRepo := ""
@@ -324,7 +298,6 @@ func (b *Backfill) repair(ctx context.Context, replayed Replayed, had history.St
 
 	entry.Outcome = had.Row.Outcome
 
-	// The row's name may be only a snippet of the first prompt: keep what the row had.
 	info, _, err := b.DB.ResumeInfo(ctx, sessionID)
 	if err != nil {
 		return outcomeSkipped, fmt.Errorf("%w", err)
@@ -340,7 +313,6 @@ func (b *Backfill) repair(ctx context.Context, replayed Replayed, had history.St
 		return outcomeSkipped, fmt.Errorf("%w", err)
 	}
 
-	// The transcript grew past the summarised session (a resume): the summary is stale.
 	if settled {
 		_ = b.DB.MarkSummaryStale(ctx, sessionID)
 	}
@@ -356,7 +328,6 @@ func detailValue(detail *js.Object, key string) any {
 	return value
 }
 
-// storedPR is the PR a stored detail names, nil for none.
 func storedPR(detail *js.Object) *snapshot.PR {
 	stored, _ := detailValue(detail, "pr").(*js.Object)
 	if stored == nil {
@@ -369,16 +340,13 @@ func storedPR(detail *js.Object) *snapshot.PR {
 	return &snapshot.PR{Number: number, URL: url}
 }
 
-// Runner runs the backfill one pass at a time. A pass is asked for at startup, when the
-// allowlist changes and, once, a little after a pass that skipped a transcript only for being too
-// new. A request made while a pass runs makes one more pass after it, so two never overlap.
+// Runner runs the backfill one pass at a time.
 type Runner struct {
-	mutex    sync.Mutex
-	running  bool
-	again    bool
-	followUp bool
-	pass     func() int
-	// followAfter is how long a follow-up pass waits.
+	mutex       sync.Mutex
+	running     bool
+	again       bool
+	followUp    bool
+	pass        func() int
 	followAfter time.Duration
 }
 
@@ -416,7 +384,6 @@ func (r *Runner) loop() {
 
 		r.mutex.Lock()
 
-		// One follow-up at a time: it waits for the transcripts that were too new to age.
 		if tooNew > 0 {
 			if !r.followUp {
 				r.followUp = true

@@ -9,8 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/themes"
 )
 
-// TestTheBackgroundIsTheThemesInEachMode: Default's dark background is dark and its light one
-// light, and a translucent background is laid over black, as the page's terminal draws it.
 func TestTheBackgroundIsTheThemesInEachMode(t *testing.T) {
 	t.Parallel()
 

@@ -13,15 +13,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/myprs"
 )
 
-// The gh writes. The recorded answers (section writes) cover the argv of the
-// ask and of a resolve, gh's failures and the answers that are not a confirmation; here are the
-// refusal lists, the argv of a reply with shell syntax in it and the queries' shape. Rows that
-// are not a string or a number (42 as a repo, null, undefined, '7' as a number) cannot be
-// written: the types refuse them.
-
 const eThreadID = "PRRT_kwDOabc123"
 
-// eExec is a fake gh that records each call and answers out.
 type eExec struct {
 	calls [][]string
 	out   string

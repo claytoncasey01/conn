@@ -24,7 +24,6 @@ const (
 		"The token in keyring is invalid."
 )
 
-// exited is a gh that ran and exited with code.
 func exited(code int, out, err string) modules.AuthRun {
 	return modules.AuthRun{Exited: true, Code: code, Out: out, Err: err, SpawnError: ""}
 }

@@ -11,12 +11,9 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// replyGrammar is every reply the fixed table can give: fixed bytes and hex digits only.
 const replyGrammar = `^(\x1b\[\?62;22c` +
 	`|\x1b\]11;rgb:[0-9a-f]{4}/[0-9a-f]{4}/[0-9a-f]{4}\x1b\\)$`
 
-// cursorPositionInOriginMode once made a cursor position reply with a negative row; no cursor
-// position query is answered now.
 const cursorPositionInOriginMode = "\x1b[1;1H\x1b7\x1b[10;20r\x1b[?6h\x1b8\x1b[6n"
 
 func replyPattern() *regexp.Regexp { return regexp.MustCompile(replyGrammar) }
@@ -38,7 +35,6 @@ func TestScreenRecordsOnlyTheQueriesTheHostAnswers(t *testing.T) {
 		{"background, ended by ST", "\x1b]11;?\x1b\\", []pty.Query{background}},
 		{"in order", "\x1b]11;?\a\x1b[c", []pty.Query{background, attributes}},
 
-		// Everything else gets no answer.
 		{"secondary device attributes", "\x1b[>c", nil},
 		{"tertiary device attributes", "\x1b[=c", nil},
 		{"device attributes with more parameters", "\x1b[0;1c", nil},
@@ -46,8 +42,6 @@ func TestScreenRecordsOnlyTheQueriesTheHostAnswers(t *testing.T) {
 		{"terminal version", "\x1b[>0q", nil},
 		{"kitty keyboard flags", "\x1b[?u", nil},
 		{"device status", "\x1b[5n", nil},
-		// Claude Code never asks for the cursor position, and the reply's two numbers are the
-		// program's to choose: ESC [ 1 ; 5 R is also Ctrl+F3.
 		{"cursor position", "abc\x1b[6n", nil},
 		{"cursor position in origin mode", cursorPositionInOriginMode, nil},
 		{"extended cursor position", "\x1b[?6n", nil},
@@ -66,7 +60,6 @@ func TestScreenRecordsOnlyTheQueriesTheHostAnswers(t *testing.T) {
 		{"setting the background", "\x1b]11;rgb:00/00/00\a", nil},
 		{"background with more after the ?", "\x1b]11;?x\a", nil},
 		{"a query cut short by CAN", "\x1b[\x18c", nil},
-		// An escape ends a title, as in xterm and xterm.js, so a query after it is one.
 		{"an escape ends a title", "\x1b]0;title\x1b[c\a", []pty.Query{attributes}},
 	}
 
@@ -89,9 +82,6 @@ func TestScreenRecordsOnlyTheQueriesTheHostAnswers(t *testing.T) {
 	}
 }
 
-// The queries a real Claude Code start-up sends (testdata/screen/claude-startup.bin): terminal
-// version, kitty keyboard flags, its own OSC 7501 and device attributes. Only the last is
-// answered; Claude Code takes it as the sign that the others are not supported.
 func TestClaudeStartupAsksForDeviceAttributesOnly(t *testing.T) {
 	t.Parallel()
 
@@ -174,10 +164,8 @@ func TestReplyPanicsOnAnUnknownQuery(t *testing.T) {
 	pty.Reply(pty.Answers{}, pty.Query{Kind: pty.QueryKind(99)})
 }
 
-// fuzzSplit is where the fuzz seeds split a capture in two.
 const fuzzSplit = 1000
 
-// marker is text that must never come back in a reply.
 const marker = "MARKER"
 
 func TestNoReplyHoldsBytesFromTheOutput(t *testing.T) {
@@ -233,9 +221,6 @@ func TestQueriesWaitingAreBounded(t *testing.T) {
 	}
 }
 
-// FuzzScreenFeed feeds anything, split anywhere, to a screen of any size: it never panics, the
-// cursor stays on the screen, no line is wider than the screen, and every reply is from the
-// fixed table.
 func FuzzScreenFeed(f *testing.F) {
 	captures := []string{"claude-startup.bin", "claude-permission.bin", "claude-question.bin"}
 

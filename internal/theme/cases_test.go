@@ -10,8 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/theme"
 )
 
-// The cases src/lib/theme/validateCases.test.ts writes from validate.ts: the Go judgment must
-// give every one of the same answers.
 func readCases(t *testing.T) *js.Object {
 	t.Helper()
 
@@ -92,7 +90,6 @@ func TestSlotsMatchTheTokenContract(t *testing.T) {
 	}
 }
 
-// describe writes a Go slot in the shape tokens.ts gives it, keys sorted.
 func describe(slot theme.Slot) string {
 	kinds := []string{"color", "length", "number", "enum", "shadow", "font"}
 	spec := js.NewObject()
@@ -213,9 +210,6 @@ func colorText(color theme.RGBA) string {
 	return js.Stringify(object)
 }
 
-// Go's math.Pow and the pow JavaScriptCore calls can round the last bit differently, so a ratio
-// may be an ulp or two off. What a theme author sees cannot be: the ratio as a message prints it
-// and which side of each threshold it falls on.
 func TestContrastMatchesWhereItCounts(t *testing.T) {
 	t.Parallel()
 
@@ -275,8 +269,6 @@ func TestSlotValuesAreJudgedAsValidateTsJudgesThem(t *testing.T) {
 func TestManifestsAreJudgedAsValidateTsJudgesThem(t *testing.T) {
 	t.Parallel()
 
-	// Each set of manifests is judged against its own Default: today's, and one without the
-	// glass's slots, so a theme that leaves them out reaches the gate's own defaults.
 	tests := []struct{ name, fallback, manifests string }{
 		{name: "today's Default", fallback: "default", manifests: "manifests"},
 		{name: "Default without the glass", fallback: "bareDefault", manifests: "bareManifests"},
@@ -292,8 +284,6 @@ func TestManifestsAreJudgedAsValidateTsJudgesThem(t *testing.T) {
 	}
 }
 
-// judgeManifests judges each manifest in the cases' manifestsKey against the Default in
-// fallbackKey, and compares the answer with validate.ts's.
 func judgeManifests(t *testing.T, cases *js.Object, fallbackKey, manifestsKey string) {
 	t.Helper()
 

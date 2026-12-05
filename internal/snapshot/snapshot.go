@@ -1,6 +1,4 @@
-// Package snapshot builds the session picture from its state objects alone: no gh, ps, cmux or
-// clock. The live store passes in what only the machine can tell (registry status, the PR, the
-// terminal, shells); the archive passes fixed values.
+// Package snapshot builds the session picture from its state objects alone.
 package snapshot
 
 import (
@@ -20,15 +18,9 @@ const (
 )
 
 const (
-	// IdleQuietMs is how long a session marked busy may go without a transcript line before it
-	// is shown as idle. Claude keeps the registry at busy while background agents it started have
-	// not reported back, so a session sitting at its prompt for hours would show as active for
-	// ever. An agent that is not done holds busy as long after its own last line. The switcher
-	// folds a stalled agent at the same quiet time (STALLED_MAX_MS in src/lib/format.ts).
+	// IdleQuietMs is how long a busy session may be quiet before it shows idle.
 	IdleQuietMs = 600_000
-	// OpenCallMaxMs is how long something plausibly still working keeps a quiet busy session
-	// busy: an agent inside a tool call, or a lead that owes a reply. It is capped because one
-	// killed mid-call or mid-turn never writes again (STALLED_IN_CALL_MAX_MS in format.ts).
+	// OpenCallMaxMs is how long a quiet session inside a tool call or owing a reply stays busy.
 	OpenCallMaxMs = 30 * 60_000
 
 	resultPreview = 400
@@ -61,41 +53,30 @@ type Team struct {
 
 // Live is what the transcripts cannot say: the registry, the process table, cmux and GitHub.
 type Live struct {
-	ID        string
-	PID       float64
-	SessionID string
-	Name      string
-	Cwd       string
-	Repo      *string
-	Status    string
-	// WaitingFor says why a session waits; nil otherwise.
+	ID         string
+	PID        float64
+	SessionID  string
+	Name       string
+	Cwd        string
+	Repo       *string
+	Status     string
 	WaitingFor *string
 	CanReply   bool
 	Ask        *ask.Ask
 	Shells     float64
 	PR         *PR
 	StartedAt  float64
-	// UpdatedAt is the registry's last update; the detail reports the later of this and the
-	// lead's last line.
-	UpdatedAt float64
-	Team      *Team
-	// Hosted is set for a session Conn hosts on a terminal of its own, whose ID is the one the
-	// host issued, never its pid.
-	Hosted bool
-	// ExitCode is a hosted session's exit status once its program has ended; nil before, and
-	// for every other session.
-	ExitCode *int
+	UpdatedAt  float64
+	Team       *Team
+	Hosted     bool
+	ExitCode   *int
 }
 
 // Opts are how a detail is built.
 type Opts struct {
-	// Trim is the live push: agent results clipped to a preview, only the latest consults and
-	// log lines.
-	Trim bool
-	Kind string
-	// Ended is set when the session is over: nothing is running or stalled any more.
-	Ended bool
-	// EndedAt is when it ended; the lead's last line when nil.
+	Trim    bool
+	Kind    string
+	Ended   bool
 	EndedAt *float64
 }
 
@@ -145,11 +126,9 @@ type Detail struct {
 	Tools         *js.Object            `json:"tools"`
 	Errors        int                   `json:"errors"`
 	Team          *Team                 `json:"team"`
-	// Archived is set only on an archived session.
-	Archived *Archived `json:"archived,omitempty"`
-	// Hosted and ExitCode are set only on a session Conn hosts (see Live).
-	Hosted   bool `json:"hosted,omitempty"`
-	ExitCode *int `json:"exitCode,omitempty"`
+	Archived      *Archived             `json:"archived,omitempty"`
+	Hosted        bool                  `json:"hosted,omitempty"`
+	ExitCode      *int                  `json:"exitCode,omitempty"`
 }
 
 // Archived is where a finished session's record came from.
@@ -166,7 +145,6 @@ type AgentDetail struct {
 	ToolCalls []*transcript.ToolCall `json:"toolCalls"`
 }
 
-// parentResultSeen is whether the lead has the result of the call that started agent.
 func parentResultSeen(parts Parts, agent *transcript.AgentState) bool {
 	if agent.Meta.ToolUseID == nil {
 		return false
@@ -179,10 +157,8 @@ func parentResultSeen(parts Parts, agent *transcript.AgentState) bool {
 	return parts.Lead.ResultIDs[*agent.Meta.ToolUseID]
 }
 
-// Agents is every subagent as an Agent, oldest first, with its parent and nested count worked
-// out. Ended, none is left running or stalled.
+// Agents is every subagent as an Agent, oldest first, with its parent and nested count worked out.
 func Agents(parts Parts, now float64, ended bool) []transcript.Agent {
-	// An agent spawned by another agent: its toolUseId is one of that agent's own tool calls.
 	owner := map[string]string{}
 
 	for _, state := range parts.Agents {
@@ -228,7 +204,6 @@ func Agents(parts Parts, now float64, ended bool) []transcript.Agent {
 	return agents
 }
 
-// parentID is meta.parentId ?? (meta.toolUseId ? owner.get(toolUseId) ?? null : null).
 func parentID(state *transcript.AgentState, owner map[string]string) *string {
 	if state.Meta.ParentID != nil {
 		return state.Meta.ParentID
@@ -250,16 +225,7 @@ func parentID(state *transcript.AgentState, owner map[string]string) *string {
 	return &id
 }
 
-// ShownStatus is what a session's status shows: the registry's, except that busy becomes idle
-// once nothing is plausibly working:
-//   - the lead has written nothing for IdleQuietMs;
-//   - no tool call of the lead is waiting for its result (however long it takes);
-//   - the lead does not owe a reply, or has been quiet OpenCallMaxMs;
-//   - every agent that is not done has been quiet IdleQuietMs, or OpenCallMaxMs when it is
-//     inside a tool call.
-//
-// Waiting is never changed: someone is wanted. The store acts on this status too, so what is
-// shown is what is acted on.
+// ShownStatus is the registry's status, with busy shown as idle once nothing is plausibly working.
 func ShownStatus(status string, parts Parts, now float64) string {
 	if status != StatusBusy {
 		return status
@@ -291,8 +257,6 @@ func ShownStatus(status string, parts Parts, now float64) string {
 	return StatusIdle
 }
 
-// agentsHold is whether an agent that is not done keeps its session busy: quiet less than
-// IdleQuietMs, or less than OpenCallMaxMs while it may still be working.
 func agentsHold(parts Parts, now float64) bool {
 	for _, agent := range parts.Agents {
 		if agent.Status(now, parentResultSeen(parts, agent)) == transcript.StatusDone {
@@ -314,9 +278,6 @@ func agentsHold(parts Parts, now float64) bool {
 	return false
 }
 
-// leadAgent is the lead as an agent-shaped record. Live, it runs while the session is busy or
-// waiting and has no end time; once the session has ended it is done, ended at endedAt (its
-// last line when nil).
 func leadAgent(parts Parts, name, status string, ended bool, endedAt *float64) transcript.Agent {
 	lead := parts.Lead
 
@@ -347,7 +308,6 @@ func leadAgent(parts Parts, name, status string, ended bool, endedAt *float64) t
 	return agent
 }
 
-// basename is node's path.basename for a POSIX path.
 func basename(path string) string {
 	trimmed := strings.TrimRight(path, "/")
 
@@ -367,7 +327,6 @@ func Build(parts Parts, live Live, now float64, opts Opts) Detail {
 	running := 0
 
 	for index := range agents {
-		// Live, the full report rides only on the agent page; the push carries a preview.
 		if opts.Trim {
 			if js.Len(agents[index].Result) > resultPreview {
 				agents[index].Result = js.Cut(agents[index].Result, resultPreview) + "…"
@@ -419,7 +378,6 @@ func last[T any](items []T, count int) []T {
 	return items[len(items)-count:]
 }
 
-// agentsUSD is parts.agents.reduce((n, a) => n + a.meter.usd, 0), in that order.
 func agentsUSD(parts Parts) float64 {
 	total := 0.0
 	for _, agent := range parts.Agents {
@@ -447,7 +405,6 @@ func agentErrors(agents []transcript.Agent) int {
 	return total
 }
 
-// allConsults is the lead's consults and every agent's, by time.
 func allConsults(parts Parts) []*transcript.Consult {
 	consults := append([]*transcript.Consult{}, parts.Lead.Consults.List...)
 	for _, agent := range parts.Agents {
@@ -513,7 +470,6 @@ func sessionLog(agents []transcript.Agent, consults []*transcript.Consult) []Log
 	return log
 }
 
-// allTools is the lead's tool counts plus every agent's.
 func allTools(lead *js.Object, agents []transcript.Agent) *js.Object {
 	tools := js.NewObject()
 
@@ -535,10 +491,8 @@ func allTools(lead *js.Object, agents []transcript.Agent) *js.Object {
 	return tools
 }
 
-// AgentOpts are how an agent page is built. A nil Name or Status is an archived session's: the
-// lead is named by its transcript title and counts as running unless Ended.
+// AgentOpts are how an agent page is built.
 type AgentOpts struct {
-	// ToolCallLimit is how many of the last tool calls to keep; 0 or less keeps them all.
 	ToolCallLimit int
 	Ended         bool
 	EndedAt       *float64
@@ -592,8 +546,6 @@ func leadPage(parts Parts, now float64, opts AgentOpts) AgentDetail {
 	return AgentDetail{Agent: agent, ToolCalls: tail(parts.Lead.ToolCalls, opts)}
 }
 
-// tail is calls.slice(-limit): the last limit calls, all of them for no limit (and, as slice(-0)
-// does, for a limit of 0).
 func tail(calls []*transcript.ToolCall, opts AgentOpts) []*transcript.ToolCall {
 	if opts.ToolCallLimit <= 0 {
 		return calls

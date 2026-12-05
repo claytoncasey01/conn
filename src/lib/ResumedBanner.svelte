@@ -2,7 +2,6 @@
   import { live, stopSession } from './live.svelte.ts'
   import { bannerShown, resumedLine, resumedOf, stopAll } from './resumed.ts'
 
-  /** Says which hosted sessions this launch resumed from the last quit, with a Stop all: they were started with no one at the keyboard. */
   const sessions = $derived(resumedOf(live.snap))
 
   let dismissed = $state(new Set<string>())

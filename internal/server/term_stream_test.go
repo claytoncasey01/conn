@@ -15,16 +15,12 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// maxViewers is the host's limit on one session's viewers, which the route keeps.
 const maxViewers = 4
 
-// stoppedClock is a clock that never moves, so a rate test spends only the burst.
 func stoppedClock() time.Time { return time.Unix(1_000_000, 0) }
 
-// inputFrame is the page's frame that types data.
 func inputFrame(data string) string { return `{"t":"input","d":"` + data + `"}` }
 
-// The scrollback comes first, then the end of the replay, then what the program prints after.
 func TestAViewerGetsTheReplayThenLiveOutput(t *testing.T) {
 	t.Parallel()
 
@@ -57,7 +53,6 @@ func TestAViewerGetsTheReplayThenLiveOutput(t *testing.T) {
 	}
 }
 
-// A session with nothing printed yet still ends its (empty) replay.
 func TestAnEmptyReplayStillEnds(t *testing.T) {
 	t.Parallel()
 
@@ -109,8 +104,6 @@ func TestAResizeReachesTheHost(t *testing.T) {
 	})
 }
 
-// readAllOf reads conn's output until it has total bytes or the read fails, counting what it has
-// in received as it goes, and sends all of it on the channel it returns.
 func readAllOf(conn *websocket.Conn, total int, received *atomic.Int64) <-chan []byte {
 	done := make(chan []byte, 1)
 
@@ -133,8 +126,6 @@ func readAllOf(conn *websocket.Conn, total int, received *atomic.Int64) <-chan [
 	return done
 }
 
-// Each frame that is not one of the page's two, exactly, closes the connection with a policy
-// code, before anything of it reaches the program.
 func TestABadFrameClosesTheConnection(t *testing.T) {
 	t.Parallel()
 
@@ -164,7 +155,6 @@ func TestABadFrameClosesTheConnection(t *testing.T) {
 	}
 }
 
-// badFrame is a frame that is not one of the page's two, and the close code it gets.
 type badFrame struct {
 	name string
 	kind websocket.MessageType
@@ -172,7 +162,6 @@ type badFrame struct {
 	want websocket.StatusCode
 }
 
-// badFrames are frames that close the connection, each for its own reason.
 func badFrames() []badFrame {
 	return []badFrame{
 		{
@@ -216,7 +205,6 @@ func badFrames() []badFrame {
 	}
 }
 
-// The most input one frame may carry is typed whole.
 func TestTheLargestInputFrameIsTyped(t *testing.T) {
 	t.Parallel()
 
@@ -233,8 +221,6 @@ func TestTheLargestInputFrameIsTyped(t *testing.T) {
 	})
 }
 
-// A flood of input, in bytes or in frames, closes the connection once it has spent the session's
-// burst: with the clock stopped, exactly the burst reaches the program and nothing more.
 func TestAnInputFloodIsCutOff(t *testing.T) {
 	t.Parallel()
 
@@ -280,8 +266,6 @@ func TestAnInputFloodIsCutOff(t *testing.T) {
 	}
 }
 
-// The rate cap is the session's: a second viewer does not double it. The viewer that spends past
-// it is closed, and the other keeps its output.
 func TestTheInputCapIsTheSessions(t *testing.T) {
 	t.Parallel()
 
@@ -322,8 +306,6 @@ func TestTheInputCapIsTheSessions(t *testing.T) {
 	readOutputUntil(t, first, "still here")
 }
 
-// A session takes maxViewers viewers; the next is refused before the handshake completes, and a
-// place freed by a viewer that leaves can be taken again.
 func TestTheViewerPastTheLimitIsRefused(t *testing.T) {
 	t.Parallel()
 
@@ -358,8 +340,6 @@ func TestTheViewerPastTheLimitIsRefused(t *testing.T) {
 	})
 }
 
-// A viewer that stops reading is closed once it falls behind, and the program's output goes on
-// reaching a viewer that keeps up, whole and in order; the closed viewer's place is freed.
 func TestASlowViewerIsClosedAndAFastOneKeepsItsOutput(t *testing.T) {
 	t.Parallel()
 
@@ -406,7 +386,6 @@ func TestASlowViewerIsClosedAndAFastOneKeepsItsOutput(t *testing.T) {
 	})
 }
 
-// canOpen says whether count viewers can open the session's terminal at once; it closes them.
 func (rig *terminalRig) canOpen(t *testing.T, sessionID pty.ID, count int) bool {
 	t.Helper()
 
@@ -430,8 +409,6 @@ func (rig *terminalRig) canOpen(t *testing.T, sessionID pty.ID, count int) bool 
 	return true
 }
 
-// A program that exits is reported with its code after its last output, and the connection then
-// closes normally; a viewer who comes after gets the replay, its end and the exit.
 func TestTheExitIsReported(t *testing.T) {
 	t.Parallel()
 
@@ -477,8 +454,6 @@ func TestTheExitIsReported(t *testing.T) {
 	}
 }
 
-// Stopping the server's terminals (Conn quitting) closes every open terminal: a taken-over
-// connection outlives the HTTP server's own shutdown otherwise.
 func TestStoppingTheTerminalsClosesThem(t *testing.T) {
 	t.Parallel()
 
@@ -494,7 +469,6 @@ func TestStoppingTheTerminalsClosesThem(t *testing.T) {
 	}
 }
 
-// Conn's HTTP server sets a ReadTimeout; a terminal stays open past it.
 func TestATerminalOutlivesTheServersReadTimeout(t *testing.T) {
 	t.Parallel()
 
@@ -505,7 +479,6 @@ func TestATerminalOutlivesTheServersReadTimeout(t *testing.T) {
 	conn := openWithinReadTimeout(t, rig, sessionID)
 	readOutputUntilText(t, conn)
 
-	// The test is that time passes beyond the read timeout with the terminal open.
 	time.Sleep(3 * readTimeout)
 
 	sendMessage(t, conn, websocket.MessageText, inputFrame("late"))
@@ -517,9 +490,6 @@ func TestATerminalOutlivesTheServersReadTimeout(t *testing.T) {
 	readOutputUntil(t, conn, "still open")
 }
 
-// openWithinReadTimeout opens a terminal whose handshake the server read within its read
-// timeout. The timeout bounds the handshake as well, so on a slow machine the server rightly
-// hangs up on one that took longer, before any terminal is open; the next is tried.
 func openWithinReadTimeout(t *testing.T, rig *terminalRig, sessionID pty.ID) *websocket.Conn {
 	t.Helper()
 
@@ -536,12 +506,10 @@ func openWithinReadTimeout(t *testing.T, rig *terminalRig, sessionID pty.ID) *we
 				got.err)
 		}
 
-		// The server is the slow side: a pause before the next handshake leaves it the machine.
 		time.Sleep(waitPoll)
 	}
 }
 
-// A peer that stops answering pings is dropped, and its place is freed.
 func TestAPeerThatStopsAnsweringIsDropped(t *testing.T) {
 	t.Parallel()
 
@@ -550,7 +518,6 @@ func TestAPeerThatStopsAnsweringIsDropped(t *testing.T) {
 	}})
 	sessionID, _ := rig.start(t)
 
-	// A connection that is never read never answers a ping.
 	for range maxViewers {
 		rig.open(t, sessionID)
 	}
@@ -561,17 +528,12 @@ func TestAPeerThatStopsAnsweringIsDropped(t *testing.T) {
 			return false
 		}
 
-		// This one answers pings while it is read; reading it once is enough to see it open.
 		readOutputUntilText(t, got.conn)
 
 		return true
 	})
 }
 
-// The terminals open at once are bounded over all sessions, not only per session: an ended
-// session takes any number of viewers (each holds no place of the host's), so a flood of
-// handshakes is refused past maxConnections. A scripted host keeps every viewer's output open,
-// so the terminals stay open for as long as the test needs.
 func TestTheTerminalsOpenAtOnceAreBounded(t *testing.T) {
 	t.Parallel()
 

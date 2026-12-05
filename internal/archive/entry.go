@@ -41,10 +41,7 @@ func Outcome(kind string, run *sessions.RunFacts) string {
 	return outcomeEnded
 }
 
-// NameFor is what an entry is called: the registry name, else the transcript title, else the
-// start of the first prompt (whitespace collapsed, at most 60 UTF-16 units counting a trailing
-// ellipsis), else the start of the session id. Live checkpoints and replays both name through
-// here, so they agree.
+// NameFor is the name of an entry: registry name, transcript title, first prompt or session id.
 func NameFor(registryName, title, firstPrompt, sessionID string) string {
 	if registryName != "" {
 		return registryName
@@ -66,31 +63,25 @@ func NameFor(registryName, title, firstPrompt, sessionID string) string {
 	return prompt
 }
 
-// facts are what an entry is built from besides the parts.
 type facts struct {
 	sessionID, path, source, kind string
 	pr                            *snapshot.PR
 	run                           *sessions.RunFacts
-	// name, pid, cwd and startedAt are the registry's, when the session had them.
-	name           string
-	pid, startedAt float64
-	cwd            string
-	final          bool
-	transcriptSize *float64
-	// transcriptCwd and firstAt come from the transcript lines, when a replay supplies them.
-	transcriptCwd string
-	firstAt       float64
+	name                          string
+	pid, startedAt                float64
+	cwd                           string
+	final                         bool
+	transcriptSize                *float64
+	transcriptCwd                 string
+	firstAt                       float64
 }
 
-// Env is what building an entry reads besides the session: the repo of a folder that exists, and
-// the ticket key a session's name is ("" for none).
+// Env is what building an entry reads besides the session.
 type Env struct {
 	RepoOf    func(folder string) string
 	TicketKey func(name string) string
 }
 
-// lastActivity is the last thing any part of the session did: a background agent can outlive the
-// lead.
 func lastActivity(parts snapshot.Parts) float64 {
 	last := parts.Lead.LastAt
 	for _, agent := range parts.Agents {
@@ -100,7 +91,6 @@ func lastActivity(parts snapshot.Parts) float64 {
 	return last
 }
 
-// firstTruthy is a || b || c || 0.
 func firstTruthy(values ...float64) float64 {
 	for _, value := range values {
 		if js.Truthy(value) {
@@ -121,14 +111,11 @@ func firstText(values ...string) string {
 	return ""
 }
 
-// build is one entry from a session's parts, replayed or live. Every fixed live field is set here,
-// and the same end, name and clock go to every builder, so the lead agrees wherever it is shown.
 func build(parts snapshot.Parts, fact facts, env Env) history.Entry {
 	lead := parts.Lead
 	name := NameFor(fact.name, lead.Title, lead.Task, fact.sessionID)
 	cwd := firstText(fact.cwd, fact.transcriptCwd)
-	// The transcript's own first line, not the registry's start: a resumed session's registry
-	// start is the resume, while its cost and lines cover the whole file.
+	// A resumed session's registry start is the resume, so the transcript's first line is used.
 	startedAt := firstTruthy(lead.StartedAt, fact.firstAt, fact.startedAt)
 	endedAt := math.Max(lastActivity(parts), startedAt)
 	repo := folderRepo(cwd, env)
@@ -189,7 +176,6 @@ func folderRepo(folder string, env Env) string {
 	return env.RepoOf(folder)
 }
 
-// agentPages are the lead's and every agent's page, every tool call kept.
 func agentPages(parts snapshot.Parts, endedAt float64, name string) *js.Object {
 	pages := js.NewObject()
 	ids := make([]string, 0, 1+len(parts.Agents))
@@ -211,8 +197,6 @@ func agentPages(parts snapshot.Parts, endedAt float64, name string) *js.Object {
 	return pages
 }
 
-// searchText is what the History search reads: the name, the task, the final text, each agent's
-// description, task and result, and every tool call's summary.
 func searchText(parts snapshot.Parts, name string) string {
 	lead := parts.Lead
 	pieces := []string{name, lead.Task, lead.FinalText}
@@ -254,24 +238,20 @@ type ReplayOpts struct {
 	Run                *sessions.RunFacts
 	PID, StartedAt     float64
 	Cwd                string
-	// NotFinal marks a replay that is not the whole session (not used by conn's own captures).
-	NotFinal bool
 }
 
-// FromReplay is the entry for a transcript replayed to its end. The registry facts are optional:
-// a backfilled session has none, and the name then falls back to its title, then its id.
+// FromReplay is the entry for a transcript replayed to its end.
 func FromReplay(replayed Replayed, opts ReplayOpts, env Env) history.Entry {
 	size := replayed.Size
 
 	return build(replayed.Parts, facts{
 		sessionID: replayed.SessionID, path: replayed.Path, source: opts.Source, kind: opts.Kind,
 		pr: opts.PR, run: opts.Run, name: opts.Name, pid: opts.PID, startedAt: opts.StartedAt,
-		cwd: opts.Cwd, final: !opts.NotFinal, transcriptSize: &size,
+		cwd: opts.Cwd, final: true, transcriptSize: &size,
 		transcriptCwd: replayed.Cwd, firstAt: replayed.FirstAt,
 	}, env)
 }
 
-// errGone is a transcript that is gone, or holds no line, by replay time.
 var errGone = errors.New("the transcript is gone or has no lines")
 
 var (

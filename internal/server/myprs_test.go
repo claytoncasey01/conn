@@ -8,9 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/server"
 )
 
-// The /api/myprs routes through a server: here the handler with a dry My PRs, so nothing it can
-// launch or write is real.
-
 func newMyPrsRig(t *testing.T) reviewsRig {
 	t.Helper()
 
@@ -34,8 +31,6 @@ func newMyPrsRig(t *testing.T) reviewsRig {
 	}
 }
 
-// TestMyPrsRoutesOutsideTheThreeAreNotFound: any other path under the prefix is a 404 JSON,
-// whatever the method and header, before the guard; a path that only starts alike is not ours.
 func TestMyPrsRoutesOutsideTheThreeAreNotFound(t *testing.T) {
 	t.Parallel()
 
@@ -65,7 +60,6 @@ func TestMyPrsRoutesOutsideTheThreeAreNotFound(t *testing.T) {
 	}
 }
 
-// TestMyPrsPostsAreGuarded: refused without x-conn: 1, and with a wrong method.
 func TestMyPrsPostsAreGuarded(t *testing.T) {
 	t.Parallel()
 
@@ -96,8 +90,6 @@ func TestMyPrsPostsAreGuarded(t *testing.T) {
 	}
 }
 
-// TestMyPrsRoutesAnswer: each route answers its body, a body that is not a JSON object reading
-// as empty; a dry My PRs launches and writes nothing.
 func TestMyPrsRoutesAnswer(t *testing.T) {
 	t.Parallel()
 

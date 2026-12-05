@@ -61,9 +61,7 @@ test('an exclusive group replaces its choice and a second click clears it', () =
 
 test("chipCount ignores the chip's own group and respects the others", () => {
   const sel: Selection = { status: ['needs'], kind: ['build'] }
-  // status group is ignored, so live counts live builds only
   assert.equal(chipCount(items, groups, sel, 'status', 'live'), 1)
-  // kind group is ignored, so review counts items matching status needs: none
   assert.equal(chipCount(items, groups, sel, 'kind', 'review'), 0)
   assert.equal(chipCount(items, groups, sel, 'kind', 'build'), 1)
 })
@@ -92,13 +90,11 @@ test("barGroups fills each chip's count from the other groups", () => {
   assert.equal(bar[0].label, 'Status')
   assert.equal(bar[0].exclusive, undefined)
   assert.equal(bar[1].exclusive, true)
-  // status ignores itself: live builds = 1
   assert.deepEqual(bar[0].chips, [
     { id: 'needs', label: 'Needs you', count: 1 },
     { id: 'live', label: 'Live', count: 1 },
     { id: 'idle', label: 'Idle', count: 1 },
   ])
-  // kind ignores itself, status needs applies: only the build is needs
   assert.deepEqual(bar[1].chips, [
     { id: 'build', label: 'Build', count: 1 },
     { id: 'review', label: 'Review', count: 0 },
@@ -121,12 +117,9 @@ test('a group with a cap shows that many chips plus any selected one, and says h
   assert.equal(visibleChips(g, ['d'], false).hidden, 1)
   assert.deepEqual(ids(visibleChips(g, [], true)), ['a', 'b', 'c', 'd'])
   assert.equal(visibleChips(g, [], true).hidden, 0)
-  // At or under the cap there is nothing to hide, and no cap shows everything
   assert.equal(visibleChips({ ...g, cap: 4 }, [], false).hidden, 0)
   assert.equal(visibleChips({ ...g, cap: undefined }, [], false).chips.length, 4)
 })
-
-// ---- The repo group ----
 
 
 test('repoChoices: distinct repos sorted by lowercase id, labelled with the first spelling; hidden for one or none', () => {
@@ -193,6 +186,5 @@ test('repoBarGroups: the facet repos with the server counts; zero for a repo wit
     { id: 'acme/widgets', label: 'acme/widgets', count: 3 },
   ])
   assert.deepEqual(repoBarGroups(['acme/widgets'], {}, ['acme/gone'])[0].chips.map((c) => c.id), ['acme/gone', 'acme/widgets'])
-  // a key such as constructor is not a count
   assert.equal(repoBarGroups(['acme/widgets', 'constructor/x'], {}, [])[0].chips[0].count, 0)
 })

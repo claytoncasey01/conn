@@ -9,8 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// asEntry is one record, of either version: the fields version 2 added are optional and take
-// their defaults.
 func asEntry(value any) *Entry {
 	raw := object(value)
 	if raw == nil {
@@ -26,7 +24,6 @@ func asEntry(value any) *Entry {
 		return nil
 	}
 
-	// A file from before the DM scan has neither DM field: that is null, not a bad record.
 	lastValue, lastPresent := member(raw, "dmLastAt")
 
 	dmLastAt, lastOK := numberOrNull(lastValue, lastPresent)
@@ -148,7 +145,6 @@ func asFoundDM(value any) (*FoundDM, bool) {
 	return &FoundDM{FirstTS: first, Permalink: permalink, LastTS: last}, true
 }
 
-// records are the records of an object, each under a key ok accepts, a bad record dropped alone.
 func records(value any, accepted func(key string) bool) *js.Map[*Entry] {
 	out := js.NewMap[*Entry]()
 
@@ -177,7 +173,6 @@ func isKey(key string) bool {
 	return ok
 }
 
-// readV2 is a version 2 file's content; anything else in a field is dropped alone.
 func readV2(raw *js.Object) *File {
 	out := EmptyFile()
 
@@ -190,7 +185,6 @@ func readV2(raw *js.Object) *File {
 		}
 	}
 
-	// The DM scan does arithmetic on its cursor, so only a Slack ts is kept.
 	if cursor, _ := text(memberOf(raw, "dmCursorTs")); slackTS.MatchString(cursor) {
 		out.DMCursorTS = &cursor
 	}
@@ -233,8 +227,7 @@ const (
 	ReadUnreadable = "unreadable"
 )
 
-// Read is what is at a path: a version 2 file, a version 1 file (to migrate), nothing, or a file
-// that is there and cannot be used, with why.
+// Read is what is at a path: a version 2 file, a version 1 file, nothing or neither.
 type Read struct {
 	Kind string
 	V2   *File
@@ -242,9 +235,7 @@ type Read struct {
 	Why  string
 }
 
-// ReadFile is what is at path: a version 2 file, a version 1 file (to migrate), nothing (no
-// file), or a file that is there and cannot be used (unreadable, not JSON, not an object,
-// another version): that one must be kept before anything is written over it.
+// ReadFile reads what is at path as a Read.
 func ReadFile(path string) Read {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -312,8 +303,7 @@ func readV1(raw *js.Object) *V1File {
 	return out
 }
 
-// LoadFile reads the version 2 file at path: anything else (a version 1 file included) is an
-// empty one, and a bad record is dropped alone.
+// LoadFile reads the version 2 file at path; anything else is an empty one.
 func LoadFile(path string) *File {
 	return loaded(ReadFile(path))
 }

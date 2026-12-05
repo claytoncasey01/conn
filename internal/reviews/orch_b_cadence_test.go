@@ -1,7 +1,5 @@
 package reviews_test
 
-// A boot with GitHub off, and the poll cadence and the budget shared with My PRs.
-
 import (
 	"errors"
 	"os"
@@ -15,7 +13,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// bGitHubOff are the settings with GitHub off.
 func bGitHubOff() *settings.Settings {
 	current := settingsOf(settingsOpts{github: new(false)})
 
@@ -30,7 +27,6 @@ func TestBBootWithGitHubOffGivesUpALaunchThatNeverShowed(t *testing.T) {
 	}})
 	bOpen(t, "first", first.launch())
 
-	// A new process: GitHub is off, so nothing polls and nothing else opens the file.
 	tab, fakes := setup(t, setupOpts{file: first.fakes.file, settings: bGitHubOff()})
 	fakes.with(func(fakes *world) { fakes.now = worldT0 + 6*minuteMs })
 	tab.Tick()
@@ -62,7 +58,6 @@ func TestBBootWithGitHubOffClosesAFinishedSessionAtTheCap(t *testing.T) {
 	}
 
 	moveTo(2)
-	// Idle for the review delay, but no review can have been seen: it waits.
 	moveTo(2 + bAfterMin + 1)
 	bSame(t, "closes before", bCloses(fakes), []string{})
 	moveTo(2 + bCapMin + 1)
@@ -115,8 +110,6 @@ func TestBReadsByNumberCountInWhatAPollCost(t *testing.T) {
 
 	noSession := func(string) []sessions.LiveSession { return nil }
 
-	// GitHub says the read cost 400 points, 4000 left, reset in an hour: due at 576 s by the
-	// hour's budget, and at about 600 s by what is left.
 	t.Run("paced by the reads", func(t *testing.T) {
 		t.Parallel()
 
@@ -136,7 +129,6 @@ func TestBReadsByNumberCountInWhatAPollCost(t *testing.T) {
 			t.Fatal("the settings change did not poll at once and read the tracked PR")
 		}
 
-		// Nothing is searched: "Requests me" is off, and Slack is the only source.
 		if got := len(run.fakes.snapshotCalls().search); got != searches {
 			t.Errorf("searches %d, want %d", got, searches)
 		}
@@ -153,7 +145,6 @@ func TestBReadsByNumberCountInWhatAPollCost(t *testing.T) {
 		}
 	})
 
-	// With GitHub sending no figure the same poll is paced by the base interval.
 	t.Run("no figure", func(t *testing.T) {
 		t.Parallel()
 
@@ -177,7 +168,6 @@ func TestBPollWithSearchesAndReadsIsPacedByBothCosts(t *testing.T) {
 	run := bLaunched(t, bLaunchOpts{number: 0, sessions: func(string) []sessions.LiveSession {
 		return nil
 	}})
-	// The tracked PR is not in the search: it is read by number.
 	run.fakes.with(func(fakes *world) {
 		fakes.open = []*reviews.PR{}
 		fakes.rate = &ghbudget.RateInfo{Cost: 100, Remaining: 5000, ResetAt: worldT0 + 1}
@@ -191,7 +181,6 @@ func TestBPollWithSearchesAndReadsIsPacedByBothCosts(t *testing.T) {
 		t.Error("the tracked PR was not read")
 	}
 
-	// 100 + 200 = 300 points: 432 s; the searches alone would be 144 s, the reads alone 288 s.
 	run.at(5)
 
 	if got := run.fakes.snapshotCalls().list; got != polls {
@@ -216,7 +205,6 @@ func TestBReviewsWaitsForMyPRsRateLimitAndItsOwnPausesMyPRs(t *testing.T) {
 		tab.Settle()
 	}
 
-	// My PRs hit the limit: GitHub resets in 20 minutes.
 	budget.Pause(worldT0 + 20*minuteMs)
 	moveTo(0)
 	bSearches(t, "while the limit is in force", fakes, 0)
@@ -236,12 +224,10 @@ func TestBReviewsWaitsForMyPRsRateLimitAndItsOwnPausesMyPRs(t *testing.T) {
 		t.Errorf("still paused until %v", *paused)
 	}
 
-	// Its answered poll makes it a spender the other one shares with.
 	if got := budget.Parties("myPrs", worldT0+20*minuteMs); got != 2 {
 		t.Errorf("parties %d", got)
 	}
 
-	// Its own limit is the other one's.
 	resetAt := float64(worldT0 + 50*minuteMs)
 
 	fakes.with(func(fakes *world) {
@@ -259,7 +245,6 @@ func TestBReviewsWaitsForMyPRsRateLimitAndItsOwnPausesMyPRs(t *testing.T) {
 	}
 }
 
-// bSearches fails the test unless GitHub was searched want times.
 func bSearches(t *testing.T, label string, fakes *world, want int) {
 	t.Helper()
 
@@ -268,7 +253,6 @@ func bSearches(t *testing.T, label string, fakes *world, want int) {
 	}
 }
 
-// bRefresh is REFRESH pressed, answering its number.
 func bRefresh(t *testing.T, tab *reviews.Reviews) int {
 	t.Helper()
 
@@ -285,7 +269,6 @@ func TestBReviewsTakesABudgetShareOnlyWhileItAsksGitHub(t *testing.T) {
 
 	rate := &ghbudget.RateInfo{Cost: 100, Remaining: 5000, ResetAt: worldT0 + 1}
 
-	// Alone: 144 s is under the 180 s base, so the next poll is at 3 minutes.
 	t.Run("alone", func(t *testing.T) {
 		t.Parallel()
 
@@ -299,7 +282,6 @@ func TestBReviewsTakesABudgetShareOnlyWhileItAsksGitHub(t *testing.T) {
 		bSearches(t, "at 4 minutes", fakes, 2)
 	})
 
-	// With My PRs answered a moment ago: 288 s.
 	t.Run("shared", func(t *testing.T) {
 		t.Parallel()
 
@@ -320,7 +302,6 @@ func TestBReviewsTakesABudgetShareOnlyWhileItAsksGitHub(t *testing.T) {
 			bSearches(t, "shared", fakes, step.want)
 		}
 
-		// GitHub off: it is no longer a spender.
 		if got := budget.Parties("myPrs", worldT0+5*minuteMs); got != 2 {
 			t.Errorf("parties %d", got)
 		}
@@ -334,5 +315,4 @@ func TestBReviewsTakesABudgetShareOnlyWhileItAsksGitHub(t *testing.T) {
 	})
 }
 
-// errBGhDown is GitHub failing a poll.
 var errBGhDown = errors.New("gh down")

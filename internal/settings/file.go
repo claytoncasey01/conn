@@ -19,14 +19,12 @@ import (
 const (
 	fileName = "settings.json"
 
-	// maxFileBytes is the largest settings.json read; a larger one is set aside for the defaults.
 	maxFileBytes = 1_000_000
 
-	// The data folder and the file are the person's alone: the file holds their repositories.
+	// The data folder and the file are the person's alone.
 	folderMode = 0o700
 	fileMode   = 0o600
 
-	// temporaryRandomBytes makes a temporary file's name unique among saves.
 	temporaryRandomBytes = 6
 )
 
@@ -35,8 +33,7 @@ var errTooLarge = errors.New("settings.json is too large")
 // RenameFunc moves a finished temporary file into place: os.Rename, or a test's failure.
 type RenameFunc func(from, to string) error
 
-// LoadDetailed reads the file in dataDir. A missing file is the defaults and no remark; any other
-// failure is the defaults and the reason, and the file is never touched.
+// LoadDetailed reads the file in dataDir.
 func LoadDetailed(dataDir string) Loaded {
 	text, err := readFile(filepath.Join(dataDir, fileName))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -83,9 +80,7 @@ func readFile(path string) ([]byte, error) {
 	return text, nil
 }
 
-// Save writes the settings atomically and privately: the old file is whole until the rename,
-// and a failed write leaves it (and no temporary file) behind. rename is only a test's; nil is
-// os.Rename.
+// Save writes the settings atomically and privately.
 func Save(dataDir string, settings Settings, rename RenameFunc) error {
 	if rename == nil {
 		rename = os.Rename
@@ -128,8 +123,6 @@ func saveVia(temporary, path string, settings Settings, rename RenameFunc) error
 	return rename(temporary, path)
 }
 
-// writeNew writes a file that must not exist yet, readable by its owner only from the first
-// byte.
 func writeNew(path string, text []byte) error {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
 	if err != nil {
@@ -164,9 +157,7 @@ func temporaryName(path string) string {
 	return path + "." + strconv.Itoa(os.Getpid()) + "." + hex.EncodeToString(random) + ".tmp"
 }
 
-// backUp copies the file to settings.json.bak before the first save over one that was set aside,
-// so what the person wrote is not lost with it. Never overwrites an existing .bak (an earlier
-// rescue stays the one). Returns the path made, "" when one was already there.
+// backUp never overwrites an existing .bak: an earlier rescue stays the one.
 func backUp(dataDir string) (string, error) {
 	path := filepath.Join(dataDir, fileName)
 	backup := path + ".bak"
@@ -192,7 +183,6 @@ func backUp(dataDir string) (string, error) {
 	return copyNew(source, backup)
 }
 
-// copyNew copies source to a new file at path; "" and no error when path already exists.
 func copyNew(source io.Reader, path string) (string, error) {
 	backup, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
 	if errors.Is(err, fs.ErrExist) {
@@ -224,7 +214,6 @@ func copyNew(source io.Reader, path string) (string, error) {
 	return path, nil
 }
 
-// errnoName is how Node names a system error: its code and its text.
 type errnoName struct {
 	errno syscall.Errno
 	code  string
@@ -262,17 +251,14 @@ func nameOf(err error) (errnoName, bool) {
 	return errnoName{errno: 0, code: "", text: ""}, false
 }
 
-// NodeCode is the code Node gives a file error ("ENOENT", "EISDIR"), and false for an error
-// that carries no errno this table knows.
+// NodeCode is the code Node gives a file error ("ENOENT"), and false for an unknown one.
 func NodeCode(err error) (string, bool) {
 	name, known := nameOf(err)
 
 	return name.code, known
 }
 
-// NodeError is a file error's first line as Node writes a failed file call: `EACCES: permission
-// denied, open '<path>'`. Messages from this package that quote a file error use it, so they
-// read the same on every platform Conn runs on.
+// NodeError is a file error's first line as Node writes it.
 func NodeError(err error) string {
 	pathErr, isPathErr := errors.AsType[*fs.PathError](err)
 	if isPathErr {

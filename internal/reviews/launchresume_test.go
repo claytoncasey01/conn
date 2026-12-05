@@ -18,7 +18,6 @@ const (
 	folderPerm  = 0o700
 )
 
-// resumeWorld is Conn's reviews folder with one review worktree in it.
 type resumeWorld struct {
 	root, worktree string
 }
@@ -46,15 +45,12 @@ func (w resumeWorld) rule(disallowed []string) reviews.ResumeRule {
 	return reviews.ResumeRule{
 		Claude: claudeBin, Root: w.root, Pattern: regexp.MustCompile(`^pr-[0-9]+$`),
 		Disallowed: disallowed, On: func() bool { return true },
-		Allowed: func(string) bool { return true },
-		Beside:  func(string, string) bool { return false },
-		// Every refusal row but the store's is refused by its own check alone.
+		Allowed:  func(string) bool { return true },
+		Beside:   func(string, string) bool { return false },
 		Launched: func(string, string, string) (string, bool) { return resumeModel, true },
 	}
 }
 
-// launchedOnlyAsIs is a store whose one launch is the world's session: asked about anything
-// else, it holds none.
 func (w resumeWorld) launchedOnlyAsIs(worktree, name, sessionID string) (string, bool) {
 	if worktree != w.worktree {
 		return "", false
@@ -120,10 +116,8 @@ func TestResumeAtLaunchResumesTheConversationUnderItsName(t *testing.T) {
 	}
 }
 
-// refusal is one record ResumeAtLaunch refuses: what is changed from a good one.
 type refusal struct {
-	name string
-	// arrange changes the world and the rule, and is the name, worktree and id to check.
+	name    string
 	arrange func(t *testing.T, world resumeWorld, rule *reviews.ResumeRule) (string, string, string)
 }
 
@@ -143,12 +137,10 @@ func linkInPlace(t *testing.T, folder string) {
 	}
 }
 
-// good is the record of world's review session, which ResumeAtLaunch resumes.
 func good(world resumeWorld) (string, string, string) {
 	return resumeName, world.worktree, resumeID
 }
 
-// ruleRefusals are records refused for the module, the allowlist, the id or the name.
 func ruleRefusals() []refusal {
 	return []refusal{
 		{"the module is off", func(_ *testing.T, world resumeWorld, rule *reviews.ResumeRule,
@@ -189,7 +181,6 @@ func ruleRefusals() []refusal {
 	}
 }
 
-// storeRefusals are records the module's store holds no launch of, or not on a model.
 func storeRefusals() []refusal {
 	return []refusal{
 		{"no launch of it in the module's store", func(_ *testing.T, world resumeWorld,
@@ -199,7 +190,6 @@ func storeRefusals() []refusal {
 
 			return good(world)
 		}},
-		// A lookup that found nothing refuses on its own, whatever model it gives.
 		{"no launch, with a model", func(_ *testing.T, world resumeWorld,
 			rule *reviews.ResumeRule,
 		) (string, string, string) {
@@ -221,7 +211,6 @@ func storeRefusals() []refusal {
 	}
 }
 
-// folderRefusals are records refused for their folder.
 func folderRefusals() []refusal {
 	return []refusal{
 		{"a folder outside Conn's", func(_ *testing.T, _ resumeWorld, _ *reviews.ResumeRule,

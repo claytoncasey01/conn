@@ -14,35 +14,23 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The terminal's limits and defaults.
 const (
-	// writeTimeout bounds one Write to a program that has stopped reading its input.
-	writeTimeout = 5 * time.Second
-	// exitCodeUnknown is the exit code of a program whose end could not be read.
-	exitCodeUnknown = -1
-	// exitCodeSignalBase is added to the signal that ended a program, as a shell reports it.
-	exitCodeSignalBase = 128
-	// maxHostOpenAttempts bounds the tries at opening /dev/ptmx, and openRetryPause spaces them.
+	writeTimeout        = 5 * time.Second
+	exitCodeUnknown     = -1
+	exitCodeSignalBase  = 128
 	maxHostOpenAttempts = 8
 	openRetryPause      = time.Millisecond
-	// childMode is the program side's permissions: read and write for its owner only.
+	// Owner only, so no other user can write to the program's screen.
 	childMode = 0o600
 )
 
-// terminalProcess is a program on one of the system's pseudo-terminals. hostSide is the side
-// Conn reads and writes; the program has the other as its stdin, stdout, stderr and controlling
-// terminal.
 type terminalProcess struct {
 	hostSide *os.File
 	command  *exec.Cmd
 }
 
-// Spawn is the real Spawner. It starts the requested program as the leader of a new session and
-// process group, on a new pseudo-terminal that is its controlling terminal, with ChildEnv's
-// environment. Every descriptor Conn opens is close-on-exec, so the program inherits only its
-// terminal, as stdin, stdout and stderr.
+// Spawn is the real Spawner: the program leads a new session and process group on a new terminal.
 func Spawn(requested Spec) (Process, error) {
-	// A Host has done this already; doing it again costs little and keeps a direct call safe.
 	spec, err := childSpec(requested)
 	if err != nil {
 		return nil, err
@@ -60,8 +48,6 @@ func Spawn(requested Spec) (Process, error) {
 
 	command, err := startOn(spec, hostSide, childSide)
 
-	// The program has its own copies of the child side now, or never got it: Conn keeps only
-	// the host side, and a close that fails here leaves nothing to undo.
 	_ = childSide.Close()
 
 	if err != nil {
@@ -73,7 +59,6 @@ func Spawn(requested Spec) (Process, error) {
 	return &terminalProcess{hostSide: hostSide, command: command}, nil
 }
 
-// startOn sizes the new terminal and starts spec's program on it.
 func startOn(spec Spec, hostSide, childSide *os.File) (*exec.Cmd, error) {
 	err := setSize(hostSide, Size{Columns: defaultColumns, Rows: defaultRows})
 	if err != nil {
@@ -90,11 +75,8 @@ func startOn(spec Spec, hostSide, childSide *os.File) (*exec.Cmd, error) {
 	return command, nil
 }
 
-// newCommand is the program spec names on the terminal childSide. Every field is set, so each
-// is a decision made here.
 func newCommand(spec Spec, childSide *os.File) *exec.Cmd {
 	return &exec.Cmd{
-		// An absolute path (checkSpec): no PATH lookup.
 		Path: spec.Argv[0],
 		Args: slices.Clone(spec.Argv),
 		// ChildEnv's (childSpec), which is never nil: nil would hand the program Conn's own.
@@ -104,13 +86,9 @@ func newCommand(spec Spec, childSide *os.File) *exec.Cmd {
 		Stdout:     childSide,
 		Stderr:     childSide,
 		ExtraFiles: nil,
-		// A new session makes the program the leader of its own process group, so a stop
-		// reaches everything it starts; Setctty makes the terminal (descriptor 0) its controlling
-		// terminal.
-		SysProcAttr: &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0},
-		// No context: the Host owns the program's life, not a request.
-		Cancel: nil,
-		// Stdio are files, so there are no copying goroutines for Wait to wait on.
+		// Ctty is a descriptor of the child, and 0 is the terminal.
+		SysProcAttr:  &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0},
+		Cancel:       nil,
 		WaitDelay:    0,
 		Process:      nil,
 		ProcessState: nil,
@@ -149,10 +127,7 @@ func (p *terminalProcess) Terminate() error { return p.signalGroup(unix.SIGTERM)
 
 func (p *terminalProcess) Kill() error { return p.signalGroup(unix.SIGKILL) }
 
-// Group asks the kernel what is left of the program's group with a signal of 0. ESRCH is
-// nothing; EPERM is members none of which may be signalled (another user's or a setuid program,
-// or on macOS members that are all exiting); any other answer counts as a member a signal
-// reaches, so a stop goes on to the kill.
+// Group asks with signal 0: ESRCH is gone, EPERM is unreachable (on macOS, all exiting).
 func (p *terminalProcess) Group() GroupState {
 	err := unix.Kill(-p.groupID(), 0)
 	if errors.Is(err, unix.ESRCH) {
@@ -166,10 +141,9 @@ func (p *terminalProcess) Group() GroupState {
 	return GroupRunning
 }
 
-// Wait waits for the program and returns its exit code: its exit status, 128 plus the signal that
-// ended it, or exitCodeUnknown if its end could not be read.
+// Wait waits for the program and returns its exit code, 128 plus the signal, or -1 if unread.
 func (p *terminalProcess) Wait() int {
-	// A non-zero exit is an error here too; the code is read from ProcessState either way.
+	// A non-zero exit is an error too; the code is read from ProcessState either way.
 	_ = p.command.Wait()
 
 	return exitCode(p.command.ProcessState)
@@ -184,8 +158,7 @@ func (p *terminalProcess) Close() error {
 	return nil
 }
 
-// Keyboard says who the terminal's input goes to: whether its foreground process group is the
-// program's own, and whether it reads whole lines (ICANON), as a password or line prompt does.
+// Keyboard says who the terminal's input goes to.
 func (p *terminalProcess) Keyboard() (Keyboard, error) {
 	raw, err := p.hostSide.SyscallConn()
 	if err != nil {
@@ -219,8 +192,6 @@ func (p *terminalProcess) Keyboard() (Keyboard, error) {
 	}, nil
 }
 
-// signalGroup sends signal to every process in the program's group. A group that is already
-// gone is not an error.
 func (p *terminalProcess) signalGroup(signal unix.Signal) error {
 	err := unix.Kill(-p.groupID(), signal)
 	if beyondReach(err) {
@@ -234,9 +205,7 @@ func (p *terminalProcess) signalGroup(signal unix.Signal) error {
 	return nil
 }
 
-// beyondReach says whether a signal to a group failed because no member can get one: there is
-// none (ESRCH), or none may be signalled (EPERM). Neither is an error to the sender; the wait that
-// follows every signal tells the two apart, and never takes EPERM for gone.
+// beyondReach is ESRCH or EPERM, which are no error to the sender; the wait tells them apart.
 func beyondReach(err error) bool {
 	if errors.Is(err, unix.ESRCH) {
 		return true
@@ -245,9 +214,7 @@ func beyondReach(err error) bool {
 	return errors.Is(err, unix.EPERM)
 }
 
-// groupID is the program's process group id, which Setsid made its pid. An id of 1 or less is a
-// mistake in the code: kill(-1) reaches every process the user may signal, kill(0) Conn's own
-// group.
+// Ids 1 and below are a bug: kill(-1) reaches every process the user may signal.
 func (p *terminalProcess) groupID() int {
 	pid := p.PID()
 	if pid <= 1 {
@@ -257,7 +224,6 @@ func (p *terminalProcess) groupID() int {
 	return pid
 }
 
-// exitCode is a finished program's exit code, as a shell reports it.
 func exitCode(state *os.ProcessState) int {
 	if state == nil {
 		return exitCodeUnknown
@@ -275,7 +241,6 @@ func exitCode(state *os.ProcessState) int {
 	return status.ExitStatus()
 }
 
-// setSize sets the terminal's size; the kernel sends the program SIGWINCH.
 func setSize(hostSide *os.File, size Size) error {
 	raw, err := hostSide.SyscallConn()
 	if err != nil {
@@ -299,8 +264,6 @@ func setSize(hostSide *os.File, size Size) error {
 	return nil
 }
 
-// openChildPath opens the program's side of a terminal by the path the kernel gave it,
-// close-on-exec and not as Conn's controlling terminal.
 func openChildPath(path string) (int, error) {
 	descriptor, err := unix.Open(path, unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -310,10 +273,7 @@ func openChildPath(path string) (int, error) {
 	return descriptor, nil
 }
 
-// finishTerminal makes the two sides of a new terminal into files. The program's side becomes
-// its owner's alone (mode 0600, as after mesg n), so no other user can write to the program's
-// screen; the host side becomes non-blocking, so the runtime's poller can bound its writes and
-// Close can end a pending read. On failure it closes both.
+// The host side is non-blocking, so writes can be bounded and Close can end a pending read.
 func finishTerminal(hostDescriptor, childDescriptor int, path string) (*os.File, *os.File, error) {
 	err := unix.Fchmod(childDescriptor, childMode)
 	if err == nil {
@@ -332,11 +292,7 @@ func finishTerminal(hostDescriptor, childDescriptor int, path string) (*os.File,
 	return hostSide, os.NewFile(uintptr(childDescriptor), path), nil
 }
 
-// openHostSide opens a new pseudo-terminal's host side, close-on-exec and not as a controlling
-// terminal for Conn. macOS sometimes refuses to open /dev/ptmx while another goroutine of the same
-// process forks (an odd errno, -6); a second attempt succeeds, so it tries up to
-// maxHostOpenAttempts times, openRetryPause apart. Measured: 40 of 300 concurrent spawns needed a
-// second attempt, none a third; separate processes never collide.
+// macOS sometimes refuses /dev/ptmx while another goroutine forks (errno -6); a retry works.
 func openHostSide() (int, error) {
 	var err error
 

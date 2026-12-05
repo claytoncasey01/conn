@@ -1,8 +1,5 @@
 package reviews_test
 
-// Helpers for the REVIEW, auto-close and sweep tests: a ready PR, a launched one, one of mine, a
-// closed launch, the launches that leave, and a seeded launch.
-
 import (
 	"log"
 	"path/filepath"
@@ -18,7 +15,6 @@ import (
 )
 
 const (
-	// bAfterMin and bCapMin are the close delay and the close cap the world runs with.
 	bAfterMin = 10
 	bCapMin   = 60
 	bClone    = "/nowhere/clones/widgets"
@@ -34,13 +30,10 @@ const (
 	bPR       = 7
 )
 
-// bName is the session name Conn gives the first review of PR number of acme/widgets.
 func bName(number int64) string {
 	return "pr-" + strconv.FormatInt(number, 10) + "-acme--widgets"
 }
 
-// bMine is the launch's own session: idle in PR number's worktree under dir, with what the test
-// changes.
 func bMine(dir string, number int64, change func(session *sessions.LiveSession),
 ) sessions.LiveSession {
 	session := sessions.LiveSession{
@@ -55,13 +48,10 @@ func bMine(dir string, number int64, change func(session *sessions.LiveSession),
 	return session
 }
 
-// bListed is PR number, asking me.
 func bListed(number int64) *reviews.PR {
 	return prOf(func(pr *reviews.PR) { pr.Number, pr.Requested = number, []string{worldMe} })
 }
 
-// bReady is Reviews with its rows built (PR 7 listed unless opts say otherwise), and no live
-// session.
 func bReady(t *testing.T, opts setupOpts) (*reviews.Reviews, *world) {
 	t.Helper()
 
@@ -75,15 +65,11 @@ func bReady(t *testing.T, opts setupOpts) (*reviews.Reviews, *world) {
 	return tab, fakes
 }
 
-// bLaunchOpts are what bLaunched starts from.
 type bLaunchOpts struct {
-	// number is the PR (0: 7).
-	number int64
-	// sessions are the live sessions after the launch (nil: the launch's own, idle).
+	number   int64
 	sessions func(dir string) []sessions.LiveSession
 }
 
-// bHarness is a PR launched at worldT0, the clock moved with at(minutes since the launch).
 type bHarness struct {
 	t      *testing.T
 	tab    *reviews.Reviews
@@ -91,8 +77,6 @@ type bHarness struct {
 	number int64
 }
 
-// bLaunched is PR 7 (or opts.number) REVIEWed at worldT0 while no session is live; the session
-// shows up afterwards.
 func bLaunched(t *testing.T, opts bLaunchOpts) *bHarness {
 	t.Helper()
 
@@ -119,14 +103,12 @@ func bLaunched(t *testing.T, opts bLaunchOpts) *bHarness {
 	return harness
 }
 
-// start is REVIEW pressed for the harness's PR.
 func (run *bHarness) start(model string) reviews.Reply {
 	run.t.Helper()
 
 	return bStart(run.t, run.tab, strconv.FormatInt(run.number, 10), model)
 }
 
-// bStart is REVIEW pressed for PR number of acme/widgets.
 func bStart(t *testing.T, tab *reviews.Reviews, number, model string) reviews.Reply {
 	t.Helper()
 
@@ -138,14 +120,12 @@ func bStart(t *testing.T, tab *reviews.Reviews, number, model string) reviews.Re
 	return reply
 }
 
-// at moves the clock to min minutes after the launch and ticks once.
 func (run *bHarness) at(minutes float64) {
 	run.fakes.with(func(fakes *world) { fakes.now = worldT0 + minutes*minuteMs })
 	run.tab.Tick()
 	run.tab.Settle()
 }
 
-// review is my review landing on GitHub min minutes after the launch.
 func (run *bHarness) review(minutes float64) {
 	run.t.Helper()
 
@@ -163,7 +143,6 @@ func (run *bHarness) review(minutes float64) {
 	run.at(minutes)
 }
 
-// refresh is REFRESH pressed.
 func (run *bHarness) refresh() {
 	run.t.Helper()
 
@@ -173,7 +152,6 @@ func (run *bHarness) refresh() {
 	}
 }
 
-// launch is the PR's first saved launch.
 func (run *bHarness) launch() *reviews.Launch {
 	run.t.Helper()
 
@@ -185,7 +163,6 @@ func (run *bHarness) launch() *reviews.Launch {
 	return launches[0]
 }
 
-// bLaunches are the saved launches of PR number of acme/widgets.
 func bLaunches(file string, number int64) []*reviews.Launch {
 	entry, found := reviews.LoadFile(file).PRs.Get(keyOf(number))
 	if !found {
@@ -195,7 +172,6 @@ func bLaunches(file string, number int64) []*reviews.Launch {
 	return entry.Launches
 }
 
-// bInputs, bCloses and bGits are the screen reads, closes and git calls so far.
 func bInputs(fakes *world) []string {
 	fakes.mu.Lock()
 	defer fakes.mu.Unlock()
@@ -210,7 +186,6 @@ func bCloses(fakes *world) []string {
 	return append([]string{}, fakes.closeCalls...)
 }
 
-// bGits are the git calls so far, each as "<args> @<folder> <timeout>".
 func bGits(fakes *world) []string {
 	fakes.mu.Lock()
 	defer fakes.mu.Unlock()
@@ -227,7 +202,6 @@ func bGitText(args []string, dir string, timeout time.Duration) string {
 	return strings.Join(args, " ") + " @" + dir + " " + timeout.String()
 }
 
-// bStatusOf and bRemoveOf are the git calls a sweep makes for a worktree.
 func bStatusOf(worktree string) string {
 	return bGitText([]string{"status", "--porcelain"}, worktree, bGitLimit)
 }
@@ -236,7 +210,6 @@ func bRemoveOf(worktree string) string {
 	return bGitText([]string{"worktree", "remove", worktree}, bClone, bGitLimit)
 }
 
-// bClosedLaunch is PR 7 launched, its session gone and the launch closed; the PR is still open.
 func bClosedLaunch(t *testing.T) *bHarness {
 	t.Helper()
 
@@ -252,7 +225,6 @@ func bClosedLaunch(t *testing.T) *bHarness {
 	return run
 }
 
-// leaves is the PR ending (merged) before the next poll, which reads it by number.
 func (run *bHarness) leaves(minutes float64) {
 	run.t.Helper()
 
@@ -262,8 +234,6 @@ func (run *bHarness) leaves(minutes float64) {
 	run.tab.Settle()
 }
 
-// bSeed writes a reviews.json holding one closed launch of PR 9 at worktree, as a
-// run before a restart left it.
 func bSeed(t *testing.T, file, worktree string) {
 	t.Helper()
 
@@ -285,12 +255,10 @@ func bSeed(t *testing.T, file, worktree string) {
 	}
 }
 
-// bOldWorktree is where a launch put PR number's worktree before Reviews read several repos.
 func bOldWorktree(dir string, number int64) string {
 	return filepath.Join(dir, "reviews", "pr-"+strconv.FormatInt(number, 10), "widgets")
 }
 
-// bLog is a log Reviews writes to, safe to read while it does.
 type bLog struct {
 	mu    sync.Mutex
 	lines []string
@@ -305,7 +273,6 @@ func (l *bLog) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-// count is how many lines say what.
 func (l *bLog) count(what string) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -328,7 +295,6 @@ func (l *bLog) total() int {
 	return len(l.lines)
 }
 
-// bLogTo makes Reviews log to a bLog.
 func bLogTo(tab *reviews.Reviews) *bLog {
 	logged := &bLog{mu: sync.Mutex{}, lines: nil}
 
@@ -337,7 +303,6 @@ func bLogTo(tab *reviews.Reviews) *bLog {
 	return logged
 }
 
-// bWaitFor waits until done says so, failing the test after a while.
 func bWaitFor(t *testing.T, what string, done func() bool) {
 	t.Helper()
 
@@ -351,7 +316,6 @@ func bWaitFor(t *testing.T, what string, done func() bool) {
 	}
 }
 
-// bPolledAt is when the last poll finished (0 before the first).
 func bPolledAt(t *testing.T, tab *reviews.Reviews) float64 {
 	t.Helper()
 
@@ -363,7 +327,6 @@ func bPolledAt(t *testing.T, tab *reviews.Reviews) float64 {
 	return *at
 }
 
-// bNewDry is a dry Reviews (CONN_REVIEWS_DRY) over the world's fakes.
 func bNewDry(t *testing.T, fakes *world) *reviews.Reviews {
 	t.Helper()
 

@@ -12,15 +12,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/myprs"
 )
 
-// The gh reads. The recorded answers (clean, cleanMultiline, parse, searchFor,
-// searchPatterns, prs, threadInfo) cover the parsing of every field, the searches' argv and
-// query, the failures and the rate; here are what they do not reach: the exact cleaning cases,
-// the size bounds (they hold at most 5 threads and 3 nodes), the grammar lists and the merge of
-// several searches.
-
 var errENotLoggedIn = errors.New("gh: not logged in")
 
-// eNodeJSON is org/repo#7 with one thread, review and comment.
 const eNodeJSON = `{"number":7,"title":"Add a thing","url":"https://github.com/org/repo/pull/7",` +
 	`"isDraft":false,"createdAt":"2026-09-30T08:00:00Z","updatedAt":"2026-10-01T12:00:00Z",` +
 	`"headRefName":"feature/a","headRefOid":"abc123","baseRefName":"development",` +
@@ -40,7 +33,6 @@ const eThreadJSON = `{"id":"PRRT_1","isResolved":false,"isOutdated":false,"path"
 const eCommentJSON = `{"id":"IC_1","author":{"login":"greptile-apps"},` +
 	`"createdAt":"2026-10-01T11:00:00Z","lastEditedAt":"2026-10-01T11:30:00Z","body":"Summary"}`
 
-// eParsed is JSON text parsed as JavaScript reads it.
 func eParsed(t *testing.T, text string) any {
 	t.Helper()
 
@@ -52,7 +44,6 @@ func eParsed(t *testing.T, text string) any {
 	return parsed
 }
 
-// eNode is a node with fields (raw JSON each) set over node()'s.
 func eNode(t *testing.T, fields ...string) *js.Object {
 	t.Helper()
 
@@ -65,7 +56,6 @@ func eNode(t *testing.T, fields ...string) *js.Object {
 	return node
 }
 
-// eRepoNode is node number of repo, its own head and no default branch.
 func eRepoNode(t *testing.T, number int, repo string) *js.Object {
 	t.Helper()
 
@@ -76,7 +66,6 @@ func eRepoNode(t *testing.T, number int, repo string) *js.Object {
 		"headRepository", `{"nameWithOwner":`+name+`}`)
 }
 
-// ePayload is a search answer of nodes, as gh prints it.
 func ePayload(nodes ...any) string {
 	search := js.NewObject()
 	search.Set("nodes", append([]any{}, nodes...))
@@ -96,7 +85,6 @@ func eParse(t *testing.T, nodes ...any) []*myprs.PR {
 	return myprs.ParsePRs(eParsed(t, ePayload(nodes...)), "", trigger)
 }
 
-// eAnswering is a fake gh that records each call and answers what answer says for its args.
 type eAnswering struct {
 	calls  [][]string
 	answer func(args []string) (string, error)
@@ -227,8 +215,6 @@ func TestEARepoOutsideTheGrammarIsDropped(t *testing.T) {
 	}
 }
 
-// eThreadsJSON is a reviewThreads connection of count threads, with pageInfo (raw JSON, ""
-// for none).
 func eThreadsJSON(t *testing.T, count int, pageInfo string) string {
 	t.Helper()
 

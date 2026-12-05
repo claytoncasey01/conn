@@ -10,11 +10,8 @@ test('the Alerts row offers the one thing that can change each state', () => {
     ['nothing asked yet, in a browser', 'browser', true, 'default', false, 'ask'],
     ['allowed and on', 'app', true, 'granted', true, 'off'],
     ['allowed and off', 'app', true, 'granted', false, 'on'],
-    // macOS shows its prompt once: after a no, only System Settings can change it
     ['denied in macOS', 'app', true, 'denied', false, 'settings'],
-    // a browser asks once too, and the page cannot open its site settings
     ['blocked by the browser', 'browser', true, 'denied', false, 'none'],
-    // an app run from a temporary folder, or with no bundle: nothing the page can do but say where to run it
     ['unavailable in the app', 'app', true, 'unavailable', false, 'none'],
   ]
   for (const [name, where, supported, permission, enabled, action] of rows) {

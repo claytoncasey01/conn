@@ -14,10 +14,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// When the dry seed happens, and what each dry switch seeds, through a real settings store in a
-// temp folder.
-
-// factsOf are a dry server in setup with no file and a scratch data folder, changed by change.
 func factsOf(change func(facts *dryseed.Facts)) dryseed.Facts {
 	facts := dryseed.Facts{
 		Dry: true, SeedFlag: "", Setup: true, HasFile: false, DataEnv: "/scratch/data",
@@ -30,7 +26,6 @@ func factsOf(change func(facts *dryseed.Facts)) dryseed.Facts {
 	return facts
 }
 
-// TestTheSeedHappensOnlyForADryServerInSetup: each condition on its own.
 func TestTheSeedHappensOnlyForADryServerInSetup(t *testing.T) {
 	t.Parallel()
 
@@ -70,8 +65,6 @@ func TestTheSeedHappensOnlyForADryServerInSetup(t *testing.T) {
 	}
 }
 
-// TestTheSeedNeverWritesIntoTheRealDataFolder: an unset CONN_DATA, or one set to the real folder
-// spelled any way, is refused, and says why.
 func TestTheSeedNeverWritesIntoTheRealDataFolder(t *testing.T) {
 	t.Parallel()
 
@@ -107,8 +100,6 @@ func TestTheSeedNeverWritesIntoTheRealDataFolder(t *testing.T) {
 	}
 }
 
-// TestALinkToTheRealFolderIsTheRealFolder: CONN_DATA a link to ~/.config/conn, or ~/.config/conn
-// reached through a linked home, is refused; the dev folder still seeds.
 func TestALinkToTheRealFolderIsTheRealFolder(t *testing.T) {
 	t.Parallel()
 
@@ -165,7 +156,6 @@ func mustDo(t *testing.T, err error) {
 	}
 }
 
-// seededStore is a settings store loaded from dir, then seeded for flags.
 func seededStore(t *testing.T, flags config.Dry, dir string) *settings.Store {
 	t.Helper()
 
@@ -180,14 +170,11 @@ func seededStore(t *testing.T, flags config.Dry, dir string) *settings.Store {
 	return store
 }
 
-// seededView is what the tests compare after a seed.
 type seededView struct {
 	allow                                          string
 	github, requested, allOpen, slack, atlassianOn bool
 }
 
-// TestTheSeedTurnsOnOnlyTheModulesOfItsSwitches: Work alone has no GitHub; My PRs has GitHub;
-// Reviews has GitHub and "Requests me"; Slack is never on.
 func TestTheSeedTurnsOnOnlyTheModulesOfItsSwitches(t *testing.T) {
 	t.Parallel()
 
@@ -228,9 +215,6 @@ func TestTheSeedTurnsOnOnlyTheModulesOfItsSwitches(t *testing.T) {
 	}
 }
 
-// TestTheWorkSeedGivesTheBuildRepoACloneTheLookupFinds: Atlassian on for PROJ with acme/widgets
-// as the build repo, and a stand-in clone the real clone lookup finds, whose origin/HEAD names
-// main (Go has no default-branch reader yet: the file is checked as written).
 func TestTheWorkSeedGivesTheBuildRepoACloneTheLookupFinds(t *testing.T) {
 	t.Parallel()
 
@@ -270,15 +254,12 @@ func TestTheWorkSeedGivesTheBuildRepoACloneTheLookupFinds(t *testing.T) {
 		t.Errorf("origin/HEAD = %q", head)
 	}
 
-	// And the stand-in clone says its default branch the way a real one does.
 	branch, known := openwork.DefaultBranch(clone)
 	if branch != "main" {
 		t.Errorf("default branch %q %v", branch, known)
 	}
 }
 
-// TestTheWorkSeedAllowsTwoRepositoriesWithClones: Open work across repositories needs more than
-// one allowed repository to pick from, each with a clone the lookup finds and a default branch.
 func TestTheWorkSeedAllowsTwoRepositoriesWithClones(t *testing.T) {
 	t.Parallel()
 
@@ -315,14 +296,12 @@ func TestTheWorkSeedAllowsTwoRepositoriesWithClones(t *testing.T) {
 	}
 }
 
-// refusing is a holder that refuses every update.
 type refusing struct{}
 
 func (refusing) Update(string, any) settings.UpdateResult {
 	return settings.UpdateResult{OK: false, Error: "no way", SaveFailed: false}
 }
 
-// TestARefusedUpdateIsReported: the seed says why, not swallowing it, for every switch.
 func TestARefusedUpdateIsReported(t *testing.T) {
 	t.Parallel()
 
@@ -334,8 +313,6 @@ func TestARefusedUpdateIsReported(t *testing.T) {
 	}
 }
 
-// TestAnySwitchCountsAsDry: a seeded run makes every module dry, the switches are read as "1"
-// only, and any one of them makes the facts dry.
 func TestAnySwitchCountsAsDry(t *testing.T) {
 	t.Parallel()
 

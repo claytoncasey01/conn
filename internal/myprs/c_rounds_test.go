@@ -10,9 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/myprs"
 )
 
-// The rounds' lifecycle: when a round's session counts as live or gone, when a round is
-// disarmed, and when its push is asked for.
-
 func TestCAskedRoundAfterRestartShowsItsStatusAtOnce(t *testing.T) {
 	t.Parallel()
 
@@ -70,7 +67,6 @@ func TestCSessionInItsWorktreeThroughASymlinkIsLive(t *testing.T) {
 	round.poll(2 * cMinuteMs)
 	cSame(t, "armed", round.saved()[0].Armed, true)
 	cSame(t, "status", round.status(), "running")
-	// Its push shows up while it still works: no ask until the round is over.
 	round.setPR(pr(cHead("new")))
 	round.poll(2 * cMinuteMs)
 	cSame(t, "asks while busy", len(round.asks()), 0)
@@ -85,7 +81,6 @@ func TestCRoundEndedWithoutAPushIsDisarmed(t *testing.T) {
 	round := cNewRound(t, cRoundOpts{pull: []func(pull *myprs.PR){cHead("old")}, session: "idle"})
 	round.poll(0)
 	round.setSessions()
-	// Gone, a minute and more after it was last live, at the head the round started from.
 	round.poll(2 * cMinuteMs)
 	cSame(t, "armed", round.saved()[0].Armed, false)
 	round.setPR(pr(cHead("pushed-later")))
@@ -100,7 +95,6 @@ func TestCJustEndedSessionIsNotDisarmedWithinAMinute(t *testing.T) {
 	round := cNewRound(t, cRoundOpts{pull: []func(pull *myprs.PR){cHead("old")}, session: "idle"})
 	round.poll(0)
 	round.setSessions()
-	// Gone, but the list is only 30 s after the session was last live.
 	round.poll(30_000)
 	cSame(t, "armed", round.saved()[0].Armed, true)
 	round.setPR(pr(cHead("new")))
@@ -125,7 +119,6 @@ func TestCRoundToPasteIsTrackedWhenPastedLate(t *testing.T) {
 		launch: []func(launch *myprs.Launch){cManual},
 		pull:   []func(pull *myprs.PR){cHead("old")},
 	})
-	// Nobody has pasted it yet: not gone, not disarmed.
 	round.poll(30 * cMinuteMs)
 	cSame(t, "armed", round.saved()[0].Armed, true)
 	round.setSessions(cSession("self-repo-7-2", cCloneWorktree, "busy"))
@@ -165,7 +158,6 @@ func TestCRoundToPasteDisarmedThenPastedRunsAndIsNotAsked(t *testing.T) {
 	round.setPR(pr(cHead("pushed-by-hand")))
 	round.poll(10 * cMinuteMs)
 	cSame(t, "armed", round.saved()[0].Armed, false)
-	// Pasted now: at work, it is running and a press is refused as for any running session.
 	round.setSessions(cSession("self-repo-7-2", cCloneWorktree, "busy"))
 	round.poll(cMinuteMs)
 
@@ -179,7 +171,6 @@ func TestCRoundToPasteDisarmedThenPastedRunsAndIsNotAsked(t *testing.T) {
 		t.Errorf("the press: got %v, want already running", refused)
 	}
 
-	// It pushes and sits idle: only then is it one to close, and its push is never asked for.
 	round.setPR(pr(cHead("pushed-by-the-pasted-round")))
 	round.setSessions(cSession("self-repo-7-2", cCloneWorktree, "idle"))
 	round.poll(2 * cMinuteMs)

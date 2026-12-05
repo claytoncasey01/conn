@@ -23,7 +23,6 @@ const (
 		`"structured_output":{"ok":true}}`
 )
 
-// fake writes an executable shell script into a test folder and returns its path.
 func fake(t *testing.T, body string) string {
 	t.Helper()
 
@@ -37,7 +36,6 @@ func fake(t *testing.T, body string) string {
 	return path
 }
 
-// answering is a fake that records its arguments and input, then answers like the real binary.
 func answering(t *testing.T) (string, string) {
 	t.Helper()
 

@@ -1,7 +1,5 @@
 package reviews_test
 
-// Several repos: discovery, clones, the old records.
-
 import (
 	"os"
 	"slices"
@@ -20,8 +18,6 @@ func TestOrchCChannelScanLooksForNewPostsAtMostEveryInterval(t *testing.T) {
 		channelScanMs: 10 * minuteMs,
 	})
 
-	// 7 requests me and is unmatched only for its first scan; after the back-off is spent the
-	// scan is for new posts alone.
 	tickAndSettle(tab)
 
 	first := cScans(fakes)
@@ -85,7 +81,6 @@ func TestOrchCRepoWithNoLocalCloneRefusesReview(t *testing.T) {
 
 			return "/x"
 		}
-		// Past the clone lookup's short memory.
 		state.now += 20_000
 	})
 
@@ -97,7 +92,6 @@ func TestOrchCRepoWithNoLocalCloneRefusesReview(t *testing.T) {
 	cIs(t, "error", strings.Contains(cReason(reply), "No local clone of acme/widgets"), true)
 	cIs(t, "launches", len(cLaunches(fakes)), 0)
 
-	// A clone found later is picked up without a restart.
 	fakes.with(func(state *world) {
 		state.clone = func(string) string { return cClone }
 		state.now += 20_000
@@ -138,11 +132,9 @@ func TestOrchCSamePRNumberInTwoReposIsTwoRowsRecordsAndLaunches(t *testing.T) {
 		cIs(t, repo+" worktree", entry.Launches[0].Worktree, cWt(fakes, 7, repo))
 	}
 
-	// A repo outside the list cannot be started, whatever its number.
 	cIs(t, "other", cStart(t, tab, "other/thing", "7").Code, 404)
 }
 
-// cLaunches are the launches so far.
 func cLaunches(fakes *world) []reviews.LaunchOpts {
 	fakes.mu.Lock()
 	defer fakes.mu.Unlock()
@@ -156,8 +148,6 @@ const cLegacyV1 = `{"version":1,"cursorTs":null,"prs":{"41":{"slack":null,"slack
 	`"closedAt":%CLOSED%}],"scan":{"tries":0,"lastAt":0},"threadScan":{"tries":0,` +
 	`"lastAt":0,"headSha":""}}}}`
 
-// cLegacyFile is a version 1 file holding PR 41, first seen at first, launched at launched and
-// closed at closed, its worktree under a folder named mystery.
 func cLegacyFile(first, launched, closed float64) string {
 	return strings.NewReplacer(
 		"%FIRST%", strconv.FormatFloat(first, 'f', -1, 64),
@@ -210,7 +200,6 @@ func TestOrchCPlacedOldRecordIsNotForgottenByTheNextPoll(t *testing.T) {
 	cChanged(tab, fakes, settingsOpts{})
 	tickAndSettle(tab)
 
-	// GitHub says it merged 30 days ago, and no folder of it is there.
 	placed := keyOf(41, "acme/mystery")
 
 	fakes.with(func(state *world) {
@@ -226,7 +215,6 @@ func TestOrchCPlacedOldRecordIsNotForgottenByTheNextPoll(t *testing.T) {
 	cIs(t, "the placed record was read by number", slices.Contains(cFetched(fakes), placed), true)
 	cIs(t, "still there after the poll that read it as ended", cHas(fakes.file, placed), true)
 
-	// A restart reads it again from the file, and it is still there: the stamp is kept.
 	entry := cEntry(fakes.file, placed)
 	if entry == nil {
 		t.Fatal("no record")
@@ -234,7 +222,6 @@ func TestOrchCPlacedOldRecordIsNotForgottenByTheNextPoll(t *testing.T) {
 
 	cIs(t, "placedAt", entry.PlacedAt != nil, true)
 
-	// 14 days after the placing, with nothing since, it goes like any old record.
 	fakes.advance(15 * cDayMs)
 	cRefresh(t, tab)
 	tickAndSettle(tab)
@@ -249,7 +236,6 @@ func TestOrchCBackupNameTakenDoesNotStopTheMigration(t *testing.T) {
 	old := `{"version":1,"cursorTs":null,"prs":{}}`
 	cWriteV1(t, fakes.file, old)
 
-	// The backup's place is taken by a folder: it is left as it is.
 	err := os.Mkdir(fakes.file+".v1.bak", 0o700)
 	if err != nil {
 		t.Fatal(err)

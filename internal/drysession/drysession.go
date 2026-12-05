@@ -1,12 +1,4 @@
-// Package drysession is the dry run's stand-in for claude (CONN_WORK_DRY): a session hosted
-// like any other, whose program is a script in this process. It prints a banner and a prompt,
-// echoes what is typed and answers Enter with a line of its own, so the terminal panel, typing
-// and stopping can be tried end to end with nothing run and nothing sent anywhere.
-//
-// A dry session is asked for by its program, Program: Spawner hands that one to the script and
-// every other Spec to the real spawner. Program is a path no program can be at (a folder under
-// /dev/null, which is a file), so a real spawner given it fails to start anything: a dry spec
-// that missed the script still runs nothing, and no other spec is ever scripted.
+// Package drysession is the dry run's stand-in for claude: a hosted session scripted in-process.
 package drysession
 
 import (
@@ -18,26 +10,18 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// Program is the program of a dry session.
+// Program is a path no program can be at, so a real spawner given it starts nothing.
 const Program = "/dev/null/conn-dry-session"
 
 const (
-	// pidFirst is the first process id a dry session reports: above any process id macOS
-	// (99,999) or Linux (4,194,304) gives, so the session list never takes a real claude's
-	// registry entry for a dry session. The host signals only through the Process, never by
-	// the number.
-	pidFirst = 1 << 30
-	// maxOutputChunks bounds the output a dry session holds for the host's reader; more is
-	// dropped, so a write never waits for the reader.
+	// pidFirst is above any real process id (macOS 99,999, Linux 4,194,304).
+	pidFirst        = 1 << 30
 	maxOutputChunks = 64
-	// maxLineBytes bounds the line a dry session keeps of what is typed; more is not echoed.
-	maxLineBytes = 4 << 10
-	// terminatedCode and killedCode are the exit codes a stop leaves, as a signal would.
-	terminatedCode = 143
-	killedCode     = 137
+	maxLineBytes    = 4 << 10
+	terminatedCode  = 143
+	killedCode      = 137
 )
 
-// The bytes a dry session answers keys with.
 const (
 	prompt     = "\x1b[1m>\x1b[0m "
 	newline    = "\r\n"
@@ -50,7 +34,6 @@ const (
 	printFirst = 0x20
 )
 
-// errClosed is a read or write after the session's terminal was closed.
 var errClosed = errors.New("the dry session's terminal is closed")
 
 // Spec is a dry session for a run: the script, in folder, named name.
@@ -58,8 +41,7 @@ func Spec(folder, name string) pty.Spec {
 	return pty.Spec{Argv: []string{Program, "--name", name}, Dir: folder, Env: nil, Name: name}
 }
 
-// Spawner is spawn for every Spec but a dry one, whose program is Program: that one starts a
-// scripted session in this process.
+// Spawner is spawn for every Spec but a dry one, which starts a scripted session here.
 func Spawner(spawn pty.Spawner) pty.Spawner {
 	var started atomic.Int64
 
@@ -72,8 +54,6 @@ func Spawner(spawn pty.Spawner) pty.Spawner {
 	}
 }
 
-// script is one dry session: its output for the host to read, the line typed so far, and how
-// it ended.
 type script struct {
 	pid    int
 	output chan []byte
@@ -101,8 +81,6 @@ func newScript(pid int, name string) *script {
 	return started
 }
 
-// quoted is name in quotes, with every control character left out (C0, DEL, C1 and the bidi
-// controls, as argv.Control finds them): the name is Conn's own, but it is drawn on a terminal.
 func quoted(name string) string {
 	kept := make([]rune, 0, len(name))
 
@@ -126,8 +104,6 @@ func (s *script) Read(buffer []byte) (int, error) {
 	}
 }
 
-// Write takes keys: printable ones are echoed, Backspace erases, Enter answers, Ctrl-C starts
-// the line again. Escape sequences (arrows, a bracketed paste's marks) are dropped.
 func (s *script) Write(data []byte) (int, error) {
 	select {
 	case <-s.closed:
@@ -145,7 +121,6 @@ func (s *script) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-// endsSequence is whether key ends an escape sequence.
 func endsSequence(key byte) bool {
 	if key == '~' {
 		return true
@@ -180,7 +155,6 @@ func (s *script) Kill() error {
 	return nil
 }
 
-// Group is gone once the script has ended: it never starts anything.
 func (s *script) Group() pty.GroupState {
 	select {
 	case <-s.exited:
@@ -209,7 +183,6 @@ func (s *script) Close() error {
 	return nil
 }
 
-// exit ends the script with code; the first call wins.
 func (s *script) exit(code int) {
 	s.exitOnce.Do(func() {
 		s.mu.Lock()
@@ -219,7 +192,6 @@ func (s *script) exit(code int) {
 	})
 }
 
-// say queues text for the host to read, dropping it when the queue is full.
 func (s *script) say(text string) {
 	select {
 	case s.output <- []byte(text):
@@ -227,11 +199,9 @@ func (s *script) say(text string) {
 	}
 }
 
-// key answers one key. The caller holds mu.
 func (s *script) key(key byte) {
 	switch {
 	case s.escaping:
-		// A sequence ends with a letter or a tilde: arrows, function keys and paste marks.
 		s.escaping = !endsSequence(key)
 	case key == keyEscape:
 		s.escaping = true

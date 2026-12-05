@@ -1,8 +1,5 @@
 package reviews_test
 
-// The worktree sweep over launches a run before a restart left in reviews.json, and when it
-// runs.
-
 import (
 	"context"
 	"errors"
@@ -17,14 +14,10 @@ import (
 
 const bSeeded = 9
 
-// errBGitBroke is git failing every call.
 var errBGitBroke = errors.New("git broke")
 
-// bWt9 is PR 9's worktree in the world's data folder.
 func bWt9(fakes *world) string { return worktreeOf(fakes.dir, worldRepo, bSeeded) }
 
-// bSeedGone is a world whose reviews.json holds a closed launch of PR 9 at worktree, a PR
-// GitHub no longer has.
 func bSeedGone(t *testing.T, opts setupOpts, worktree func(dir string) string) (
 	*reviews.Reviews, *world,
 ) {
@@ -99,7 +92,6 @@ func TestBRepoNotAllowedOrCloneNotKnownKeepsItsWorktrees(t *testing.T) {
 		}
 	})
 
-	// The clone a worktree was made from is not known (no record, no readable .git pointer).
 	t.Run("no clone", func(t *testing.T) {
 		t.Parallel()
 
@@ -112,7 +104,6 @@ func TestBRepoNotAllowedOrCloneNotKnownKeepsItsWorktrees(t *testing.T) {
 
 func bWt9OfDir(dir string) string { return worktreeOf(dir, worldRepo, bSeeded) }
 
-// bStatuses is how many git status calls were made.
 func bStatuses(fakes *world) int {
 	fakes.mu.Lock()
 	defer fakes.mu.Unlock()
@@ -143,7 +134,6 @@ func TestBSweepRunsOncePerSuccessfulPoll(t *testing.T) {
 
 	bCount(t, "ticks between polls", bStatuses(fakes), 1)
 
-	// A failed poll sweeps nothing.
 	fakes.with(func(fakes *world) {
 		fakes.listErr = errBGhDown
 		fakes.now += pollMs
@@ -151,7 +141,6 @@ func TestBSweepRunsOncePerSuccessfulPoll(t *testing.T) {
 	tickAndSettle(tab)
 	bCount(t, "failed poll", bStatuses(fakes), 1)
 
-	// A poll that succeeds does, once.
 	fakes.with(func(fakes *world) {
 		fakes.listErr = nil
 		fakes.now += pollMs
@@ -162,7 +151,6 @@ func TestBSweepRunsOncePerSuccessfulPoll(t *testing.T) {
 	bNoSecondSweep(t, tab, fakes)
 }
 
-// bNoSecondSweep: while a sweep is waiting on git, the next poll starts no second one.
 func bNoSecondSweep(t *testing.T, tab *reviews.Reviews, fakes *world) {
 	t.Helper()
 
@@ -196,7 +184,6 @@ func bNoSecondSweep(t *testing.T, tab *reviews.Reviews, fakes *world) {
 	bCount(t, "no second sweep while the first still ran", bStatuses(fakes), 3)
 }
 
-// bCount fails the test when got is not want.
 func bCount(t *testing.T, label string, got, want int) {
 	t.Helper()
 
@@ -222,7 +209,6 @@ func TestBSweepThatFailsNeverBreaksTheTickOrThePoll(t *testing.T) {
 	})
 	tickAndSettle(tab)
 
-	// The poll itself was fine.
 	shown := view(t, tab)
 	if shown.Error != nil {
 		t.Errorf("error %s", *shown.Error)
@@ -242,8 +228,6 @@ func TestBSweepThatFailsNeverBreaksTheTickOrThePoll(t *testing.T) {
 	bCount(t, "git", int(gits.Load()), 1)
 	bCount(t, "logged", logged.count("could not remove"), 1)
 
-	// The sweep is not stuck: another poll runs it again, and the same failure is not logged
-	// twice.
 	fakes.advance(pollMs)
 	tab.Tick()
 	tab.Settle()

@@ -10,20 +10,14 @@ const (
 
 // CloseFacts are what the close decision is made on.
 type CloseFacts struct {
-	// IdleForMs is how long the session has sat idle.
-	IdleForMs float64 `json:"idleForMs"`
-	// InputEmpty is that its input box is visibly empty (a draft, or a screen that cannot be
-	// read, is not).
+	IdleForMs           float64 `json:"idleForMs"`
 	InputEmpty          bool    `json:"inputEmpty"`
 	ReviewedSinceLaunch bool    `json:"reviewedSinceLaunch"`
 	AfterMs             float64 `json:"afterMs"`
 	CapMs               float64 `json:"capMs"`
 }
 
-// CloseDecision is whether a review session that Conn launched should close itself now. A
-// session closes only once the review has landed and it has been idle AfterMs, or, with no
-// review seen, once it has been idle CapMs; anything a person might still be typing into is left
-// alone.
+// CloseDecision is whether a review session that Conn launched should close itself now.
 func CloseDecision(facts CloseFacts) string {
 	if !facts.InputEmpty {
 		return DecisionWait
