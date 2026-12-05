@@ -95,7 +95,24 @@ func withRex(file Reg, report *rexReport) Reg {
 	stamp := report.stamp
 	reg.Status, reg.WaitingFor, reg.StatusUpdatedAt = report.status, report.waitingFor, &stamp
 
+	if report.status == regWaiting {
+		reg.WaitingFor = strictestReason(file, report.waitingFor)
+	}
+
 	return reg
+}
+
+// Rex may show a prompt sooner, but never unlocks one the file keeps in the terminal.
+func strictestReason(file Reg, reported *string) *string {
+	if sameText(reported, new(waitingAuth)) {
+		return reported
+	}
+
+	if file.Status == regWaiting && terminalOnly(file.WaitingFor) {
+		return file.WaitingFor
+	}
+
+	return reported
 }
 
 type statusRead struct {

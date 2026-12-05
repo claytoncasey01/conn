@@ -143,6 +143,11 @@ func TestWithRex(t *testing.T) {
 
 	waitingFile := reportedReg()
 	waitingFile.Status, waitingFile.WaitingFor = regWaiting, new("input needed")
+	sandboxFile := reportedReg()
+	sandboxFile.Status, sandboxFile.WaitingFor = regWaiting, new("sandbox request")
+	blocked := func(waiting *string) *rexReport {
+		return &rexReport{status: regWaiting, waitingFor: waiting, stamp: 2000, msg: ""}
+	}
 
 	tests := []struct {
 		name   string
@@ -162,6 +167,22 @@ func TestWithRex(t *testing.T) {
 			"busy over a waiting file", waitingFile,
 			&rexReport{status: regBusy, waitingFor: nil, stamp: 2000, msg: "Running"},
 			"8518 s1 /work fix busy nil 1000 1500 2000 2.1.333",
+		},
+		{
+			"a permission over a terminal-only file", sandboxFile, blocked(new(waitingPermission)),
+			"8518 s1 /work fix waiting sandbox request 1000 1500 2000 2.1.333",
+		},
+		{
+			"no kind over a terminal-only file", sandboxFile, blocked(nil),
+			"8518 s1 /work fix waiting sandbox request 1000 1500 2000 2.1.333",
+		},
+		{
+			"a password over a terminal-only file", sandboxFile, blocked(new(waitingAuth)),
+			"8518 s1 /work fix waiting password 1000 1500 2000 2.1.333",
+		},
+		{
+			"a permission over an answerable file", waitingFile, blocked(new(waitingPermission)),
+			"8518 s1 /work fix waiting permission prompt 1000 1500 2000 2.1.333",
 		},
 	}
 

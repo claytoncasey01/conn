@@ -32,6 +32,7 @@ type rexTerm struct {
 	err      error
 	screen   string
 	typed    []string
+	reads    int
 	calls    int
 	inFlight int
 	most     int
@@ -40,8 +41,8 @@ type rexTerm struct {
 
 func newRexTerm(status *termapp.Status, screen string) *rexTerm {
 	return &rexTerm{
-		mutex: sync.Mutex{}, status: status, err: nil, screen: screen, typed: nil, calls: 0,
-		inFlight: 0, most: 0, gate: nil,
+		mutex: sync.Mutex{}, status: status, err: nil, screen: screen, typed: nil, reads: 0,
+		calls: 0, inFlight: 0, most: 0, gate: nil,
 	}
 }
 
@@ -67,6 +68,8 @@ func (r *rexTerm) ops() termapp.Ops {
 		Read: func(context.Context, termapp.Terminal, int) run.Result {
 			r.mutex.Lock()
 			defer r.mutex.Unlock()
+
+			r.reads++
 
 			return done(r.screen)
 		},
@@ -142,6 +145,23 @@ func (w *world) rexAt(pid int, sessionID, repo string) {
 		"name": "n" + strconv.Itoa(pid), "status": "busy", "statusUpdatedAt": 1,
 		"startedAt": rexStartedAt, "version": rexVersion,
 	})
+}
+
+func (w *world) rexWaiting(pid int, waitingFor string) {
+	w.t.Helper()
+
+	w.register(strconv.Itoa(pid)+".json", map[string]any{
+		"pid": pid, "sessionId": "s1", "cwd": w.folder("rex-"+strconv.Itoa(pid), ""),
+		"name": "n" + strconv.Itoa(pid), "status": "waiting", "waitingFor": waitingFor,
+		"statusUpdatedAt": 1, "startedAt": rexStartedAt, "version": rexVersion,
+	})
+}
+
+func (r *rexTerm) screenReads() int {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+
+	return r.reads
 }
 
 type rexCard struct {
@@ -408,6 +428,88 @@ func TestRexPasswordPromptTakesNoText(t *testing.T) {
 
 	if len(term.typed) != 0 {
 		t.Errorf("typed %q, want nothing", term.typed)
+	}
+}
+
+func TestRexDoesNotUnlockATerminalOnlyPrompt(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		kind string
+	}{
+		{"no kind", ""},
+		{"a permission", "permission"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			fake := newWorld(t)
+			fake.rexAt(39, "s1", "")
+			fake.rexWaiting(39, "sandbox request")
+
+			term := newRexTerm(rexStatus(39, "blocked", tt.kind, ""), idleBox)
+			fake.rex = term.ops()
+
+			loop := start(t, fake)
+			listening(t, loop)
+
+			waitForCard(t, loop, 39, func(card rexCard) bool { return card.Ask != nil })
+
+			if card := cardOf(t, loop, 39); card.String() != "waiting/sandbox request" {
+				t.Errorf("card = %s, want waiting/sandbox request", card)
+			}
+
+			if reply := loop.Reply(t.Context(), "39", "yes"); reply.Code == 200 {
+				t.Errorf("a reply was sent: %s", body(reply))
+			}
+		})
+	}
+}
+
+func TestTheScreenIsReadWhileRexSaysTheSessionWaits(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		file   string
+		state  string
+		status string
+		read   bool
+	}{
+		{"rex working, the file waiting", "input needed", "working", "busy", false},
+		{"rex blocked, the file busy", "", "blocked", "waiting", true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			fake := newWorld(t)
+			fake.rexAt(29, "s1", "")
+
+			if tt.file != "" {
+				fake.rexWaiting(29, tt.file)
+			}
+
+			term := newRexTerm(rexStatus(29, tt.state, "question", ""), idleBox)
+			fake.rex = term.ops()
+
+			loop := start(t, fake)
+			listening(t, loop)
+
+			waitForCard(t, loop, 29, func(card rexCard) bool { return card.Status == tt.status })
+			time.Sleep(testtime.Scaled(500 * time.Millisecond))
+
+			before := term.screenReads()
+			time.Sleep(testtime.Scaled(2500 * time.Millisecond))
+
+			if read := term.screenReads() > before; read != tt.read {
+				t.Errorf("screen read = %v, want %v", read, tt.read)
+			}
+		})
 	}
 }
 
