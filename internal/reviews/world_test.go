@@ -1,10 +1,5 @@
 package reviews_test
 
-// The world the Reviews orchestrator tests run in: every dependency is a fake (gh, the scans,
-// the clock, the sessions, the settings, a temp file), so nothing here reaches the real gh,
-// claude, Slack or ~/.config/conn. Every fake is safe to call from the goroutines Reviews starts;
-// a test changes the world through its methods.
-
 import (
 	"context"
 	"errors"
@@ -25,22 +20,19 @@ import (
 )
 
 const (
-	worldT0   = 1_800_000_000_000
-	minuteMs  = 60_000
-	hourMs    = 3_600_000
-	worldMe   = "jane"
-	worldRepo = "acme/widgets"
-	pollMs    = 180_000
-	gateWait  = 5 * time.Second
-	gateDepth = 64
-	// worldReviewURL is where GitHub says a posted review is.
+	worldT0        = 1_800_000_000_000
+	minuteMs       = 60_000
+	hourMs         = 3_600_000
+	worldMe        = "jane"
+	worldRepo      = "acme/widgets"
+	pollMs         = 180_000
+	gateWait       = 5 * time.Second
+	gateDepth      = 64
 	worldReviewURL = "https://github.com/acme/widgets/pull/7#pullrequestreview-1"
 )
 
-// errGhHiccup is a read by number that fails once, as gh can.
 var errGhHiccup = errors.New("gh hiccup")
 
-// keyOf is the key of PR n of acme/widgets (or of repo).
 func keyOf(number int64, repo ...string) string {
 	name := worldRepo
 	if len(repo) > 0 {
@@ -50,7 +42,6 @@ func keyOf(number int64, repo ...string) string {
 	return strings.ToLower(name) + "#" + strconv.FormatInt(number, 10)
 }
 
-// prOf is a PR as GitHub reports it, with what the test changes.
 func prOf(change func(pr *reviews.PR)) *reviews.PR {
 	pull := &reviews.PR{
 		Repo: worldRepo, Number: 7, Title: "Add a thing", Author: "sam", AuthorIsBot: false,
@@ -67,7 +58,6 @@ func prOf(change func(pr *reviews.PR)) *reviews.PR {
 	return pull
 }
 
-// myReview is a review of mine, with what the test changes.
 func myReview(change func(review *reviews.Review)) reviews.Review {
 	review := reviews.Review{
 		Author: worldMe, State: "COMMENTED", Commit: "aaa", SubmittedAt: worldT0 - 3*hourMs,
@@ -80,8 +70,6 @@ func myReview(change func(review *reviews.Review)) reviews.Review {
 	return review
 }
 
-// settingsOpts are the settings a test runs with: acme/* allowed, GitHub and Slack on with one
-// channel and the DM scan, "Requests me" on.
 type settingsOpts struct {
 	allow     []string
 	setup     bool
@@ -120,7 +108,6 @@ func settingsOf(opts settingsOpts) settings.Settings {
 	return current
 }
 
-// trueUnless is the setting a test left out (nil) as on, else what the test set.
 func trueUnless(value *bool) bool {
 	if value == nil {
 		return true
@@ -129,7 +116,6 @@ func trueUnless(value *bool) bool {
 	return *value
 }
 
-// fakeSettings holds the settings; set replaces them, as a saved update does.
 type fakeSettings struct {
 	mu      sync.Mutex
 	current settings.Settings
@@ -158,7 +144,6 @@ func (f *fakeSettings) set(current settings.Settings) {
 	f.version++
 }
 
-// gate holds a fake until the test opens it, and says when a call reached it.
 type gate struct {
 	entered chan struct{}
 	release chan struct{}
@@ -171,7 +156,6 @@ func newGate() *gate {
 	}
 }
 
-// pass is a fake reaching the gate: it waits there until the gate opens.
 func (g *gate) pass() {
 	if g == nil {
 		return
@@ -182,7 +166,6 @@ func (g *gate) pass() {
 	<-g.release
 }
 
-// reached waits until a call has reached the gate.
 func (g *gate) reached(t *testing.T) {
 	t.Helper()
 
@@ -193,17 +176,14 @@ func (g *gate) reached(t *testing.T) {
 	}
 }
 
-// open lets every call through, now and later.
 func (g *gate) open() { g.once.Do(func() { close(g.release) }) }
 
-// gitCall is one git call.
 type gitCall struct {
 	args    []string
 	dir     string
 	timeout time.Duration
 }
 
-// calls are what Reviews asked of the fakes.
 type calls struct {
 	login  int
 	list   int
@@ -216,102 +196,74 @@ type calls struct {
 	clone  []string
 }
 
-// dmCall is one DM scan.
 type dmCall struct {
 	allow []string
 	since string
 }
 
-// world is the fakes' state. Every field is read and written holding mu.
 type world struct {
-	mu       sync.Mutex
-	settings *fakeSettings
-	// open is what GitHub has open now.
-	open     []*reviews.PR
-	clients  bool
-	now      float64
-	sessions []sessions.LiveSession
-	// listErr fails every search while it is set.
-	listErr error
-	// searchError is why GitHub cannot run one search (by its query), "" when it can.
-	searchError func(q string) string
-	openCapped  bool
-	// resuming is a launch of Conn still resuming its recorded sessions; settledAt is when it
-	// finished (0: long before any test's clock).
-	resuming  bool
-	settledAt float64
-	// rate and fetchRate are what one call of searches, and of reads by number, cost.
-	rate, fetchRate *ghbudget.RateInfo
-	// listGate holds every search; endedGate every read by number; closeGate every close.
+	mu                             sync.Mutex
+	settings                       *fakeSettings
+	open                           []*reviews.PR
+	clients                        bool
+	now                            float64
+	sessions                       []sessions.LiveSession
+	listErr                        error
+	searchError                    func(q string) string
+	openCapped                     bool
+	resuming                       bool
+	settledAt                      float64
+	rate, fetchRate                *ghbudget.RateInfo
 	listGate, endedGate, closeGate *gate
 	scanResult                     func() (reviews.ScanResult, error)
 	dmResult                       func() ([]reviews.DMFind, error)
-	// endedAs is how a PR that is not open any more ended, when it is read by number (nil: it
-	// reads as it was).
-	endedAs *string
-	endedAt float64
-	// gone are keys GitHub has no PR for; readFails keys whose read is left out.
-	gone, readFails map[string]bool
-	// endedFailures is how many reads by number fail before one answers.
-	endedFailures int
-	calls         calls
-	// records are what Reviews told the Settings cards, as "<module> ok|failing: <detail>".
-	records      []string
-	launches     []reviews.LaunchOpts
-	launchResult func(opts reviews.LaunchOpts) reviews.LaunchResult
-	clone        func(repo string) string
-	inputState   string
-	onInputState func()
-	inputCalls   []string
-	closeCalls   []string
-	closeResult  func() (int, string)
-	git          []gitCall
-	onGit        func(args []string)
-	porcelain    string
-	porcelainOf  map[string]string
-	exists       func(path string) bool
-	originOf     func(path string) string
-	worktreeOf   func(path string) string
-	// known is every PR GitHub has had open in this test, by key.
-	known map[string]*reviews.PR
-	// drafts are the review.json files by worktree, and draftReads how often one was read.
-	drafts     map[string]worldDraftFile
-	draftReads int
-	// diff is GitHub's diff of a PR's base and a commit; diffCalls are the diffs asked for, each
-	// as "<repo> <base>...<commit>".
-	diff      func(repo, baseRef, commit string) (string, error)
-	diffCalls []string
-	// postResult is GitHub's answer to a posted review; posts are the reviews posted, and
-	// postGate holds every post.
-	postResult func() (string, error)
-	posts      []worldPost
-	postGate   *gate
-	// myReviews are my reviews of a PR as the check after an unclear post reads them, and
-	// myReviewsCalls how often it did.
-	myReviews      func() ([]reviews.PostedReview, error)
-	myReviewsCalls int
-	dir            string
-	file           string
+	endedAs                        *string
+	endedAt                        float64
+	gone, readFails                map[string]bool
+	endedFailures                  int
+	calls                          calls
+	records                        []string
+	launches                       []reviews.LaunchOpts
+	launchResult                   func(opts reviews.LaunchOpts) reviews.LaunchResult
+	clone                          func(repo string) string
+	inputState                     string
+	onInputState                   func()
+	inputCalls                     []string
+	closeCalls                     []string
+	closeResult                    func() (int, string)
+	git                            []gitCall
+	onGit                          func(args []string)
+	porcelain                      string
+	porcelainOf                    map[string]string
+	exists                         func(path string) bool
+	originOf                       func(path string) string
+	worktreeOf                     func(path string) string
+	known                          map[string]*reviews.PR
+	drafts                         map[string]worldDraftFile
+	draftReads                     int
+	diff                           func(repo, baseRef, commit string) (string, error)
+	diffCalls                      []string
+	postResult                     func() (string, error)
+	posts                          []worldPost
+	postGate                       *gate
+	myReviews                      func() ([]reviews.PostedReview, error)
+	myReviewsCalls                 int
+	dir                            string
+	file                           string
 }
 
-// setupOpts are what a test starts from.
 type setupOpts struct {
-	open     []*reviews.PR
-	noClient bool
-	sessions []sessions.LiveSession
-	settings *settings.Settings
-	// discovery lets the channel scan's look for new posts alone run as it is due.
-	discovery bool
-	// file is reviews.json's path ("" for a new one in a temp folder).
-	file   string
-	budget *ghbudget.Budget
-	// channelScanMs is the channel scan's interval (0: never due on its own).
+	open          []*reviews.PR
+	noClient      bool
+	sessions      []sessions.LiveSession
+	settings      *settings.Settings
+	discovery     bool
+	file          string
+	budget        *ghbudget.Budget
 	channelScanMs float64
-	// me is CONN_REVIEW_ME.
-	me string
+	me            string
 }
 
-// setup is Reviews over a world of fakes.
 func setup(t *testing.T, opts setupOpts) (*reviews.Reviews, *world) {
 	t.Helper()
 
@@ -377,14 +329,12 @@ func newWorld(dir, file string, current settings.Settings, open []*reviews.PR,
 
 func textOf(value string) *string { return new(value) }
 
-// names are the review session names as Conn makes them.
 func names() reviews.Names {
 	return reviews.Names{Pattern: config.FromEnv(func(string) (string, bool) {
 		return "", false
 	}).ReviewNamePattern}
 }
 
-// worktreeOf is where a launch of PR number of repo puts its worktree under dir.
 func worktreeOf(dir, repo string, number int64) string {
 	path, err := names().ReviewWorktree(dir, strings.ToLower(repo), number)
 	if err != nil {
@@ -419,7 +369,6 @@ func newReviews(t *testing.T, fixture *world, opts setupOpts) *reviews.Reviews {
 		},
 	})
 
-	// The channel scan's look for new posts alone is not due until a test asks for it.
 	if !opts.discovery {
 		tab.NoDiscovery()
 	}
@@ -427,8 +376,6 @@ func newReviews(t *testing.T, fixture *world, opts setupOpts) *reviews.Reviews {
 	return tab
 }
 
-// tickAndSettle is two ticks, each waited out: the first starts a poll, and the second sees its
-// result (a scan is decided from the list the poll left).
 func tickAndSettle(tab *reviews.Reviews) {
 	tab.Tick()
 	tab.Settle()
@@ -436,7 +383,6 @@ func tickAndSettle(tab *reviews.Reviews) {
 	tab.Settle()
 }
 
-// view is the snapshot as Reviews shows it.
 func view(t *testing.T, tab *reviews.Reviews) reviews.View {
 	t.Helper()
 
@@ -448,7 +394,6 @@ func view(t *testing.T, tab *reviews.Reviews) reviews.View {
 	return shown
 }
 
-// with changes the world holding its lock.
 func (w *world) with(change func(w *world)) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -456,13 +401,10 @@ func (w *world) with(change func(w *world)) {
 	change(w)
 }
 
-// advance moves the clock on.
 func (w *world) advance(ms float64) { w.with(func(w *world) { w.now += ms }) }
 
-// setSettings replaces the settings, as a saved update does (the caller tells Reviews).
 func (w *world) setSettings(current settings.Settings) { w.settings.set(current) }
 
-// snapshotCalls is a copy of the calls so far.
 func (w *world) snapshotCalls() calls {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -484,7 +426,6 @@ func (w *world) hasClients() bool {
 	return w.clients
 }
 
-// settled is when the launch finished resuming its recorded sessions, and whether it has.
 func (w *world) settled() (float64, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -622,7 +563,6 @@ func (w *world) closeWorkspace(_ context.Context, pid string) (int, string) {
 	return w.closeResult()
 }
 
-// worldGh is GitHub as the world has it.
 type worldGh struct {
 	w *world
 }
@@ -633,7 +573,6 @@ func (g worldGh) Login(context.Context) (string, error) {
 	return worldMe, nil
 }
 
-// inScope is whether a search's scope covers a repo.
 func inScope(search, repo string) bool {
 	lower := strings.ToLower(repo)
 	owner, _, _ := strings.Cut(lower, "/")
@@ -670,7 +609,6 @@ func (g worldGh) Search(_ context.Context, queries []reviews.Query) (
 		return nil, nil, fixture.listErr
 	}
 
-	// As the real source: only every search failing fails the call.
 	if len(texts) > 0 {
 		if everyFails(texts, fixture.searchError) {
 			return nil, nil, textError(fixture.searchError(texts[0]))
@@ -695,7 +633,6 @@ func everyFails(texts []string, why func(string) string) bool {
 	return true
 }
 
-// searchOne is one search's answer. The caller holds mu.
 func (w *world) searchOne(search string) reviews.SearchResult {
 	if failed := w.searchError(search); failed != "" {
 		return reviews.SearchResult{PRs: []*reviews.PR{}, Capped: false, Error: &failed}
@@ -789,7 +726,6 @@ func (g worldGh) Fetch(_ context.Context, prs []reviews.KeyParts,
 	return fixture.readByNumber(keys, open), nil
 }
 
-// readByNumber is the reads' answer. The caller holds mu.
 func (w *world) readByNumber(keys []string, open map[string]*reviews.PR) *js.Map[*reviews.PR] {
 	out := js.NewMap[*reviews.PR]()
 
@@ -824,17 +760,14 @@ func (w *world) readByNumber(keys []string, open map[string]*reviews.PR) *js.Map
 	return out
 }
 
-// worldDiff is the PR's diff: a.go gains its line 2.
 const worldDiff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,3 @@\n" +
 	" one\n+two\n three\n"
 
-// worldDraftFile is a review.json: its mtime (ms) and what it holds.
 type worldDraftFile struct {
 	at      float64
 	content string
 }
 
-// writeDraft is the session in worktree writing review.json at the time at.
 func (w *world) writeDraft(worktree string, at float64, content string) {
 	w.with(func(w *world) { w.drafts[worktree] = worldDraftFile{at: at, content: content} })
 }
@@ -878,7 +811,6 @@ func (g worldGh) Diff(_ context.Context, repo, baseRef, commit string) (string, 
 	return answer(repo, baseRef, commit)
 }
 
-// worldPost is one review posted to GitHub.
 type worldPost struct {
 	repo   string
 	number int64

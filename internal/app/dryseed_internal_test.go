@@ -14,25 +14,15 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// The one dry seed, at the wiring: the dry switches with no settings file boot out of setup from a
-// temp folder, never writing into the data folder; a file that exists, CONN_DRY_SEED=0 and the real
-// data folder are never seeded. That a seeded run makes no gh call and leaves reviews.json alone is
-// held by the Reviews dry tests.
-
-// seedCase is one boot.
 type seedCase struct {
-	name string
-	env  map[string]string
-	// file is a settings.json already in the data folder.
-	file bool
-	// data is how CONN_DATA is set: "temp", "unset" or "link" (a link to the real ~/.config/conn).
-	data string
-	// seeded is whether the seed is made; then allow, github, atlassian are what it holds.
+	name      string
+	env       map[string]string
+	file      bool
+	data      string
 	seeded    bool
 	github    bool
 	atlassian bool
-	// said is what stderr says ("" for nothing).
-	said string
+	said      string
 }
 
 func seedCases() []seedCase {
@@ -87,7 +77,6 @@ func seedCases() []seedCase {
 	}
 }
 
-// bootLookup is the environment of one boot: a temp HOME, and CONN_DATA as the case says.
 func bootLookup(t *testing.T, tt seedCase) (config.LookupFunc, string) {
 	t.Helper()
 
@@ -194,7 +183,6 @@ func checkSeed(t *testing.T, tt seedCase, cfg config.Config, store *settings.Sto
 		t.Errorf("a seeded run is not dry everywhere: %+v", cfg.Dry)
 	}
 
-	// A save from the Settings page goes to the seed's folder, never the data folder.
 	body, err := js.Parse([]byte(`{"requested":true,"allOpen":true}`))
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +199,6 @@ func checkSeed(t *testing.T, tt seedCase, cfg config.Config, store *settings.Sto
 	}
 }
 
-// checkSaid checks stderr says want, or nothing when want is "".
 func checkSaid(t *testing.T, said, want string) {
 	t.Helper()
 
@@ -228,8 +215,6 @@ func checkSaid(t *testing.T, said, want string) {
 	}
 }
 
-// checkRemoved checks the seed's folder (found through the work clone, when it has one) is gone
-// once the server's cleanup runs.
 func checkRemoved(t *testing.T, store *settings.Store, remove func()) {
 	t.Helper()
 

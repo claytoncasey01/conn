@@ -10,14 +10,11 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// Forget lets go of a session only once its program has ended and its group is known to be
-// empty; anything else is refused and the session is kept.
 func TestForgetLetsGoOfOnlyAnEndedSession(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		// end ends the session as the case needs, and is the id to forget.
+		name      string
 		end       func(t *testing.T, host *pty.Host, spawner *fakes) pty.ID
 		wantErr   error
 		wantFound bool
@@ -48,8 +45,6 @@ func TestForgetLetsGoOfOnlyAnEndedSession(t *testing.T) {
 	}
 }
 
-// A session whose group no signal reaches is never forgotten while that is so: its number is
-// still its own and must stay watched.
 func TestForgetKeepsASessionWhoseGroupIsUnreachable(t *testing.T) {
 	t.Parallel()
 
@@ -77,9 +72,6 @@ func TestForgetKeepsASessionWhoseGroupIsUnreachable(t *testing.T) {
 	}
 }
 
-// A stop made while another stop of the session is under way returns only once the session has
-// ended, as Stop says, so a Forget right after it lets the session go: the second of two stops
-// pressed at once never reports a session ended that is still in the list.
 func TestASecondStopReturnsOnceTheSessionHasEnded(t *testing.T) {
 	t.Parallel()
 
@@ -113,7 +105,6 @@ func TestASecondStopReturnsOnceTheSessionHasEnded(t *testing.T) {
 	}
 }
 
-// waitSignalled waits until a stop has signalled process.
 func waitSignalled(t *testing.T, process *fakeProcess) {
 	t.Helper()
 
@@ -128,7 +119,6 @@ func waitSignalled(t *testing.T, process *fakeProcess) {
 	}
 }
 
-// A forgotten session gives back nothing twice: the next Start is admitted as before.
 func TestAForgottenSessionFreesNoSecondSlot(t *testing.T) {
 	t.Parallel()
 

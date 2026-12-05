@@ -1,5 +1,3 @@
-// A theme as a standalone HTML document for a sandboxed iframe (the gallery's card preview). Pure: no DOM.
-// Everything in it comes from a manifest that passed validateManifest and the generated token CSS; every string is escaped.
 import { themeCss, themeTokens } from './css.ts'
 import { BRAND_MARK } from './brandMark.ts'
 import { LOOK_RULES } from './lookCss.ts'
@@ -9,19 +7,16 @@ import { validateManifest } from './validate.ts'
 
 const CSP = "default-src 'none'; style-src 'unsafe-inline'"
 
-/** The iframe attributes: `sandbox=""` grants nothing (no scripts, no same-origin); `csp` is enforced on the frame's own document. */
+// `sandbox=""` grants nothing; `csp` is enforced on the frame's own document.
 export const previewAttrs = { sandbox: '', csp: CSP }
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESCAPES[c])
 
-/** Second layer under the validator: nothing in the css can close the style block or open a comment. */
 export const safeCss = (css: string) => css.replace(/<\/?style/gi, '').replace(/[<>]/g, '').replace(/\/+\*+/g, '')
 
 const LEDS = ['circle', 'diamond', 'square']
 
-// One wire of the agent tree, from a junction into the lead, drawn as the Overview draws every wire: each part and each head shape,
-// so the card shows the theme's wire style, head and crawl (the moving parts need data-fx, which a preview never has: they hold still)
 const WIRE_D = 'M12 12 H88'
 const WIRE_HEADS = headsOf([[88, 12, 'r']])
 const WIRE = `<svg class="tree" aria-hidden="true">` +
@@ -33,8 +28,6 @@ const WIRE = `<svg class="tree" aria-hidden="true">` +
   HEAD_SHAPES.map((k) => `<path class="h-${k}" d="${WIRE_HEADS[k]}" fill="color-mix(in oklab, var(--edge) 75%, var(--bright))"></path>`).join('') +
   `<circle cx="12" cy="12" r="5" fill="var(--panel)" stroke="var(--role-agent)" stroke-width="1.5"></circle><circle class="node" cx="12" cy="12" r="3" fill="var(--role-agent)"></circle></svg>`
 
-// The look is drawn by the app's own rules (lookCss.ts), so the card cannot draw a theme differently from the pages. This sheet only
-// lays the sample out: sizes and places, and the plain parts (tabs, rows, dots, chips, buttons) from var(--token). No color here.
 const SHEET = `
 *{box-sizing:border-box}
 html,body{margin:0;overflow:hidden}
@@ -75,18 +68,13 @@ function document(title: string, body: string, css: string, attrs = ''): string 
   return `<!doctype html><html lang="en"${attrs}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${safeCss(css)}</style></head><body>${body}</body></html>`
 }
 
-// Plain system colors, so the placeholder is readable in either scheme without a theme.
 const PLACEHOLDER_CSS = 'html{color-scheme:light dark}body{font:13px/1.4 system-ui;padding:12px;background:Canvas;color:CanvasText}'
 
-/** The preview document for `manifest` in `mode` (a one-mode theme shows its own mode). A manifest that fails validation gets a placeholder.
- * `reduce` draws it as Reduce transparency does: the preview runs no script, so Conn.app's mark on the page (data-transparency)
- * is passed on here; a browser's own setting reaches the preview through the media query. */
 export function previewDoc(manifest: ThemeManifest, mode: Mode, fallback: ThemeManifest, reduce = false): string {
   const checked = validateManifest(manifest, { source: 'builtin', builtinIds: new Set() })
   if (!checked.ok) return document('Preview', '<p>This theme cannot be previewed.</p>', PLACEHOLDER_CSS)
   const m = checked.manifest
   const shown: Mode = m.modes.includes(mode) ? mode : m.modes[0]
-  // No pick: a free-accent theme shows its own ac, which is what an install paints until a swatch is chosen, and a variant theme shows its first variant
   const css = themeCss(m, fallback) + LOOK_RULES + SHEET
   const led = themeTokens(m, fallback, shown).led ?? 'circle'
   const card = '--c: var(--ac); --r: calc(var(--radius) * 1.5); --rim: color-mix(in oklch, var(--ac) 34%, transparent); --wash: linear-gradient(170deg, color-mix(in oklch, var(--ac) 10%, transparent), color-mix(in oklch, var(--panel) 92%, transparent) 55%); --halo: 0 0 22px color-mix(in oklch, var(--ac) calc(16% * var(--glow, 0)), transparent)'

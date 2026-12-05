@@ -8,17 +8,13 @@
     selection: Selection
     ontoggle: (groupId: string, chipId: string) => void
     onclear: () => void
-    /** Accessible name of the toolbar */
     label?: string
-    /** Another filter outside the chips is set: CLEAR shows even with no chip selected */
     active?: boolean
   } = $props()
 
   let root: HTMLDivElement | undefined = $state()
-  // Groups with a cap that SHOW ALL has opened
   let expanded = $state<Record<string, boolean>>({})
 
-  /** Move focus to the first chip, e.g. after CLEAR removes the button that had it. */
   export function focusFirst() {
     root?.querySelector<HTMLButtonElement>('button[aria-pressed]')?.focus()
   }
@@ -29,8 +25,7 @@
     focusFirst()
   }
 
-  // A chip that would show nothing is dimmed through its colours, not opacity, so the focus outline stays fully visible.
-  // Under every chip while an effect is mounted behind the page (the style rule below), so the rain never prints through its text
+  // Dimmed through colours, not opacity, so the focus outline stays visible.
   const BACKING = `color-mix(in oklch, var(--bg) ${CHIP_BACKING * 100}%, transparent)`
   const border = (on: boolean, dim: boolean) => (on ? `color-mix(in oklch, var(--role-lead) calc(${dim ? 0.22 : 0.5} * 100%), transparent)` : `color-mix(in oklch, var(--edge) calc(${dim ? 0.08 : 0.18} * 100%), transparent)`)
   const textColor = (on: boolean, dim: boolean) => (on ? `color-mix(in oklch, color-mix(in oklab, var(--role-lead) 30%, var(--bright)) calc(${dim ? CHIP_DIM : 1} * 100%), transparent)` : `color-mix(in oklch, var(--mu) calc(${dim ? CHIP_DIM : 1} * 100%), transparent)`)
@@ -75,8 +70,6 @@
 </div>
 
 <style>
-  /* #conn-effects (effects/browser.ts LAYER_ID) is the layer behind the page and holds a canvas only while an effect is mounted in it
-     (Matrix rain): only then do the chips get a fill; a theme without one keeps them transparent, as they were */
   :global(html:has(#conn-effects canvas)) .chipbar {
     --chip-fill: var(--chip-back);
   }

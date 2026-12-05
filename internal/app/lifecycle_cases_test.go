@@ -17,12 +17,9 @@ import (
 const (
 	sessionOne = "0f8fad5b-d9cb-469f-a165-70867728950e"
 	sessionTwo = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
-	// recordPoll is how often a test looks at the record while it waits for it to change.
 	recordPoll = 20 * time.Millisecond
 )
 
-// Quit stops every session and leaves the record of those that ran; the next launch resumes them
-// on their own conversations, and the page says so.
 func TestQuitThenLaunchResumesTheSessionsThatRan(t *testing.T) {
 	t.Parallel()
 
@@ -69,7 +66,6 @@ func TestQuitThenLaunchResumesTheSessionsThatRan(t *testing.T) {
 	sameSpecs(t, second.started(), []pty.Spec{world.resumeSpec(0)})
 }
 
-// A session that ended before the quit is dropped from the record and not resumed.
 func TestASessionThatEndedBeforeTheQuitIsNotResumed(t *testing.T) {
 	t.Parallel()
 
@@ -92,7 +88,6 @@ func TestASessionThatEndedBeforeTheQuitIsNotResumed(t *testing.T) {
 	sameSpecs(t, second.started(), []pty.Spec{world.resumeSpec(1)})
 }
 
-// waitForRecord waits until the record passes done, within lifeWait.
 func waitForRecord(t *testing.T, data string, done func([]hosted.Record) bool) {
 	t.Helper()
 
@@ -110,8 +105,6 @@ func waitForRecord(t *testing.T, data string, done func([]hosted.Record) bool) {
 	}
 }
 
-// With resumeOnLaunch off nothing is resumed, and the record is cleared, so turning it on later
-// does not bring back sessions from long ago.
 func TestResumeOnLaunchOffResumesNothingAndClearsTheRecord(t *testing.T) {
 	t.Parallel()
 
@@ -131,8 +124,6 @@ func TestResumeOnLaunchOffResumesNothingAndClearsTheRecord(t *testing.T) {
 	}
 }
 
-// tamperedRecords are record files Conn never writes, each written over a world whose History
-// would resume its one session.
 func tamperedRecords(t *testing.T, world lifeWorld) map[string]func() {
 	t.Helper()
 
@@ -169,7 +160,6 @@ func tamperedRecords(t *testing.T, world lifeWorld) map[string]func() {
 			writeLifeFile(t, path, text([]hosted.Record{notUUID}))
 		},
 		"500 entries": func() { writeLifeFile(t, path, text(many)) },
-		// The link's target is a record Write wrote: only the link refuses it.
 		"a link as the file": func() {
 			elsewhere := t.TempDir()
 			writeRecords(t, elsewhere, good)
@@ -180,7 +170,6 @@ func tamperedRecords(t *testing.T, world lifeWorld) map[string]func() {
 
 const recordsMany = 500
 
-// hostIDOf is a host-issued id, distinct for each index.
 func hostIDOf(index int) string { return fmt.Sprintf("%032x", index+1) }
 
 func linkAt(t *testing.T, target, path string) {
@@ -192,7 +181,6 @@ func linkAt(t *testing.T, target, path string) {
 	}
 }
 
-// A tampered record starts nothing beyond what History's own check starts, and is replaced.
 func TestATamperedRecordStartsNothing(t *testing.T) {
 	t.Parallel()
 

@@ -7,9 +7,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// The modes a viewer's terminal needs before the replay, read from what the program sent: the
-// cases are shared with the page's tests (testdata/answers/terminal/modes.json), which check
-// that xterm.js given the preamble is in the modes it would be in given the output.
 func TestScreenModePreambleFollowsTheProgram(t *testing.T) {
 	t.Parallel()
 
@@ -19,12 +16,10 @@ func TestScreenModePreambleFollowsTheProgram(t *testing.T) {
 		screen := newScreen(t, 80, 24)
 		screen.Feed([]byte(output))
 
-		// Every byte has left the replay's window: the preamble is all the viewer gets.
 		answers.Check(t, recorded, string(screen.ModePreamble(uint64(len(output)))))
 	}
 }
 
-// The preamble is read whole even from output fed a byte at a time.
 func TestScreenModePreambleTakesSequencesSplitAcrossFeeds(t *testing.T) {
 	t.Parallel()
 
@@ -43,8 +38,6 @@ func TestScreenModePreambleTakesSequencesSplitAcrossFeeds(t *testing.T) {
 	}
 }
 
-// The alternate screen is in the preamble only when the switch to it has left the window: one
-// still in it switches the viewer's terminal itself, after the main screen's output before it.
 func TestScreenModePreambleSwitchesScreensOnlyForASwitchThatHasLeft(t *testing.T) {
 	t.Parallel()
 
@@ -86,7 +79,6 @@ func TestScreenModePreambleSwitchesScreensOnlyForASwitchThatHasLeft(t *testing.T
 	}
 }
 
-// The longest preamble, every mode on at once, is within MaxPreambleBytes.
 func TestScreenModePreambleIsWithinItsBound(t *testing.T) {
 	t.Parallel()
 

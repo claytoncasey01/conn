@@ -25,7 +25,6 @@ var (
 	errRexNotUp     = errors.New("rex: Rex is not running")
 )
 
-// holder is a settings holder the test controls.
 type holder struct {
 	mu       sync.Mutex
 	state    settings.Settings
@@ -67,7 +66,6 @@ func withAllow(allow ...string) settings.Settings {
 	return state
 }
 
-// ghRecorder answers gh calls from a function and keeps every call.
 type ghRecorder struct {
 	mu     sync.Mutex
 	calls  []string
@@ -95,7 +93,6 @@ func (g *ghRecorder) callList() []string {
 	return append([]string{}, g.calls...)
 }
 
-// table answers gh from a fixed table; a call not in it fails.
 func table(answers map[string]string) func(string) (string, error) {
 	return func(key string) (string, error) {
 		out, found := answers[key]
@@ -127,7 +124,6 @@ func newWorld(state settings.Settings) *world {
 	}
 }
 
-// session adds a live session in folder, whose repository is repo ("" for none).
 func (w *world) session(folder, repo string) {
 	w.sessions[folder] = repo
 	w.order = append(w.order, folder)
@@ -441,7 +437,6 @@ func TestNoneIsNotFound(t *testing.T) {
 	}
 }
 
-// statuses are module statuses whose probes record their calls.
 func statuses(holder *holder, calls *[]string, guard *sync.Mutex) *modules.Statuses {
 	probe := func(name string, result modules.ProbeResult) modules.Probe {
 		return func(context.Context) (modules.ProbeResult, error) {

@@ -21,20 +21,11 @@ import (
 	"github.com/claytoncasey01/conn/internal/desk"
 )
 
-// iconFolderMode is the icon's folder in Application Support: this user's only, like the data
-// folder. The file is made by os.CreateTemp, so it is this user's only too, and the Dock, which
-// runs as this user, reads it.
 const iconFolderMode = 0o700
 
-// errIcon is an icon bridge that could not be set up: the window works, but the page cannot
-// change the app's icon.
 var errIcon = errors.New("the app icon cannot be changed from the page")
 
-// installIcon shows the icon the page last chose, and gives the page the connIcon message
-// handler, through which it changes that icon (icon_darwin.m has the messages). It must run on
-// the main thread, after installNotify, whose origin check the handler uses, and before the
-// window loads the server's page. Like the notifications' handle, the shell's handle is kept by
-// the Objective-C side for the life of the process and never deleted.
+// It runs on the main thread, after installNotify, whose origin check it uses.
 func (s *shell) installIcon() error {
 	window := s.window.NativeWindow()
 	if window == nil {
@@ -43,8 +34,7 @@ func (s *shell) installIcon() error {
 
 	handle := cgo.NewHandle(s)
 
-	// The window is Objective-C's, not Go's, so its address is passed as a number, which the
-	// garbage collector has no part in.
+	// The window is Objective-C's, so its address goes as a number, outside the garbage collector.
 	problem := C.connInstallIcon(C.uintptr_t(handle), C.uintptr_t(uintptr(window)))
 	if problem != nil {
 		return fmt.Errorf("%w: %s", errIcon, C.GoString(problem))
@@ -53,17 +43,12 @@ func (s *shell) installIcon() error {
 	return nil
 }
 
-// connIconMaxBytes is desk.MaxIconBytes, for the Objective-C side, which refuses a longer base64
-// string before it decodes it.
-//
 //export connIconMaxBytes
 func connIconMaxBytes() C.size_t {
 	return C.size_t(desk.MaxIconBytes)
 }
 
-// connIconWrite checks the icon of length bytes at data (desk.Icon) and writes it to path,
-// replacing the file whole, and says whether it did, saying on stderr why not. The length is
-// checked before the bytes are copied, so a page cannot make the app copy more than the limit.
+// The length is checked before the bytes are copied, so a page cannot make the app copy more.
 //
 //export connIconWrite
 func connIconWrite(handle C.uintptr_t, path *C.char, data unsafe.Pointer, length C.size_t) C.bool {
@@ -76,8 +61,7 @@ func connIconWrite(handle C.uintptr_t, path *C.char, data unsafe.Pointer, length
 		return false
 	}
 
-	// Copied into Go's memory, so nothing reads the Objective-C bytes once this returns. C.GoBytes
-	// would do the same, but the code cgo generates for it fails the nlreturn lint.
+	// C.GoBytes would do, but the code cgo generates for it fails the nlreturn lint.
 	sent := bytes.Clone(unsafe.Slice((*byte)(data), int(length)))
 
 	icon, err := desk.Icon(sent)
@@ -94,9 +78,6 @@ func connIconWrite(handle C.uintptr_t, path *C.char, data unsafe.Pointer, length
 	return true
 }
 
-// connIconRemove removes the icon file at path, and says whether there is none now, saying on
-// stderr why not.
-//
 //export connIconRemove
 func connIconRemove(handle C.uintptr_t, path *C.char) C.bool {
 	opened := shellOf(handle)
@@ -111,8 +92,6 @@ func connIconRemove(handle C.uintptr_t, path *C.char) C.bool {
 	return true
 }
 
-// writeIcon writes icon to path through a file beside it, renamed over path once whole, so the
-// Dock never reads half an icon.
 func writeIcon(path string, icon []byte) error {
 	folder := filepath.Dir(path)
 
@@ -126,8 +105,7 @@ func writeIcon(path string, icon []byte) error {
 		return fmt.Errorf("writing the app icon: %w", err)
 	}
 
-	// The file is synced before the rename, so a crash leaves the old icon or the new one, never
-	// an empty file the Dock would show as nothing.
+	// The file is synced before the rename, so a crash leaves the old icon or the new one.
 	_, err = temporary.Write(icon)
 	if err == nil {
 		err = temporary.Sync()

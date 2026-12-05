@@ -1,5 +1,3 @@
-// The page's terminal answers nothing, types only what the person types, and follows the server's protocol (Task 4):
-// these run a real xterm.js Terminal (it parses with no DOM) and a fake WebSocket.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Terminal } from '@xterm/xterm'
@@ -11,9 +9,6 @@ import {
   type View,
 } from './terminal.ts'
 
-// ---- answering nothing ----
-
-/** Every query a program can send that xterm.js, or a terminal like it, answers. */
 const QUERIES: [string, string][] = [
   ['DA1', '\x1b[c'],
   ['DA1 with 0', '\x1b[0c'],
@@ -54,7 +49,6 @@ const QUERIES: [string, string][] = [
   ['DECID', '\x1bZ'],
 ]
 
-/** Window reports all on: the handlers must silence them even if the options were ever turned on. */
 const WINDOW_REPORTS_ON = {
   getWinState: true, getWinPosition: true, getWinSizePixels: true, getScreenSizePixels: true, getCellSizePixels: true,
   getWinSizeChars: true, getScreenSizeChars: true, getIconTitle: true, getWinTitle: true, pushTitle: true, popTitle: true,
@@ -104,7 +98,6 @@ test('every window report option is set, and set off', () => {
 
 type Spied = { calls: number }
 
-/** A handler for one identifier registered before the silencers: it is reached only if nothing newer took the sequence. */
 function spyOn(term: Terminal, kind: 'csi' | 'dcs' | 'osc', id: unknown): Spied {
   const spied = { calls: 0 }
   const hit = () => {
@@ -117,13 +110,9 @@ function spyOn(term: Terminal, kind: 'csi' | 'dcs' | 'osc', id: unknown): Spied 
   return spied
 }
 
-/**
- * The options with window reports on: with every one off, xterm.js hands a window operation (CSI t) to no handler at all,
- * so the spies could not see one.
- */
+// With every window operation off, xterm.js hands CSI t to no handler, so the spies would see none.
 const dispatching = () => ({ ...terminalOptions(), windowOptions: WINDOW_REPORTS_ON })
 
-/** A sequence each silencer row matches. */
 const csiSample = (id: { prefix?: string; intermediates?: string; final: string }) => `\x1b[${id.prefix ?? ''}18${id.intermediates ?? ''}${id.final}`
 const dcsSample = (id: { intermediates?: string; final: string }) => `\x1bP${id.intermediates ?? ''}${id.final}x\x1b\\`
 const oscSample = (ident: number) => `\x1b]${ident};?\x07`
@@ -210,8 +199,6 @@ test('the options: bounded scrollback, no line-ending conversion, link handling 
   assert.equal(options.allowProposedApi, true, 'the unicode 11 width table is a proposed API')
 })
 
-// ---- what is typed ----
-
 const forwarded: [string, string, boolean, boolean][] = [
   ['a key', 'a', false, true],
   ['a key while focused', 'a', true, true],
@@ -278,8 +265,6 @@ test('nothing is sent for empty input', () => {
   assert.equal(inputFrame(''), null)
 })
 
-// ---- what the server sends ----
-
 const frames: [string, string, ReturnType<typeof parseFrame>][] = [
   ['replay-end', '{"t":"replay-end"}', { t: 'replay-end' }],
   ['exit', '{"t":"exit","code":3}', { t: 'exit', code: 3 }],
@@ -302,8 +287,6 @@ for (const [name, text, want] of frames) {
     assert.deepEqual(parseFrame(text), want)
   })
 }
-
-// ---- closing ----
 
 const closes: [string, number, string, number | null, { reconnect: boolean; match: RegExp }][] = [
   ['the program exited', 1000, 'the program exited', 3, { reconnect: false, match: /exited with code 3/ }],
@@ -335,8 +318,6 @@ test('closeNotice never shows the reason the server sent, only its own words', (
   }
 })
 
-// ---- size ----
-
 const sizes: [string, { cols: number; rows: number } | undefined, { cols: number; rows: number } | null][] = [
   ['a normal size', { cols: 120, rows: 40 }, { cols: 120, rows: 40 }],
   ['nothing measured (the panel is hidden)', undefined, null],
@@ -352,8 +333,6 @@ for (const [name, proposed, want] of sizes) {
     assert.deepEqual(fitSize(proposed), want)
   })
 }
-
-// ---- links ----
 
 const ORIGIN = 'http://127.0.0.1:7777'
 const links: [string, string, string | null][] = [
@@ -382,12 +361,9 @@ for (const [name, text, want] of links) {
   })
 }
 
-// ---- the connection, with a fake WebSocket ----
-
 class FakeScreen {
   writes: (string | Uint8Array)[] = []
   resets = 0
-  /** The callbacks of writes not yet parsed, oldest first. */
   waiting: (() => void)[] = []
   throws = false
   reset() {
@@ -396,11 +372,9 @@ class FakeScreen {
   }
   write(data: Uint8Array, done: () => void) {
     if (this.throws) throw new Error('write data discarded')
-    // An empty write only asks to be told when everything before it is drawn
     if (data.length > 0) this.writes.push(data)
     this.waiting.push(done)
   }
-  /** Parses every write so far. */
   drain() {
     for (const done of this.waiting.splice(0)) done()
   }
@@ -420,7 +394,6 @@ function rig() {
   return { socket, screen, views, link, last, frames, clock }
 }
 
-/** Open, replayed, and the replay drawn: live. */
 function live() {
   const parts = rig()
   parts.socket.open()
@@ -546,7 +519,6 @@ test('a key held while the hold lasts never clears the note that says keys are h
 test('typed while frames arrive and are drawn around the mark: every key goes through, or none after the first held', () => {
   const { socket, screen, link, clock } = live()
   const typed = 'git push --force-with-lease\r'
-  // Frames that put the page just over and just under the high mark, alternately
   socket.message(bytesOf(WRITE_PENDING_BYTES_HIGH - 64 * 1024))
   for (const key of typed) {
     socket.message(bytesOf(128 * 1024))
@@ -602,7 +574,6 @@ test('a paste over the cap types nothing and says so', () => {
 
 test('input that would need more than one frame is refused whole, never cut: escaped control bytes count', () => {
   const { socket, link, last } = live()
-  // Under the byte cap, but each tab is two bytes as JSON
   link.input('\t'.repeat(PASTE_BYTES_MAX), true)
   assert.deepEqual(socket.sent, [])
   assert.match(last().note, /too large/)
@@ -711,8 +682,6 @@ test('a frame that is not ArrayBuffer or text is ignored', () => {
   assert.deepEqual(screen.writes, [])
 })
 
-// ---- the option set ----
-
 test('every option that bears on input or output is set, to exactly these values', () => {
   const { linkHandler, windowOptions, ...rest } = terminalOptions()
   assert.deepEqual(rest, {
@@ -736,8 +705,6 @@ test('every option that bears on input or output is set, to exactly these values
   assert.equal(Object.values(windowOptions ?? {}).filter(Boolean).length, 0)
 })
 
-// ---- pastes ----
-
 const cleaned: [string, string, string][] = [
   ['plain text', 'hello world', 'hello world'],
   ['line breaks and tabs kept', 'a\tb\r\nc\n', 'a\tb\r\nc\n'],
@@ -756,8 +723,6 @@ for (const [name, text, want] of cleaned) {
   })
 }
 
-
-// ---- pointer motion ----
 
 const motions: [string, string, boolean][] = [
   ['any-motion report', '\x1b[<35;10;5M', true],
@@ -795,8 +760,6 @@ test('a motion waiting for its frame is not sent once the terminal is left', () 
   frames.run()
   assert.deepEqual(socket.sent, [])
 })
-
-// ---- flow control ----
 
 test('output arriving faster than it is drawn closes the terminal at the high mark, offering a reconnect', () => {
   const { socket, screen, last } = live()
@@ -848,8 +811,6 @@ test('output from a connection the page has left is never drawn', () => {
   assert.equal(screen.text(), 'before')
 })
 
-// ---- fix round 4 ----
-
 const sentText = (socket: { sent: string[] }) => socket.sent.filter(text => text.startsWith('{"t":"input"')).map(text => (JSON.parse(text) as { d: string }).d).join('')
 
 test('Ctrl-C goes through while the page is behind, and the hold stays', () => {
@@ -874,7 +835,6 @@ test('Ctrl-C pressed again and again after catching up goes through each time, a
     link.input('\x03', true)
   }
   assert.equal(sentText(socket), '\x03'.repeat(20))
-  // The interrupts did not refresh the gap: the next key lets go at once
   link.input('b', true)
   assert.equal(last().held, false)
 })
@@ -898,7 +858,6 @@ test('the quiet gap is measured from when the page caught up, when that is later
   socket.message(bytesOf(2 * MiB))
   link.input('a', true)
   clock.now += HOLD_QUIET_MS * 3
-  // Still behind for a long time after the key, then caught up
   screen.drain()
   link.input('b', true)
   assert.equal(last().held, true, 'caught up just now: not yet quiet')
@@ -956,8 +915,6 @@ test('the note that a key ended the hold, and the paste-closed note, clear with 
   assert.equal(sentText(socket), 'cd')
 })
 
-// ---- fix round 5 ----
-
 const PASTE_CLOSED_NOTE = 'A paste was cut short and has been closed. Check the screen before typing.'
 
 test('the paste-closed note stays through a key typed at once', () => {
@@ -980,7 +937,6 @@ test('the paste-closed note stays through a hold and its end, joined with the ho
   link.input('b', true)
   assert.ok(last().note.includes(PASTE_CLOSED_NOTE), last().note)
   assert.match(last().note, /not typed/)
-  // While held, a Ctrl-C that meets the open paste brings the note back with the hold's
   socket.message(bytesOf(2 * MiB))
   link.input('c', true)
   link.input('\x03', true)

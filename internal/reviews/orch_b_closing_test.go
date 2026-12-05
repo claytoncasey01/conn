@@ -1,8 +1,5 @@
 package reviews_test
 
-// Auto-close beside REVIEW, the close's memory, refused and failed closes, and which worktrees
-// are ever matched.
-
 import (
 	"path/filepath"
 	"strconv"
@@ -13,7 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
-// bHeldClose is a launch whose review landed, at the moment its close is held at the gate.
 func bHeldClose(t *testing.T) (*bHarness, *gate) {
 	t.Helper()
 
@@ -33,7 +29,6 @@ func bHeldClose(t *testing.T) (*bHarness, *gate) {
 	return run, held
 }
 
-// bStillClosing fails the test unless REVIEW is refused while the close is running.
 func bStillClosing(t *testing.T, reply reviews.Reply) {
 	t.Helper()
 
@@ -53,7 +48,6 @@ func TestBReviewNamesTheCloseInProgressBeforeTheRunningSession(t *testing.T) {
 	t.Parallel()
 
 	run, held := bHeldClose(t)
-	// The session is still listed as the PR's: both refusals apply.
 	bStillClosing(t, run.start(bModel))
 	held.open()
 	run.tab.Settle()
@@ -206,9 +200,6 @@ func TestBRefusedCloseIsTriedAgainLaterNotEveryTick(t *testing.T) {
 	bClosed(t, "later", run.launch())
 }
 
-// The screen read, the close and the session list cannot fail by type (no error return), so the
-// failures tried are a close that answers 500 (logged) and a screen that cannot be read: both
-// are tried again by a later tick.
 func TestBFailureInsideTheCloseIsCaughtAndALaterTickRunsAgain(t *testing.T) {
 	t.Parallel()
 
@@ -267,7 +258,6 @@ func TestBFailureInsideTheCloseIsCaughtAndALaterTickRunsAgain(t *testing.T) {
 	}
 }
 
-// bForeign are worktrees that are not exactly the one Conn makes for PR 7 under dir.
 func bForeign() []func(dir string) string {
 	return []func(dir string) string{
 		func(dir string) string { return dir + "/reviews/pr-7/../pr-7/repo" },
@@ -303,7 +293,6 @@ func TestBOnlyTheExactWorktreeIsEverMatchedOrClosed(t *testing.T) {
 				return bOnly(dir, func(session *sessions.LiveSession) { session.Cwd = worktree })
 			}
 			run := bLaunched(t, bLaunchOpts{number: 0, sessions: live})
-			// As if the file had been edited.
 			run.tab.WithFile(func(file *reviews.File) {
 				entry, _ := file.PRs.Get(keyOf(bPR))
 				entry.Launches[0].Worktree = worktree

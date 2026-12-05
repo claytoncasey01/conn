@@ -1,22 +1,4 @@
-// Notifications from the page. WebKit answers the page's Web Notification API with "denied" and
-// never asks macOS, so inside the app the page sends its alerts here instead, through a message
-// handler named connNotify, and they are shown with UNUserNotificationCenter. The page posts
-// {kind, ...} and gets a reply:
-//
-//	{kind: "status"}                      the permission: default, granted, denied or unavailable
-//	{kind: "request"}                     asks macOS (its prompt shows once per app), then the
-//	                                      permission as "status" says it
-//	{kind: "show", title, body, tag, href} shows a notification, which Go has checked first
-//	                                      (desk.CheckNotification); the reply is "shown"
-//	{kind: "settings"}                    opens System Settings at Notifications; the reply is
-//	                                      "opened"
-//
-// Only the main frame of a page of the server the window shows is answered: Go decides, with the
-// same rule as links (desk.LinkTarget). "unavailable" is a process with no bundle identifier
-// (UNUserNotificationCenter needs one, and throws without it) or one macOS will not let ask, such
-// as an app run from a temporary folder. Clicking a notification shows the window and hands its
-// href to the page as a conn-notification-click event. The file is built without ARC, as Wails'
-// own Objective-C is: every object it makes lives until the process ends.
+// WebKit answers the Web Notification API with "denied" and never asks macOS, so alerts come here.
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import <UserNotifications/UserNotifications.h>
@@ -25,48 +7,35 @@
 #include "bridge_darwin.h"
 #include "_cgo_export.h"
 
-// The name the page finds the handler by: window.webkit.messageHandlers.connNotify.
 static NSString *const handlerName = @"connNotify";
 
-// The permission, in the words of the Web Notification API, so the page reads one vocabulary,
-// and unavailable for a process macOS will not let ask at all.
 static NSString *const permissionDefault = @"default";
 static NSString *const permissionGranted = @"granted";
 static NSString *const permissionDenied = @"denied";
 static NSString *const permissionUnavailable = @"unavailable";
 
-// The key a notification keeps its href under, for the click.
 static NSString *const hrefKey = @"href";
 
-// What a click runs in the page: href is passed as an argument, never written into the script.
+// href is passed as an argument, never written into the script.
 static NSString *const clickScript =
 	@"window.dispatchEvent(new CustomEvent('conn-notification-click', { detail: href }))";
 
-// System Settings' Notifications pane, for the app whose bundle identifier follows.
 static NSString *const settingsAddress =
 	@"x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=";
 
-// notifyHandle is the Go shell's handle, set once by connInstallNotify and never changed. Like
-// linksHandle in links_darwin.m, it is here because WebKit and the notification center call
-// back with only their own arguments.
+// Kept here because WebKit and the notification center call back with only their own arguments.
 static uintptr_t notifyHandle;
 
-// notifyWebView is the window's page, which a click hands the href to. Set once, on the main
-// thread, and kept for the life of the process.
 static WKWebView *notifyWebView;
 
-// notAllowedHere is set, on the main thread, once macOS refused to let the app ask at all
-// (UNErrorCodeNotificationsNotAllowed). The status macOS reports stays "not determined" then, so
-// without it the page would offer a button that can never work.
+// Set when macOS refuses the ask: the status stays "not determined", a dead button.
 static BOOL notAllowedHere;
 
-// hasBundle says whether this process is an app bundle with an identifier, which the
-// notification center needs.
+// UNUserNotificationCenter needs a bundle identifier and throws without one.
 static BOOL hasBundle(void) {
 	return NSBundle.mainBundle.bundleIdentifier != nil;
 }
 
-// stringField is body[key] when body is a dictionary and that value is a string, or nil.
 static NSString *stringField(id body, NSString *key) {
 	if (![body isKindOfClass:NSDictionary.class]) {
 		return nil;
@@ -80,7 +49,6 @@ static NSString *stringField(id body, NSString *key) {
 	return value;
 }
 
-// originOf is the scheme, host and port of origin as an address Go can parse.
 static NSString *originOf(WKSecurityOrigin *origin) {
 	if (origin.port == 0) {
 		return [NSString stringWithFormat:@"%@://%@/", origin.protocol, origin.host];
@@ -90,8 +58,6 @@ static NSString *originOf(WKSecurityOrigin *origin) {
 		(long)origin.port];
 }
 
-// connMessageFromServer says whether message came from the main frame of a page of the server the
-// window shows. Go decides the origin. The Dock icon's handler (icon_darwin.m) asks it too.
 BOOL connMessageFromServer(WKScriptMessage *message) {
 	if (!message.frameInfo.isMainFrame) {
 		return NO;
@@ -102,7 +68,6 @@ BOOL connMessageFromServer(WKScriptMessage *message) {
 	return connNotifyFromServer(notifyHandle, (char *)origin.UTF8String);
 }
 
-// permissionOf is the page's word for status.
 static NSString *permissionOf(UNAuthorizationStatus status) {
 	switch (status) {
 	case UNAuthorizationStatusNotDetermined:
@@ -119,7 +84,6 @@ static NSString *permissionOf(UNAuthorizationStatus status) {
 
 typedef void (^Reply)(id reply, NSString *errorMessage);
 
-// replyStatus replies with the permission macOS reports now, on the main thread.
 static void replyStatus(Reply reply) {
 	if (!hasBundle()) {
 		reply(permissionUnavailable, nil);
@@ -135,8 +99,6 @@ static void replyStatus(Reply reply) {
 		}];
 }
 
-// request asks macOS for the permission, which shows its prompt only while the status is not
-// determined, then replies with the status.
 static void request(Reply reply) {
 	if (!hasBundle()) {
 		reply(permissionUnavailable, nil);
@@ -159,7 +121,6 @@ static void request(Reply reply) {
 		}];
 }
 
-// show shows the notification body describes, once Go has checked it.
 static void show(id body, Reply reply) {
 	NSString *title = stringField(body, @"title");
 	NSString *text = stringField(body, @"body");
@@ -205,7 +166,6 @@ static void show(id body, Reply reply) {
 		}];
 }
 
-// openSettings opens System Settings at the app's notifications.
 static void openSettings(Reply reply) {
 	NSString *bundle = NSBundle.mainBundle.bundleIdentifier ?: @"";
 	NSString *address = [settingsAddress stringByAppendingString:bundle];
@@ -218,7 +178,7 @@ static void openSettings(Reply reply) {
 
 @implementation ConnNotify
 
-// The page's requests. replyHandler is called once on every path, as WebKit requires.
+// replyHandler is called once on every path, as WebKit requires.
 - (void)userContentController:(WKUserContentController *)controller
 	didReceiveScriptMessage:(WKScriptMessage *)message
 	replyHandler:(void (^)(id reply, NSString *errorMessage))replyHandler {
@@ -241,9 +201,7 @@ static void openSettings(Reply reply) {
 	}
 }
 
-// A notification is shown even while the app is in front: the page decides when to send one
-// (only while its window is hidden or not the front window), and the app may be in front with
-// its window hidden.
+// The app may be in front with its window hidden, so a notification is shown even then.
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center
 	willPresentNotification:(UNNotification *)notification
 	withCompletionHandler:(void (^)(UNNotificationPresentationOptions))completionHandler {
@@ -251,9 +209,7 @@ static void openSettings(Reply reply) {
 		UNNotificationPresentationOptionList | UNNotificationPresentationOptionSound);
 }
 
-// A click shows the window and opens the notification's href in the page. completionHandler is
-// called on every path. The notification center does not promise which thread it calls this on,
-// and WebKit must be used on the main thread, so the page is told from there.
+// The notification center does not say which thread it calls this on; WebKit needs the main one.
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center
 	didReceiveNotificationResponse:(UNNotificationResponse *)response
 	withCompletionHandler:(void (^)(void))completionHandler {
@@ -300,10 +256,7 @@ const char *connInstallNotify(uintptr_t handle, uintptr_t window) {
 
 		notifyWebView = [webView retain];
 
-		// WebKit suspends a page some minutes after its window is hidden (measured: about four),
-		// and a suspended page reads no snapshot, so it raises no alert for as long as the window
-		// stays closed. The page must keep running for the alerts it exists to send. macOS 13 has
-		// no such setting.
+		// WebKit suspends a page after its window is hidden, and a suspended page raises no alert.
 		if (@available(macOS 14.0, *)) {
 			webView.configuration.preferences.inactiveSchedulingPolicy =
 				WKInactiveSchedulingPolicyNone;

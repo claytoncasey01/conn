@@ -9,7 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// writtenWithin waits until the program has been written want, and fails if it never is.
 func writtenWithin(t *testing.T, process *fakeProcess, want string) {
 	t.Helper()
 
@@ -26,9 +25,6 @@ func writtenWithin(t *testing.T, process *fakeProcess, want string) {
 	t.Fatalf("the program was written %q, not %q", process.writtenSoFar(), want)
 }
 
-// TestTheBackgroundAnswerFollowsTheTheme: a host made with a dark theme's background answers
-// OSC 11 with it; once the page's theme turns light, a session asking from then on is answered
-// with the light background, so Claude Code picks its light palette.
 func TestTheBackgroundAnswerFollowsTheTheme(t *testing.T) {
 	t.Parallel()
 
@@ -62,7 +58,6 @@ func TestTheBackgroundAnswerFollowsTheTheme(t *testing.T) {
 	second.feed(t, []byte("\x1b]11;?\x07"))
 	writtenWithin(t, second, "\x1b]11;rgb:f3f3/f5f5/f9f9\x1b\\")
 
-	// The first session asking again is answered with the light one too.
 	first.feed(t, []byte("\x1b]11;?\x1b\\"))
 	writtenWithin(t, first, "\x1b]11;rgb:f3f3/f5f5/f9f9\x1b\\")
 }

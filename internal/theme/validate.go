@@ -10,7 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// Limits on a manifest's text fields, lists and values.
 const (
 	maxNameUnits        = 80
 	maxVersionUnits     = 40
@@ -30,14 +29,12 @@ const (
 	maxFamilies         = 8
 	maxModes            = 2
 
-	// maxShownUnits is how much of a name from the file a message quotes.
 	maxShownUnits = 40
 
 	remPx = 16
 )
 
-// Newer is the line added after any unknown token: a theme made for a newer Conn names tokens
-// this one does not have yet.
+// Newer is the line added after any unknown token.
 const Newer = "a token this conn does not know may come from a newer conn: " +
 	"update conn to use this theme"
 
@@ -50,13 +47,13 @@ const (
 
 var (
 	idForm = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
-	// forbidden is matched in ASCII case only, as JavaScript's /i without the u flag does.
+	// ASCII case only, as JavaScript's /i without the u flag does.
 	forbidden = regexp.MustCompile(`[uU][rR][lL]\(|[;{}]|@[iI][mM][pP][oO][rR][tT]` +
 		`|[eE][xX][pP][rR][eE][sS][sS][iI][oO][nN]`)
 	lengthForm = regexp.MustCompile(`^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|rem|em)?$`)
 	familyForm = regexp.MustCompile(`^(?:'([A-Za-z0-9 -]+)'|"([A-Za-z0-9 -]+)"` +
 		`|([A-Za-z][A-Za-z0-9-]*(?: [A-Za-z0-9-]+)*))$`)
-	// colorMixForm's "." is JavaScript's: anything but a line terminator.
+	// "." is JavaScript's: anything but a line terminator.
 	colorMixForm = regexp.MustCompile(`^color-mix\(in oklch, ([^\n\r\x{2028}\x{2029}]+) ` +
 		`(\d+(?:\.\d+)?|\.\d+)%, transparent\)$`)
 	optionName = regexp.MustCompile(`^[a-z][A-Za-z0-9]{0,31}$`)
@@ -68,10 +65,8 @@ type Context struct {
 	BuiltinIDs map[string]bool
 }
 
-// show quotes a name from the file, clipped.
 func show(text string) string { return js.QuoteClip(text, maxShownUnits) }
 
-// validator gathers a manifest's problems, in the order validateManifest finds them.
 type validator struct {
 	slots  map[string]Slot
 	errors []string
@@ -88,7 +83,7 @@ func newValidator() *validator {
 
 func (v *validator) fail(problem string) { v.errors = append(v.errors, problem) }
 
-// ParseManifest reads theme.json text and validates it. The errors are empty when it passed.
+// ParseManifest reads theme.json text and validates it.
 func ParseManifest(text string, context Context) (Manifest, []string) {
 	if len(text) > MaxManifestBytes {
 		return Manifest{}, []string{
@@ -106,7 +101,7 @@ func ParseManifest(text string, context Context) (Manifest, []string) {
 
 const kibibyte = 1024
 
-// ValidateManifest judges a parsed manifest. The errors are empty when it passed.
+// ValidateManifest judges a parsed manifest.
 func ValidateManifest(raw any, context Context) (Manifest, []string) {
 	object, ok := raw.(*js.Object)
 	if !ok {
@@ -205,7 +200,6 @@ func (v *validator) modes(object *js.Object) []string {
 	return modes
 }
 
-// modeList is a list of one or two different modes, or false.
 func modeList(list []any) ([]string, bool) {
 	if len(list) == 0 {
 		return nil, false
@@ -268,7 +262,6 @@ func (v *validator) accent(object *js.Object) Accent {
 	return Accent{Kind: "", Variants: variants}
 }
 
-// variantList is accent.variants when accent is an object holding 1 to 8 of them.
 func variantList(raw any) ([]any, bool) {
 	object, isObject := raw.(*js.Object)
 	if !isObject {
@@ -297,7 +290,6 @@ func (v *validator) variant(item any, index int, before []Variant) (Variant, boo
 		return Variant{}, false
 	}
 
-	// The stored choice names a variant, so a second one of a name could never be picked.
 	taken := slices.ContainsFunc(before, func(other Variant) bool { return other.Name == name })
 	if taken {
 		v.fail("accent.variants: name " + show(name) + " is used twice")
@@ -405,7 +397,6 @@ func (v *validator) modeTokens(object *js.Object, modes []string) []ModeTokens {
 	return sets
 }
 
-// tokenSet reads an object of tokens; an unknown slot or a bad value is reported and left out.
 func (v *validator) tokenSet(raw any, path string) Tokens {
 	tokens := Tokens{}
 
@@ -527,7 +518,7 @@ func effectName(object *js.Object, isObject bool, known []string) (string, bool)
 	return name, slices.Contains(known, name)
 }
 
-// effectLabel is String(isObject(e) ? e.name : e): an object's absent name is "undefined".
+// An object's absent name is "undefined", as String() gives it.
 func effectLabel(item any, object *js.Object, isObject bool) string {
 	if !isObject {
 		return js.String(item)
@@ -557,7 +548,6 @@ func (v *validator) option(options *js.Object, effect, key string, value any) {
 	v.fail("effects." + effect + ".options." + key + " must be a number, boolean or plain string")
 }
 
-// optionValue is a finite number, a boolean, or a short string with nothing forbidden in it.
 func optionValue(value any) bool {
 	switch typed := value.(type) {
 	case float64:
@@ -579,7 +569,6 @@ func optionValue(value any) bool {
 	return false
 }
 
-// valueProblem is why value does not fit slot, or "".
 func valueProblem(slot Slot, value string) string {
 	bad := forbidden.FindString(value)
 	if bad != "" {
@@ -676,7 +665,6 @@ func outOfRange(slot Slot, value float64) bool {
 	return value > slot.Max
 }
 
-// lengthIn is a length as a number of unit (px or em); bare 0 is the only unitless length.
 func lengthIn(value, unit string) (float64, bool) {
 	match := lengthForm.FindStringSubmatch(value)
 	if match == nil {
@@ -708,7 +696,6 @@ func lengthIn(value, unit string) (float64, bool) {
 	return 0, false
 }
 
-// splitTop splits text at each separator outside parentheses, trimmed, empty parts dropped.
 func splitTop(text string, separator func(rune) bool) []string {
 	parts := []string{}
 	depth := 0
@@ -844,8 +831,6 @@ func layerShape(inset, colors int, lengths []float64) string {
 	return ""
 }
 
-// fontProblem allows the allow-listed families and the generics the slot lists, and the stack
-// must end in the slot's system family, so a font that fails to load never blocks rendering.
 func fontProblem(slot Slot, value string) string {
 	parts := splitTop(value, isComma)
 	if len(parts) == 0 {
@@ -880,7 +865,6 @@ func familyAllowed(slot Slot, part string) bool {
 		return true
 	}
 
-	// A generic family is a bare name, never a quoted one.
 	if match[3] == "" {
 		return false
 	}
@@ -888,7 +872,6 @@ func familyAllowed(slot Slot, part string) bool {
 	return slices.Contains(slot.Values, name)
 }
 
-// colorMix is the one transparency form a theme may write: a color at N% over transparent.
 func colorMix(value string) bool {
 	match := colorMixForm.FindStringSubmatch(value)
 	if match == nil {
@@ -905,8 +888,6 @@ func colorMix(value string) bool {
 	return ok
 }
 
-// paintOf is what a color value paints: the color, or for the transparency form, the color at
-// that share of its alpha.
 func paintOf(value string) (RGBA, bool) {
 	match := colorMixForm.FindStringSubmatch(js.Trim(value))
 	if match == nil {

@@ -19,8 +19,6 @@ import (
 
 var errCmux = errors.New("exit status 1")
 
-// terminal is a fake cmux and ps: screens by surface, process states by pid, and a log of every
-// command. A gate, when set, holds every read-screen until it is closed.
 type terminal struct {
 	mutex   sync.Mutex
 	screens map[string]string
@@ -117,7 +115,6 @@ func (f *terminal) kill(pid float64) error {
 	return f.killErr
 }
 
-// sent is the commands that typed or pressed something.
 func (f *terminal) sent() []string {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
@@ -153,14 +150,12 @@ func (f *terminal) count(prefix string) int {
 }
 
 const (
-	rule = "────────────────────────────────────────"
-	dots = "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌"
-	// idleBox is Claude's empty input box.
+	rule    = "────────────────────────────────────────"
+	dots    = "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌"
 	idleBox = "✻ done\n\n" + rule + "\n❯ \n" + rule + "\n  ⏵⏵ auto mode on"
 	draft   = "✻ done\n\n" + rule + "\n❯ half typed\n" + rule
 )
 
-// permissionScreen is a permission dialog for a command: Yes is 1, always-allow 2, No 3.
 func permissionScreen(command string) string {
 	return strings.Join([]string{
 		" ⏺ Bash(" + command + ")", "", rule, " Bash command", " Run it", dots, " " + command,
@@ -174,7 +169,6 @@ func surfaceOf(pid int) string {
 	return strconv.Itoa(100000+pid) + "-surface-0000-0000-000000000000"[:30]
 }
 
-// cmuxSession puts a live session under the cmux app, in workspace, with a screen.
 func (w *world) cmuxSession(pid int, workspace, status, waitingFor, screen string, stamp float64) {
 	w.t.Helper()
 
@@ -202,7 +196,6 @@ func (w *world) cmuxSession(pid int, workspace, status, waitingFor, screen strin
 	w.register(strconv.Itoa(pid)+".json", entry)
 }
 
-// uuid makes a 36-character id from a short name, as cmux's ids are.
 func uuid(name string) string {
 	padded := (name + strings.Repeat("0", 32))[:32]
 	hex := strings.Map(func(char rune) rune {
@@ -216,7 +209,6 @@ func uuid(name string) string {
 	return hex[:8] + "-" + hex[8:12] + "-" + hex[12:16] + "-" + hex[16:20] + "-" + hex[20:]
 }
 
-// askOf waits until the snapshot shows the session's ask, read by the loop in the background.
 func askOf(t *testing.T, loop *sessions.Loop, pid int) map[string]any {
 	t.Helper()
 
@@ -276,8 +268,6 @@ func TestStopGoesByTheShownStatus(t *testing.T) {
 	loop := start(t, fake)
 	read(t, loop)
 
-	// The registry says busy, but nothing was ever written: the page shows it idle... only once
-	// it has a line; with none at all it stays busy.
 	busy := loop.Stop(t.Context(), "10", false)
 	if busy.Code != http.StatusConflict {
 		t.Errorf("busy stop: %d %s", busy.Code, body(busy))
@@ -402,7 +392,6 @@ func TestAnswerPressesTheKeyOnTheScreenReadAgain(t *testing.T) {
 		t.Errorf("always-allow row: %s", body(wrongKey))
 	}
 
-	// The screen changes between display and click: the ask comes back as it is now.
 	fake.term.mutex.Lock()
 	fake.term.screens[uuid(surfaceOf(30))] = permissionScreen("rm -rf build")
 	fake.term.mutex.Unlock()
@@ -437,8 +426,6 @@ func TestAnswerPressesTheKeyOnTheScreenReadAgain(t *testing.T) {
 		t.Errorf("pressed %q", sent[0])
 	}
 
-	// A double click before the terminal redraws: the prompt just answered is not answered
-	// again.
 	again := loop.Answer(t.Context(), "30", sessions.AnswerBody{
 		AskID: newID, Choice: "3", Text: nil, HasChoice: true, HasText: false,
 	})
@@ -651,8 +638,6 @@ func TestOpenTerminalSelectsTheWorkspace(t *testing.T) {
 	}
 }
 
-// TestAReadThatComesBackAfterTheSessionMovedOnIsDropped: the session answered and asked again
-// while its screen was being read, so the old screen never stands for the new prompt.
 func TestAReadThatComesBackAfterTheSessionMovedOnIsDropped(t *testing.T) {
 	t.Parallel()
 
@@ -670,7 +655,6 @@ func TestAReadThatComesBackAfterTheSessionMovedOnIsDropped(t *testing.T) {
 		t.Fatal("the read never started")
 	}
 
-	// Answered and asking again while the read was out: a new status time, a new screen.
 	fake.cmuxSession(90, "w90", "waiting", "permission prompt", permissionScreen("new-command"),
 		2)
 	time.Sleep(testtime.Scaled(2500 * time.Millisecond))

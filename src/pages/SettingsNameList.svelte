@@ -1,6 +1,4 @@
 <script lang="ts">
-  // A list of names the person adds and removes (Slack channels, Jira project keys), validated as the server validates them. It holds
-  // no save: the card that owns it sends the whole section when its button is pressed. Every name renders as text.
   import { tick } from 'svelte'
   import { plainText } from '../lib/ask.ts'
   import { MAX_LISTED, addName, nameCheck, nextFocusIndex, type NameResult } from '../lib/settingsModel.ts'

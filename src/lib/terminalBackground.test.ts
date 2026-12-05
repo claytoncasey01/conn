@@ -1,5 +1,3 @@
-// The page tells the server the background its terminal is drawn on, so a hosted program asking for it (OSC 11) gets the
-// theme's, light themes included. Sent once per change, through api(), as #rrggbb; a failed send is tried again next time.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterEach, test } from 'node:test'

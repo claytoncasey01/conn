@@ -3,7 +3,6 @@ import { test } from 'node:test'
 import { createEffectsHost } from './host.ts'
 import type { EffectEnv, EffectLayer, EffectOptions, Mount, RegisteredEffect } from './types.ts'
 
-// A root that only counts children; an effect adds one on mount and takes it away on its stop
 type Root = { children: string[]; removed: number; created: number; replaceChildren(): void; remove(): void; lastElementChild: { remove(): void } | null }
 const root = (): Root => {
   const r: Root = {
@@ -175,7 +174,6 @@ test('an effect that throws after adding to the layer leaves nothing behind, and
   host.apply([{ name: 'rain' }, { name: 'scanlines' }], tokens, true)
   assert.deepEqual(mounted, ['scanlines'])
   assert.deepEqual(r.children, ['scanlines'])
-  // a focus refresh: the same apply again is skipped and must not have an orphan to keep
   host.apply([{ name: 'rain' }, { name: 'scanlines' }], tokens, true)
   assert.deepEqual(mounted, ['scanlines'])
   assert.deepEqual(r.children, ['scanlines'])
@@ -265,7 +263,6 @@ test('a layer that cannot be made leaves no effect, no throw, and the next apply
   assert.deepEqual(mounted, ['rain'])
 })
 
-// Two layers: each a root of its own, an effect mounted into the one it names
 type Two = { behind: Root; above: Root; asked: EffectLayer[]; mounts: string[]; stops: string[]; host: ReturnType<typeof createEffectsHost>; failLayer: Set<EffectLayer> }
 function two(): Two {
   const t = { behind: root(), above: root(), asked: [] as EffectLayer[], mounts: [] as string[], stops: [] as string[], failLayer: new Set<EffectLayer>() } as Two
@@ -323,7 +320,6 @@ test('switching to a list with no above effect stops it and removes the above la
   assert.equal(t.behind.removed, 0)
   assert.deepEqual(t.behind.children, ['rain'])
   assert.deepEqual(t.stops.sort(), ['rain', 'tube'])
-  // the behind layer node is reused, not remade
   assert.equal(t.behind.created, 1)
 })
 

@@ -1,12 +1,9 @@
-// The Settings requests: typed wrappers over /api/settings. Not post() in live.svelte.ts: the page needs the server's own words
-// when a save is refused (a 400 names the entry), so every wrapper answers a result and never throws.
 import { api } from './api.ts'
 import { parseOk } from './ask.ts'
 import { parseBaseBranch, repoName, REVIEW_MOVES, SESSION_LAYOUTS } from './settingsModel.ts'
 import type { AtlassianSettings, ModuleState, ModuleStatus, ReposSettings, ReviewMove, SessionLayout, SlackSettings } from './settingsModel.ts'
 import { readSessions, type RexSession, type SessionsSettings } from './settingsSessions.ts'
 
-/** `settings.json` as the server holds it. */
 export interface Settings {
   version: 1
   repos: ReposSettings
@@ -25,7 +22,6 @@ export interface SeenRepo {
   repo: string
   from: SeenFrom
 }
-/** A repo conn has seen and where its clone is: `path` null when none was found, `how` says which rule found it. */
 export interface CloneRow {
   repo: string
   path: string | null
@@ -33,17 +29,12 @@ export interface CloneRow {
 }
 export interface SettingsView {
   settings: Settings
-  /** True while no repository list has been saved */
   setup: boolean
   seen: SeenRepo[]
   clones: CloneRow[]
-  /** Saved pattern -> how many seen repos it covers (the server's count; the page counts a draft itself) */
   matched: Record<string, number>
-  /** What the server ignored when it read a hand-edited settings.json, one sentence each (empty when nothing was) */
   dropped: string[]
-  /** Where the first save kept the unreadable or newer-version settings.json it replaced (settings.json.bak), or null when it kept none */
   backedUp: string | null
-  /** What conn knows of each module: read from memory by the server, never probed by this request */
   modules: Record<ModuleName, ModuleStatus>
 }
 export interface Owner {
@@ -51,17 +42,14 @@ export interface Owner {
   repos: string[]
 }
 
-/** The view as it is once `repos` has been saved as sent: the page shows this at once, whether or not the read-back that follows works. */
 export function withSavedRepos(view: SettingsView, repos: ReposSettings): SettingsView {
   return { ...view, settings: { ...view.settings, repos }, setup: view.setup && !(repos.allow && repos.allow.length > 0) }
 }
 
-/** The view as it is once a services section has been saved as sent. */
 export function withSavedSection<K extends 'github' | 'slack' | 'atlassian' | 'reviews' | 'sessions'>(view: SettingsView, section: K, value: Settings[K]): SettingsView {
   return { ...view, settings: { ...view.settings, [section]: value } }
 }
 
-/** The view with one module's status replaced (a CHECK answered, or a save changed its switch). */
 export const withStatus = (view: SettingsView, name: ModuleName, status: ModuleStatus): SettingsView => ({ ...view, modules: { ...view.modules, [name]: status } })
 
 export type Result<T> = ({ ok: true } & T) | { ok: false; error: string }
@@ -76,13 +64,11 @@ const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean'
 const strings = (v: unknown, ok: (s: string) => boolean = () => true): string[] => (Array.isArray(v) ? v.filter((x): x is string => isStr(x) && ok(x)) : [])
 const STATES: readonly unknown[] = ['unchecked', 'ok', 'failing', 'off']
 
-/** The sections the page edits, as the server sends them, each field of the right type or its default. */
 function readSlack(v: unknown): SlackSettings {
   const o = isObj(v) ? v : {}
   const channels = strings(o.channels)
   return { enabled: bool(o.enabled, false), channels, dms: bool(o.dms, false), draftChannel: isStr(o.draftChannel) && channels.includes(o.draftChannel) ? o.draftChannel : null }
 }
-/** The per-repository base branches: each repository a name and each branch one, anything else left out. */
 function readBranches(v: unknown): Record<string, string> {
   const out: Record<string, string> = {}
   if (!isObj(v)) return out
@@ -114,7 +100,6 @@ function readStatus(v: unknown): ModuleStatus {
   if (!isObj(v) || !STATES.includes(v.state)) return { state: 'unchecked', detail: 'Not checked yet', at: null }
   return { state: v.state as ModuleState, detail: isStr(v.detail) ? v.detail : '', at: typeof v.at === 'number' && Number.isFinite(v.at) ? v.at : null }
 }
-/** A server that sends no `modules` (an older one) is every module not checked. */
 function readModules(v: unknown): Record<ModuleName, ModuleStatus> {
   const o = isObj(v) ? v : {}
   return { github: readStatus(o.github), slack: readStatus(o.slack), atlassian: readStatus(o.atlassian) }
@@ -127,7 +112,6 @@ function readRepos(v: unknown): ReposSettings | null {
   return { allow: Array.isArray(v.allow) ? v.allow.filter(isStr) : null, clones, cloneRoot: isStr(v.cloneRoot) ? v.cloneRoot : null }
 }
 
-/** The GET body as the page uses it: entries it cannot read are dropped, a body with no settings is null. */
 export function parseView(body: unknown): SettingsView | null {
   if (!isObj(body) || !isObj(body.settings)) return null
   const repos = readRepos(body.settings.repos)
@@ -159,7 +143,6 @@ export function parseView(body: unknown): SettingsView | null {
   }
 }
 
-/** GET /api/settings: the settings, whether conn is in setup, the repos it has seen, where their clones are. Makes no GitHub call. */
 export async function getSettings(): Promise<Result<{ view: SettingsView }>> {
   try {
     const r = await api('/api/settings')
@@ -173,7 +156,6 @@ export async function getSettings(): Promise<Result<{ view: SettingsView }>> {
   }
 }
 
-/** PUT one section, whole. A refusal is the server's message (it names the bad entry); the page keeps its draft. */
 export async function putSection(section: SettingsSection, body: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const r = await api(`/api/settings/${section}`, {
@@ -187,8 +169,6 @@ export async function putSection(section: SettingsSection, body: unknown): Promi
   }
 }
 
-/** BROWSE GITHUB: the repos and owners the signed-in `gh` can reach. Only the button calls this. */
-/** `failed` names owners GitHub could not list while the rest could. */
 export async function browseGithub(): Promise<Result<{ owners: Owner[]; failed: string[] }>> {
   try {
     const r = await api('/api/settings/browse', { method: 'POST', headers: { 'x-conn': '1' } })
@@ -221,7 +201,6 @@ export async function getRexSessions(): Promise<Result<{ sessions: RexSession[] 
   }
 }
 
-/** CHECK: one probe of one module, run by this press and no other way. The server answers the module's new status; a refusal (the module is off) is its words. */
 export async function checkModule(name: ModuleName): Promise<Result<{ status: ModuleStatus }>> {
   try {
     const r = await api(`/api/settings/check/${name}`, { method: 'POST', headers: { 'x-conn': '1' } })

@@ -1,9 +1,7 @@
-// New session's form on the Sessions page is drawn only from theme tokens, mixed the way its neighbours mix them. Each pair
-// of text and what it is drawn on is held to 4.5:1 in every look the built-in themes paint (each theme, mode and variant),
-// over each surface the look's card-fill can put under it (see cards() for what is and is not modelled).
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { ALPHA } from '../src/effects/rain.ts'
 import { composite, contrast, parseColor, type Rgba } from '../src/lib/theme/color.ts'
 import { SLOTS } from '../src/lib/theme/tokens.ts'
 import { looks, mixOklab, type Look } from './looks.ts'
@@ -19,16 +17,8 @@ const color = (l: Look, slot: string): Rgba => {
 }
 const page = (l: Look) => composite(color(l, 'bg'), BLACK)
 const faded = (c: Rgba, share: number): Rgba => ({ ...c, a: c.a * share })
-// The far rain trail, Matrix's brief case (themes/matrix.test.ts): its `ac` at alpha .5 over the page. Copied from rain.ts's ALPHA.
-const RAIN_FAR = 0.5
+const RAIN_FAR = ALPHA[0]
 
-/**
- * What the form's card (.surf, with the --wash it sets) can be under its text, by the look's card-fill (src/lib/theme/css.ts):
- * plain is the panel over the page; wash paints the card's own --wash, a gradient from edge at 14% to the panel at 80%, so both
- * ends are modelled; glass is the panel at 55%, over the page and over the far rain trail. Not modelled: a rain head at full
- * alpha under glass (Matrix accepts that for its own colours, see matrix.test.ts), the backdrop blur, and CRT's scanlines and
- * text glow, which draw over the text rather than under it.
- */
 const cards = (l: Look): Rgba[] => {
   const panel = color(l, 'panel')
   switch (l.tokens['card-fill']) {
@@ -45,7 +35,6 @@ const cards = (l: Look): Rgba[] => {
 }
 const tint = (l: Look, slot: string, alpha: number) => composite({ ...color(l, slot), a: alpha }, page(l))
 
-/** Each text in the form, the surface under it, and how the markup paints it (held to the source below) */
 const PAIRS: { name: string; text: (l: Look) => Rgba; on: (l: Look) => Rgba[]; source: RegExp }[] = [
   {
     name: 'New session',

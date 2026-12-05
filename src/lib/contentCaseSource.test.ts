@@ -1,22 +1,7 @@
-// A theme's `case` and `tracking` reach chrome (.hud, button, nav) and, since text-transform inherits, everything inside it.
-// User and model content inside chrome (a session name, an agent label, an option Claude wrote, an activity line, a
-// command) must opt out with data-content, which app.css forces back to text-transform:none, or a `case: lowercase` theme
-// rewrites it.
-//
-// Heuristic, text-based like the other source tests. It tokenizes each component's markup (script and style dropped) into
-// tags and `{expr}` text interpolations, keeps a stack of open elements, and flags EVERY interpolation whose innermost
-// chrome element above it comes before any data-content element (the chrome element itself may carry data-content).
-// What may stay cased is listed below by file and exact expression: numbers, counts, times, costs, conn's own words
-// (verbs, states, units) and modelName() labels. A new interpolation in chrome therefore fails until it is tagged or listed.
-// Known limits: the chrome rule in app.css also covers label, h1-h4, th, legend and summary; this scan does not (no
-// content was found in them when it was written). It does not follow a child component (a prop rendered inside another
-// component's chrome is checked in that component). Interpolations inside attributes (title, aria-label) are not text and
-// are skipped. {@html} is not expected. Expressions are matched as written, so reformatting one means updating its entry.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 
-// Why an interpolation may be cased like chrome
 const N = 'a number, count, time, duration or cost'
 const W = "conn's own words: a verb, state, unit or glyph chosen in code"
 const W_MODEL = "a model choice ('sonnet' / 'opus'), a constant, uppercased in code"
@@ -24,7 +9,6 @@ const W_CONST = 'a constant hint or label from this file'
 const W_JS = 'a Jira field uppercased in code, shown as a chip like the status chips'
 const W_UPPER = "uppercased in code like the other chips; the theme's case token (not an inline text-transform) then keeps it or lowers it"
 
-// Deliberate exceptions: file -> exact expression -> why. Anything else inside .hud, button or nav needs data-content.
 const ALLOW: Record<string, Record<string, string>> = {
   'pages/OpenWork.svelte': {
     '{busy ? \'Retrying…\' : \'Retry\'}': W,
@@ -206,7 +190,6 @@ const ALLOW: Record<string, Record<string, string>> = {
     "{working[k] ? (c.action === 'Update' ? 'Updating…' : 'Installing…') : c.action}": W,
   },
 }
-// modelName() turns a model id into conn's own uppercase label (SONNET 5.5); it is a label, not text anyone wrote.
 const ALLOW_EXPR: RegExp[] = [/^\{modelName\([^)]*\)\}$/]
 
 type Hit = { file: string; expr: string; line: number }
@@ -216,7 +199,6 @@ type Tok =
   | { kind: 'expr'; expr: string; at: number }
   | { kind: 'text'; text: string; at: number }
 
-// Skips a JS string starting at s[i] (one of ' " `); returns the index after it
 function skipString(s: string, i: number): number {
   const q = s[i]
   for (let j = i + 1; j < s.length; j++) {
@@ -226,7 +208,6 @@ function skipString(s: string, i: number): number {
   return s.length
 }
 
-// From s[i] === '{', the index after the matching '}'
 function skipBraces(s: string, i: number): number {
   let depth = 0
   for (let j = i; j < s.length; j++) {
@@ -238,7 +219,6 @@ function skipBraces(s: string, i: number): number {
   return s.length
 }
 
-// From s[i] === '<', the index after the tag's closing '>' (braces and quoted attribute values may hold '>')
 function skipTag(s: string, i: number): number {
   for (let j = i + 1; j < s.length; j++) {
     const c = s[j]
@@ -252,7 +232,6 @@ function skipTag(s: string, i: number): number {
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
 
-// The markup as tags, interpolations and text, script, style and comments blanked (line numbers stay true)
 function tokens(src: string): { s: string; toks: Tok[] } {
   const blank = (m: string) => m.replace(/[^\n]/g, ' ')
   const s = src.replace(/<script[\s\S]*?<\/script>/g, blank).replace(/<style[\s\S]*?<\/style>/g, blank).replace(/<!--[\s\S]*?-->/g, blank)
@@ -319,10 +298,6 @@ export function uncased(file: string, src: string): Hit[] {
   return hits
 }
 
-// A bare <span data-content> wrapper inside a flex or grid parent (or one with a gap) becomes a flex item of its own, so it
-// must hold the whole text run: text or an interpolation right beside it would be split into separate items, with the gap
-// between them. Svelte blocks ({#if}, {:else}, {/if}) separate runs. Limit: only an inline style is read (display: flex,
-// inline-flex, grid, or a gap); a parent made flex by a stylesheet class is not seen.
 export function splitRuns(file: string, src: string): Hit[] {
   const { s, toks } = tokens(src)
   type El = { name: string; flex: boolean; kids: ('text' | 'wrap' | 'el' | 'sep')[]; at: number }

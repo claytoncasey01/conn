@@ -1,6 +1,4 @@
-// Package testtime stretches the time limits tests wait for, so a slow machine (a busy CI runner,
-// the race detector) can give every test more time at once instead of each test growing its own
-// margin.
+// Package testtime stretches the time limits tests wait for, so a slow machine gets more time.
 package testtime
 
 import (
@@ -9,11 +7,9 @@ import (
 	"time"
 )
 
-// scaleVariable names the factor: CONN_TEST_TIME_SCALE=3 makes every limit three times longer.
 const scaleVariable = "CONN_TEST_TIME_SCALE"
 
-// Scaled is limit stretched by CONN_TEST_TIME_SCALE, or limit when that is unset or not a number
-// above 1.
+// Scaled is limit stretched by CONN_TEST_TIME_SCALE, or limit when it is unset or not above 1.
 func Scaled(limit time.Duration) time.Duration {
 	value, ok := os.LookupEnv(scaleVariable)
 	if !ok {

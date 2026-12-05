@@ -21,11 +21,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// The recorded answers in testdata/answers/reviews/pure.json.gz: seeded rows, GitHub answers,
-// budgets, scan answers and prompts, reviews.json files, launch names, close decisions, the
-// GraphQL calls Reviews makes (their argv and what came of them), the scan runs (what the helper
-// is asked and what came of it) and the dry view.
-
 const answersT0 = 1_800_000_000_000
 
 func answers(t *testing.T) *js.Object {
@@ -108,7 +103,6 @@ func strs(value any) []string {
 	return out
 }
 
-// decode reads a recorded value into a Go value through its JSON.
 func decode[T any](t *testing.T, value any) T {
 	t.Helper()
 
@@ -122,7 +116,6 @@ func decode[T any](t *testing.T, value any) T {
 	return out
 }
 
-// check fails when got does not write the recorded JSON.
 func check(t *testing.T, label string, got, want any) {
 	t.Helper()
 
@@ -136,7 +129,6 @@ func check(t *testing.T, label string, got, want any) {
 	}
 }
 
-// outOrError is a result as the answers record it: {out} or {error}.
 func outOrError(value any, err error) *js.Object {
 	result := js.NewObject()
 	if err != nil {
@@ -337,7 +329,6 @@ func TestScanParsingMatchesTheRecording(t *testing.T) {
 	}
 }
 
-// scanInputOf reads a recorded prompt input, its NaN times written as null.
 func scanInputOf(value any) reviews.ScanInput {
 	input := reviews.ScanInput{
 		Allow: strs(get(value, "allow")), Unmatched: strs(get(value, "unmatched")),
@@ -381,7 +372,6 @@ func TestPromptsMatchTheRecording(t *testing.T) {
 	}
 }
 
-// fakeRun answers a scan run as the recorded case did, and keeps what it was asked.
 func fakeRun(row any, asked *claude.Opts) reviews.Run {
 	return func(_ context.Context, opts claude.Opts) (claude.Answer, error) {
 		*asked = opts
@@ -398,7 +388,6 @@ func fakeRun(row any, asked *claude.Opts) reviews.Run {
 	}
 }
 
-// textError is an error that is only its text, as a recorded failure is.
 type textError string
 
 func (f textError) Error() string { return string(f) }
@@ -510,8 +499,6 @@ func TestLaunchNamesMatchTheRecording(t *testing.T) {
 		check(t, "buildPrompt "+js.Stringify(row), outOrError(got, err), get(row, "out"))
 	}
 
-	// The recorded rows were made before the advisor: each runs Claude Code's own, which adds
-	// nothing (advisor_test.go has the choices that do).
 	for _, row := range section(t, data, "claudeArgs") {
 		got, err := reviews.ClaudeArgs(str(get(row, "name")), str(get(row, "model")),
 			advisor.ClaudeCode, cfg.ReviewNamePattern, strs(get(row, "disallowed")))
@@ -559,8 +546,6 @@ func launchChecks(t *testing.T, data *js.Object) {
 	}
 }
 
-// asNumber is a recorded PR number as an int64: one that is not a safe whole number is 0,
-// which is refused too.
 func asNumber(value any) int64 {
 	found := num(value)
 	if found != math.Trunc(found) {
@@ -574,7 +559,6 @@ func asNumber(value any) int64 {
 	return int64(found)
 }
 
-// asCount is a recorded launch count as an int: one that is not a whole number is -1.
 func asCount(value any) int {
 	found := num(value)
 	if found != math.Trunc(found) {
@@ -628,7 +612,6 @@ func TestDryViewMatchesTheRecording(t *testing.T) {
 	check(t, "legacy", got, get(dry, "legacy"))
 }
 
-// writeText writes a recorded file's text where ReadFile can find it.
 func writeText(t *testing.T, text string) string {
 	t.Helper()
 

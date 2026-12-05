@@ -1,8 +1,3 @@
-// CRT grain: the phosphor's fine noise over the page. A small tile of specks in the theme's text and bg colors is drawn once in
-// code (no image file), tiled over the page, and shifted to a new place a few times a second so it shimmers.
-// Options: strength (0 to .12, .06), how visible the grain is; hz (steps a second, 1 to 8, 6).
-// Flash safety: every step shows the same tile, so the page's brightness does not change from one step to the next, and the
-// steps are capped at 8 a second. Under reduced motion it is one still tile; a hidden tab pauses it; unmount stops the loop.
 import { createLoop } from './lib/frame.ts'
 import { createOverlay, createSlot, numberOption } from './lib/overlay.ts'
 import type { Mount } from './lib/types.ts'
@@ -15,7 +10,6 @@ const HZ_MAX = 8
 const TILE = 128
 const slot = createSlot()
 
-// the tile: every pixel a speck of text or bg at a random strength
 function tile(tokens: Readonly<Record<string, string>>): string {
   const canvas = document.createElement('canvas') as HTMLCanvasElement
   canvas.width = TILE

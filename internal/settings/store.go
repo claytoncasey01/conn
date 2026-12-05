@@ -17,14 +17,12 @@ type UpdateResult struct {
 	SaveFailed bool   `json:"saveFailed,omitempty"`
 }
 
-// listener is one OnChange function, with the id that removes it.
 type listener struct {
 	id     int
 	notify func(Settings)
 }
 
-// Store holds the settings every reader asks. The server calls Reload at boot; tests call
-// Reload(tempDir).
+// Store holds the settings every reader asks.
 type Store struct {
 	mu            sync.Mutex
 	current       Settings
@@ -36,13 +34,10 @@ type Store struct {
 	listeners     []listener
 	nextID        int
 	logger        *log.Logger
-	// version counts the times current was replaced (a saved update, a reload), so a reader can
-	// tell whether the settings it read are still the ones in force.
-	version uint64
+	version       uint64
 }
 
-// NewStore is a store with the defaults and no folder: nothing is written until Reload names
-// one. A listener that panics is reported to logger.
+// NewStore is a store with the defaults and no folder: nothing is written until Reload names one.
 func NewStore(logger *log.Logger) *Store {
 	return &Store{
 		mu:            sync.Mutex{},
@@ -59,8 +54,7 @@ func NewStore(logger *log.Logger) *Store {
 	}
 }
 
-// Get is the current settings, a copy a reader may keep: editing it cannot widen what the next
-// reader sees.
+// Get is the current settings, a copy a reader may keep.
 func (s *Store) Get() Settings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -68,9 +62,7 @@ func (s *Store) Get() Settings {
 	return s.current.Clone()
 }
 
-// Current is the current settings, as Get, with their version: the version moves each time a
-// saved update or a reload replaces them, so a reader that later sees another version knows the
-// settings it read are no longer the ones in force.
+// Current is the current settings, as Get, with their version.
 func (s *Store) Current() (Settings, uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -78,8 +70,7 @@ func (s *Store) Current() (Settings, uint64) {
 	return s.current.Clone(), s.version
 }
 
-// Setup is true while there is no allowlist (or an empty one): nothing is read until one is
-// saved.
+// Setup is true while there is no allowlist (or an empty one): nothing is read until one is saved.
 func (s *Store) Setup() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -95,8 +86,7 @@ func (s *Store) Allow() []string {
 	return slices.Clone(s.current.Repos.Allow)
 }
 
-// Dropped is what the last load could not read from the file (nothing once a save has rewritten
-// it).
+// Dropped is what the last load could not read from the file.
 func (s *Store) Dropped() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -104,8 +94,7 @@ func (s *Store) Dropped() []string {
 	return slices.Clone(s.dropped)
 }
 
-// BackedUp is where the first save kept the unreadable file it replaced (settings.json.bak), or
-// "" when none was needed or one was already there.
+// BackedUp is where the first save kept the unreadable file it replaced, or "".
 func (s *Store) BackedUp() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -113,8 +102,7 @@ func (s *Store) BackedUp() string {
 	return s.backedUpTo
 }
 
-// ModuleEnabled reports whether a module may be used: false for every module while Setup, else
-// its own switch.
+// ModuleEnabled reports whether a module may be used: false for every module while Setup.
 func (s *Store) ModuleEnabled(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -126,8 +114,7 @@ func (s *Store) ModuleEnabled(name string) bool {
 	return s.current.Switch(name)
 }
 
-// Update replaces one section, whole: validated, saved atomically, then every listener told. A
-// refused or failed update changes nothing.
+// Update replaces one section, whole: validated, saved atomically, then every listener told.
 func (s *Store) Update(name string, body any) UpdateResult {
 	s.mu.Lock()
 
@@ -163,8 +150,6 @@ func (s *Store) Update(name string, body any) UpdateResult {
 	return UpdateResult{OK: true, Error: "", SaveFailed: false}
 }
 
-// buildRepoRefusal refuses a default repository (buildRepo) the allowlist does not cover, when
-// there is a list.
 func buildRepoRefusal(atlassian Atlassian, allow []string) string {
 	buildRepo := atlassian.Jira.BuildRepo
 	if buildRepo == nil {
@@ -178,7 +163,6 @@ func buildRepoRefusal(atlassian Atlassian, allow []string) string {
 	return "atlassian.jira.buildRepo " + show(*buildRepo) + ": it is not an allowed repository"
 }
 
-// keptSessions is a sessions section as a PUT sent it, with each field it left out as saved.
 func keptSessions(sent, saved Sessions, body any) Sessions {
 	object, isObject := body.(*js.Object)
 	if !isObject {
@@ -214,8 +198,6 @@ func keptSessions(sent, saved Sessions, body any) Sessions {
 	return kept
 }
 
-// hasJiraKey reports whether a PUT body's jira object carries key (a page that does not know the
-// key leaves it out).
 func hasJiraKey(body any, key string) bool {
 	object, isObject := body.(*js.Object)
 	if !isObject {
@@ -232,8 +214,6 @@ func hasJiraKey(body any, key string) bool {
 	return present
 }
 
-// keepAbsent is saved with every key the body left out taken from current, whole: null clears
-// baseBranch and an empty object clears baseBranches, but a key not sent is not changed.
 func keepAbsent(body any, saved, current Jira) Jira {
 	if !hasJiraKey(body, "baseBranch") {
 		saved.BaseBranch = clonePointer(current.BaseBranch)
@@ -254,8 +234,6 @@ func keepAbsent(body any, saved, current Jira) Jira {
 	return saved
 }
 
-// consistent clears what depends on another section: a default repository and base branches the
-// list no longer covers and a draft channel the channels no longer hold.
 func consistent(settings *Settings) {
 	buildRepo := settings.Atlassian.Jira.BuildRepo
 	if buildRepo != nil {
@@ -276,8 +254,7 @@ func consistent(settings *Settings) {
 	}
 }
 
-// OnChange calls notify after every saved update, in the order listeners were added; the
-// returned function removes it.
+// OnChange calls notify after every saved update; the returned function removes it.
 func (s *Store) OnChange(notify func(Settings)) func() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -296,8 +273,7 @@ func (s *Store) OnChange(notify func(Settings)) func() {
 	}
 }
 
-// Reload reads the file again from dir and makes that folder the one saves go to. Listeners are
-// not told: this is boot and tests.
+// Reload reads the file again from dir and makes that folder the one saves go to.
 func (s *Store) Reload(dir string) {
 	loaded := LoadDetailed(dir)
 
@@ -313,7 +289,7 @@ func (s *Store) Reload(dir string) {
 	s.backedUpTo = ""
 }
 
-// next is the settings with one section replaced, or why that is refused. The caller holds mu.
+// The caller holds mu.
 func (s *Store) next(name string, body any) (Settings, string) {
 	if !s.loaded {
 		return Settings{}, "settings are not loaded"
@@ -336,8 +312,7 @@ func (s *Store) next(name string, body any) (Settings, string) {
 	return next, ""
 }
 
-// replace puts a checked section's value into next, or says why it is refused. A section sent
-// without a field a page may not know keeps that field as saved. The caller holds mu.
+// The caller holds mu.
 func (s *Store) replace(next *Settings, value, body any) string {
 	switch typed := value.(type) {
 	case Repos:
@@ -367,8 +342,7 @@ func (s *Store) replace(next *Settings, value, body any) string {
 	return ""
 }
 
-// persist saves next. When the file was set aside for the defaults, its bytes are kept first,
-// or the save does not happen. The caller holds mu.
+// The caller holds mu.
 func (s *Store) persist(next Settings) error {
 	if s.backupPending {
 		backup, err := backUp(s.dir)
@@ -384,7 +358,6 @@ func (s *Store) persist(next Settings) error {
 	return Save(s.dir, next, nil)
 }
 
-// notify calls one listener; one that panics is reported and the others are still told.
 func (s *Store) notify(entry listener, settings Settings) {
 	defer func() {
 		recovered := recover()

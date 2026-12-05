@@ -12,12 +12,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// The route parser, and the handler over a MyPrs of the fake world (start and thread are
-// MyPrs' own, so a route is shown to reach them by answering exactly what a direct call
-// answers). The server-process cases run against the handler with CONN_MYPRS_DRY (Config.Dry)
-// and a seeded scope; the POST guard (GET, no x-conn,
-// a foreign origin or host is 403) is internal/server's ownWrite, shared with Reviews.
-
 func eDry(ctx context.Context, t *testing.T, dry bool) *myprs.MyPrs {
 	t.Helper()
 
@@ -71,7 +65,6 @@ func TestERouteOf(t *testing.T) {
 		})
 	}
 
-	// The server hands RouteOf the path as it was sent (EscapedPath): an escape is not a route.
 	for _, tt := range []string{
 		"/api/myprs", "/api/myprs/", "/api/myprs/refresh/", "/api/myprs/refresh/x",
 		"/api/myprs/other", "/api/myprs//refresh", "/api/myprs/%72efresh", "/api/myprs/start/",
@@ -240,7 +233,6 @@ func TestEHandleDryThread(t *testing.T) {
 	}
 }
 
-// eThreadBody is a good thread body with key set to value (raw JSON); "" changes nothing.
 func eThreadBody(key, value string) string {
 	fields := []struct{ key, value string }{
 		{"repo", `"org/repo"`},
@@ -261,8 +253,6 @@ func eThreadBody(key, value string) string {
 	return "{" + strings.Join(parts, ",") + "}"
 }
 
-// eCheckDry posts body to route of a dry MyPrs: a refusal is code with a text error, a good body
-// answers good.
 func eCheckDry(t *testing.T, route, body string, code int, good string) {
 	t.Helper()
 

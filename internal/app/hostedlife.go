@@ -28,32 +28,20 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// hostedLife is what keeps the record of a Server's hosted sessions and resumes them at launch:
-// the recorder its modules' sessions are recorded through, each owner's check, and the sessions
-// this launch resumed, for the page.
 type hostedLife struct {
-	recorder *hosted.Recorder
-	checks   hosted.Checks
-	resumed  *resumedSessions
-	// bump moves the snapshot's version, so a snapshot cached before the resumed sessions were
-	// set is not shown without them.
-	bump func()
-	// ticked is closed once the session list the checks read holds what runs now, and
-	// tickTimeout bounds the launch's wait for it (firstTickTimeout).
+	recorder    *hosted.Recorder
+	checks      hosted.Checks
+	resumed     *resumedSessions
+	bump        func()
 	ticked      <-chan struct{}
 	tickTimeout time.Duration
-	// settle is told when the resume is done: until then, and for a while after, Reviews and
-	// My PRs judge no session of theirs gone.
-	settle *resumeSettle
+	settle      *resumeSettle
 }
 
-// resumeSettle is when a launch finished resuming its last quit's sessions (ms), once it has.
 type resumeSettle struct {
-	mu   sync.Mutex
-	at   float64
-	done bool
-	// recorded are the folders the last quit's record named a session in: the ones this launch
-	// may resume.
+	mu       sync.Mutex
+	at       float64
+	done     bool
 	recorded map[string]bool
 }
 
@@ -61,7 +49,6 @@ func newResumeSettle() *resumeSettle {
 	return &resumeSettle{mu: sync.Mutex{}, at: 0, done: false, recorded: map[string]bool{}}
 }
 
-// recordedFrom keeps the folders records name, as the launch about to resume them found them.
 func (s *resumeSettle) recordedFrom(records []hosted.Record) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -71,7 +58,6 @@ func (s *resumeSettle) recordedFrom(records []hosted.Record) {
 	}
 }
 
-// recordedIn is whether the last quit's record named a session in folder (myprs.Deps.Recorded).
 func (s *resumeSettle) recordedIn(folder string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -79,7 +65,6 @@ func (s *resumeSettle) recordedIn(folder string) bool {
 	return s.recorded[folder]
 }
 
-// finish says the resume was done at at.
 func (s *resumeSettle) finish(at float64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -87,7 +72,6 @@ func (s *resumeSettle) finish(at float64) {
 	s.at, s.done = at, true
 }
 
-// settled is when the resume was done, and whether it is (reviews.Deps.Settled).
 func (s *resumeSettle) settled() (float64, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -95,8 +79,6 @@ func (s *resumeSettle) settled() (float64, bool) {
 	return s.at, s.done
 }
 
-// newRecorder is the recorder of host's sessions into the data folder, which takes Claude's id of
-// each from the session list's last tick and says what it could not write on stderr.
 func newRecorder(dataDir string, host *pty.Host, live *sessions.Loop, stderr io.Writer,
 ) *hosted.Recorder {
 	return hosted.NewRecorder(hosted.RecorderDeps{
@@ -109,7 +91,6 @@ func newRecorder(dataDir string, host *pty.Host, live *sessions.Loop, stderr io.
 	})
 }
 
-// linkedIDs is Claude's session id of each hosted session among live, by the host's id.
 func linkedIDs(live []sessions.LiveSession) map[pty.ID]string {
 	linked := map[pty.ID]string{}
 
@@ -124,24 +105,17 @@ func linkedIDs(live []sessions.LiveSession) map[pty.ID]string {
 	return linked
 }
 
-// ownerParts are what the owners' checks read.
 type ownerParts struct {
 	cfg     config.Config
 	store   *settings.Store
 	reader  *origin.Reader
 	work    *openwork.Work
 	history *historyapi.API
-	// beside is whether a session named name, or one in folder, runs now (besideIn).
-	beside func(name, folder string) bool
-	// stores are Reviews' and My PRs' stores as the launch found them.
-	stores launchStores
+	beside  func(name, folder string) bool
+	stores  launchStores
 }
 
-// besideIn is whether a session named name in any folder, or one in folder or inside it, runs
-// in live (the session list: the person's own claude too) or is in records (the sessions this
-// launch has started, before claude registers them). Folders are compared with their links
-// resolved: claude's working folder is the physical one, and the data folder may sit under a
-// link.
+// besideIn compares folders with links resolved: claude's working folder is the physical one.
 func besideIn(live []sessions.LiveSession, records []hosted.Record, name, folder string) bool {
 	resolved := reviews.Real(folder)
 
@@ -168,8 +142,6 @@ func besideIn(live []sessions.LiveSession, records []hosted.Record, name, folder
 	return false
 }
 
-// ownerChecks are each owner's check of a record at launch: Open work's and History's own, and
-// the review kinds' worktree rules. History off resumes none of its sessions.
 func ownerChecks(parts ownerParts) hosted.Checks {
 	reviewRule := parts.reviewRule(reviewKind{
 		folder: reviewsFolder, pattern: parts.cfg.ReviewNamePattern,
@@ -179,8 +151,6 @@ func ownerChecks(parts ownerParts) hosted.Checks {
 			return reviews.LaunchedIn(parts.stores.reviews, worktree, name, sessionID)
 		},
 	})
-	// My PRs' store keeps no conversation per round: the round binds the worktree, the name and
-	// the model, and the conversation is the record's, as the other checks bound it.
 	selfRule := parts.reviewRule(reviewKind{
 		folder: myPrsFolder, pattern: parts.cfg.SelfNamePattern, disallowed: myprs.SelfDisallowed(),
 		dry: parts.cfg.Dry.MyPrs,
@@ -213,16 +183,11 @@ func ownerChecks(parts ownerParts) hosted.Checks {
 	return checks
 }
 
-// The data folder's folders of each review kind's worktrees.
 const (
 	reviewsFolder = "reviews"
 	myPrsFolder   = "myprs"
 )
 
-// kindRules are the rules a session History resumes in folder is held to: a review's or a
-// self-review's own when folder is in that kind's worktrees under dataDir, else none. Where a
-// session works is what tells its kind here, since Conn makes each kind's worktrees in its own
-// folder; the folders are compared with their links resolved, as claude's working folder is.
 func kindRules(dataDir string) func(folder string) []string {
 	return func(folder string) []string {
 		resolved := reviews.Real(folder)
@@ -238,20 +203,14 @@ func kindRules(dataDir string) func(folder string) []string {
 	}
 }
 
-// reviewKind is one review kind as a launch resumes it: the data folder's folder of its
-// worktrees, its name pattern and disallowed rules, whether it is dry, and its launches.
 type reviewKind struct {
 	folder     string
 	pattern    *regexp.Regexp
 	disallowed []string
 	dry        bool
-	// launched is the model of the kind's open launch of a session (reviews.ResumeRule).
-	launched func(worktree, name, sessionID string) (string, bool)
+	launched   func(worktree, name, sessionID string) (string, bool)
 }
 
-// reviewRule is the launch rule of kind: its worktrees under the data folder's folder, its name
-// pattern and disallowed rules, on while GitHub is and the kind is not dry, in a repository on the
-// allowlist, beside no session, and only as the kind launched it.
 func (parts ownerParts) reviewRule(kind reviewKind) reviews.ResumeRule {
 	return reviews.ResumeRule{
 		Claude: parts.cfg.ClaudeBin, Root: filepath.Join(parts.cfg.DataDir, kind.folder),
@@ -270,29 +229,21 @@ func (parts ownerParts) reviewRule(kind reviewKind) reviews.ResumeRule {
 	}
 }
 
-// launchResume is what a launch resumes from: the settings now, the record the last launch left
-// and why it could not be read, the owners' checks, what starts a session, and what waits for
-// the session list the checks read. The records are carried in the record before the resume
-// begins (serveAndResume).
 type launchResume struct {
 	sessions settings.Sessions
 	records  []hosted.Record
 	readErr  error
 	checks   hosted.Checks
 	start    hosted.Start
-	// ready waits until the session list holds what runs now (waitForFirstTick).
-	ready  func(ctx context.Context) error
-	stderr io.Writer
+	ready    func(ctx context.Context) error
+	stderr   io.Writer
 }
 
-// firstTickTimeout bounds a launch's wait for the session list's first tick: above its one ps
-// call's own limit (10 s).
+// firstTickTimeout is above the session list's one ps call limit (10 s).
 const firstTickTimeout = 15 * time.Second
 
-// errSessionsNotTicked is a session list that did not tick within firstTickTimeout.
 var errSessionsNotTicked = errors.New("the session list did not read the running sessions in time")
 
-// waitForFirstTick waits until ticked is closed, within timeout and while ctx lasts.
 func waitForFirstTick(ctx context.Context, ticked <-chan struct{}, timeout time.Duration) error {
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
@@ -307,9 +258,6 @@ func waitForFirstTick(ctx context.Context, ticked <-chan struct{}, timeout time.
 	}
 }
 
-// resumeAtLaunch resumes the recorded sessions, as each owner's check rebuilds them, when the
-// settings resume on launch and sessions open inside Conn; otherwise it resumes none. It says
-// what it did on stderr, never more than the counts and the reason a record was not read.
 func resumeAtLaunch(ctx context.Context, plan launchResume) hosted.Outcome {
 	if plan.readErr != nil {
 		_, _ = fmt.Fprintf(plan.stderr, "conn: no hosted session is resumed: %v\n", plan.readErr)
@@ -322,9 +270,6 @@ func resumeAtLaunch(ctx context.Context, plan launchResume) hosted.Outcome {
 		}
 	}
 
-	// An owner's check that reads the session list before its first tick sees nothing run: a
-	// session the person runs in the folder would be missed. Without it, nothing is resumed, and
-	// the records are kept for the next launch, all but the reviews (keptForLater).
 	err := plan.ready(ctx)
 	if err != nil {
 		kept, notKept := keptForLater(plan.records)
@@ -345,11 +290,6 @@ func resumeAtLaunch(ctx context.Context, plan launchResume) hosted.Outcome {
 	return outcome
 }
 
-// resumeKept is whether a launch resumes the recorded sessions, and when it does not, the records
-// it keeps for a later launch. Resume on launch off drops them, as the setting asks. Sessions
-// opening elsewhere than inside Conn keep them all, untouched, for when they open inside again:
-// that setting is easily switched back, and each record is checked again when it is resumed.
-// What is kept or dropped is said on stderr.
 func resumeKept(plan launchResume) ([]hosted.Record, bool) {
 	if !plan.sessions.ResumeOnLaunch {
 		if len(plan.records) > 0 {
@@ -373,10 +313,6 @@ func resumeKept(plan launchResume) ([]hosted.Record, bool) {
 	return nil, true
 }
 
-// keptForLater are the records a launch that resumes none keeps for a later one, and what it
-// says of the ones it does not keep ("" for none). A review is not kept: once the launch has
-// settled, Reviews closes a review whose session has not come back, and a closed one is never
-// resumed.
 func keptForLater(records []hosted.Record) ([]hosted.Record, string) {
 	kept := make([]hosted.Record, 0, len(records))
 
@@ -395,8 +331,6 @@ func keptForLater(records []hosted.Record) ([]hosted.Record, string) {
 		"has not come back", dropped)
 }
 
-// insideOpener opens every session inside Conn on host, whatever the settings say: a resume never
-// opens cmux or prints a command.
 func insideOpener(host *pty.Host) launch.Opener {
 	return launch.New(launch.Deps{
 		Sessions: func() settings.Sessions {
@@ -408,8 +342,6 @@ func insideOpener(host *pty.Host) launch.Opener {
 	})
 }
 
-// resumeStart starts a resumed session through inside, and records it in the record's place: for
-// the record's owner, on the conversation the owner's check resumed.
 func resumeStart(inside launch.Opener, recorder *hosted.Recorder) hosted.Start {
 	return func(ctx context.Context, record hosted.Record, spec pty.Spec) (pty.ID, bool) {
 		opened := inside(ctx, spec)
@@ -423,7 +355,6 @@ func resumeStart(inside launch.Opener, recorder *hosted.Recorder) hosted.Start {
 	}
 }
 
-// resumedSessions are the sessions this launch resumed, for the page's banner.
 type resumedSessions struct {
 	mu       sync.Mutex
 	sessions []hosted.Resumed
@@ -441,7 +372,6 @@ func (r *resumedSessions) set(resumed []hosted.Resumed) {
 	r.sessions = slices.Clone(resumed)
 }
 
-// view is the resumed sessions that still run, for the snapshot, or nil for none.
 func (r *resumedSessions) view() any {
 	r.mu.Lock()
 	resumed := slices.Clone(r.sessions)
@@ -450,8 +380,6 @@ func (r *resumedSessions) view() any {
 	return resumedView(resumed, r.host.Live())
 }
 
-// resumedView is the snapshot's "resumed": the resumed sessions still running in live, in the
-// order they were resumed, or nil (the field left out) when none is.
 func resumedView(resumed []hosted.Resumed, live []pty.Info) any {
 	running := map[pty.ID]bool{}
 
@@ -476,7 +404,6 @@ func resumedView(resumed []hosted.Resumed, live []pty.Info) any {
 	return resumedJSON{Sessions: shown}
 }
 
-// resumedJSON is the snapshot's "resumed".
 type resumedJSON struct {
 	Sessions []hosted.Resumed `json:"sessions"`
 }

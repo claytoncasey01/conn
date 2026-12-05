@@ -1,5 +1,3 @@
-// The run page's promises about its legs, pinned as text like the other page source tests: a run of one leg posts what it
-// always posted, and with several each row's buttons name their repository while OPEN ALL PRS names none.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'

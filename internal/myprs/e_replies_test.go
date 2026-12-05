@@ -9,10 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/myprs"
 )
 
-// The replies file, case by case: the recorded answers (section replies) reach these rules only
-// at random. A hostile getter needs no case: a parsed JSON value has no getters.
-
-// eReply is one entry of a replies file, as JSON.
 func eReply(threadID, text string) string {
 	entry := js.NewObject()
 	entry.Set("threadId", threadID)
@@ -21,12 +17,10 @@ func eReply(threadID, text string) string {
 	return js.Stringify(entry)
 }
 
-// eReplies is a replies file holding entries (JSON each).
 func eReplies(entries ...string) string {
 	return `{"threads":[` + strings.Join(entries, ",") + "]}"
 }
 
-// eIDs are t<from> to t<to-1>.
 func eIDs(from, to int) []string {
 	out := make([]string, 0, to-from)
 	for index := from; index < to; index++ {
@@ -167,9 +161,8 @@ func TestERepliesBounds(t *testing.T) {
 	tests := []struct {
 		name, raw     string
 		open, settled []string
-		// lengths are the accepted texts' lengths in UTF-16 units.
-		lengths []int
-		dropped int
+		lengths       []int
+		dropped       int
 	}{
 		{
 			"2000 is kept, 2001 and a number are not", eReplies(
@@ -249,7 +242,6 @@ func TestERepliesBounds(t *testing.T) {
 	})
 }
 
-// eRepeat is count copies of value.
 func eRepeat(value, count int) []int {
 	out := make([]int, 0, count)
 	for range count {

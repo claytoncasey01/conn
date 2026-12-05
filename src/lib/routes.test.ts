@@ -26,7 +26,6 @@ test('the History routes parse', () => {
   assert.deepEqual(parseRoute(`#/h/${UUID}/advisor`), { page: 'entryAdvisor', uuid: UUID })
   assert.deepEqual(parseRoute(`#/h/${UUID}/a`), { page: 'entryAgent', uuid: UUID, aid: null })
   assert.deepEqual(parseRoute(`#/h/${UUID}/a/agent-7`), { page: 'entryAgent', uuid: UUID, aid: 'agent-7' })
-  // #/h with no id is no entry at all
   assert.deepEqual(parseRoute('#/h'), { page: 'sessions' })
 })
 

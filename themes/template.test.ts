@@ -1,5 +1,3 @@
-// The template theme and the authoring guide are held to the code: the template passes the same judgment a user theme does,
-// and the guide names every slot, font and effect the token contract has, so a new one cannot be added and forgotten.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -13,11 +11,9 @@ const guide = readFileSync(`${root}docs/themes.md`, 'utf8')
 const readme = readFileSync(`${root}README.md`, 'utf8')
 const usingThemes = readFileSync(`${root}docs/using-themes.md`, 'utf8')
 
-// The docs state exactly the values CONN_THEME_INDEX turns the gallery off for. The server's tests hold its list to the same file.
 const THEME_INDEX_OFF: string[] = JSON.parse(readFileSync(`${root}testdata/theme-index-off.json`, 'utf8'))
 const ticks = THEME_INDEX_OFF.map(v => `\`${v}\``)
 
-// The built-in themes as the server sees them: every folder whose name is an id, with Default as the contrast fallback
 function builtinBase(dir: string): { ids: Set<string>; fallback: ThemeManifest } {
   const ids = new Set(readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && /^[a-z0-9][a-z0-9-]{0,39}$/.test(e.name)).map(e => e.name))
   const d = parseManifest(readFileSync(`${dir}/default/theme.json`, 'utf8'), { source: 'builtin', builtinIds: ids })
@@ -44,7 +40,6 @@ test('the template sets a handful of tokens per mode and leaves the rest to Defa
   }
 })
 
-// The text of one `## ` section of the guide, so a name has to be in the right place (a table row or a list item), not anywhere in the file
 function section(heading: string): string {
   const start = guide.indexOf(`\n## ${heading}\n`)
   assert.ok(start >= 0, `docs/themes.md has no "${heading}" section`)

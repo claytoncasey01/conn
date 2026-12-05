@@ -9,8 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// TestADraftFileIsUnreadableForEveryReasonAtOnce: draftOf names why a file cannot be read, and a
-// readable one has none.
 func TestADraftFileIsUnreadableForEveryReasonAtOnce(t *testing.T) {
 	t.Parallel()
 
@@ -45,8 +43,6 @@ func TestADraftFileIsUnreadableForEveryReasonAtOnce(t *testing.T) {
 	}
 }
 
-// TestAStoredDraftReadsBackAsItWasStored: a draft whose text was cleaned when it was accepted is
-// the same draft once stored and read back, so cleaning again changes nothing.
 func TestAStoredDraftReadsBackAsItWasStored(t *testing.T) {
 	t.Parallel()
 
@@ -79,8 +75,6 @@ func TestAStoredDraftReadsBackAsItWasStored(t *testing.T) {
 	}
 }
 
-// TestAStoredDiffTriesNeverStartsTheTriesOver: a count that is absent is none tried (a draft
-// from before Conn counted), and one that does not read is every try used.
 func TestAStoredDiffTriesNeverStartsTheTriesOver(t *testing.T) {
 	t.Parallel()
 
@@ -110,10 +104,8 @@ func TestAStoredDiffTriesNeverStartsTheTriesOver(t *testing.T) {
 	}
 }
 
-// storedCommit is a commit as a stored draft names it.
 const storedCommit = "0123456789abcdef0123456789abcdef01234567"
 
-// storedDraftJSON is a stored draft with one finding, with fields replaced by what a row sets.
 func storedDraftJSON(inline, dropped, setAside string) string {
 	return `{"commit":"` + storedCommit + `","summary":"Sound.","verdict":"approve",` +
 		`"findings":[{"path":"a.go","line":2,"side":"RIGHT","severity":"P3","body":"Nit."}],` +
@@ -121,8 +113,6 @@ func storedDraftJSON(inline, dropped, setAside string) string {
 		`"url":null,"setAside":` + setAside + `}`
 }
 
-// TestAPostedDraftStaysPostedWhenItNoLongerReadsBack: a posted draft whose findings no longer
-// pass is kept as posted (when, and its URL), so its file is never taken, and posted, again.
 func TestAPostedDraftStaysPostedWhenItNoLongerReadsBack(t *testing.T) {
 	t.Parallel()
 
@@ -152,8 +142,6 @@ func TestAPostedDraftStaysPostedWhenItNoLongerReadsBack(t *testing.T) {
 	}
 }
 
-// TestAStoredDraftIsReadBackOnlyWhole: reviews.json is read back strictly, so a stored draft is
-// either the one Conn wrote or none, and its placements never fall out of step with its findings.
 func TestAStoredDraftIsReadBackOnlyWhole(t *testing.T) {
 	t.Parallel()
 
@@ -200,8 +188,6 @@ func TestAStoredDraftIsReadBackOnlyWhole(t *testing.T) {
 	}
 }
 
-// TestAStoredPostedVerdictIsOneConnPosts: the verdict a review was posted as reads back when it
-// is one Conn sends, and as not kept otherwise, never failing the draft it is on.
 func TestAStoredPostedVerdictIsOneConnPosts(t *testing.T) {
 	t.Parallel()
 

@@ -20,23 +20,18 @@ import (
 
 const releasesPath = "/claytoncasey01/conn/releases"
 
-// answer is what a fake GitHub says to the latest-release request.
 type answer struct {
 	status   int
 	location string
-	// second, when set, is a second Location header.
-	second string
+	second   string
 }
 
-// seenRequest is what the fake server recorded of one request.
 type seenRequest struct {
 	method string
 	path   string
 	header http.Header
 }
 
-// serve starts a fake release server that gives the same answer to every request and records
-// the requests it saw. The caller closes it.
 func serve(t *testing.T, given answer) (*httptest.Server, func() []seenRequest) {
 	t.Helper()
 
@@ -75,7 +70,6 @@ func serve(t *testing.T, given answer) (*httptest.Server, func() []seenRequest) 
 	return server, requests
 }
 
-// checkContext is a context that ends after the check's time limit, stretched for slow machines.
 func checkContext(t *testing.T) context.Context {
 	t.Helper()
 
@@ -85,17 +79,14 @@ func checkContext(t *testing.T) context.Context {
 	return ctx
 }
 
-// found is the answer GitHub gives: a 302 to location.
 func found(location string) answer {
 	return answer{status: http.StatusFound, location: location}
 }
 
-// twice is a 302 with two Location headers.
 func twice(first, second string) answer {
 	return answer{status: http.StatusFound, location: first, second: second}
 }
 
-// redirect is an answer with another status.
 func redirect(status int, location string) answer {
 	return answer{status: status, location: location}
 }
@@ -215,8 +206,6 @@ func TestLatestEndsAtTheContextDeadline(t *testing.T) {
 	defer server.Close()
 	defer close(release)
 
-	// A slow machine stretches the wait, but never past half the client's own header timeout, or
-	// that timeout would end the request before the context does.
 	wait := min(testtime.Scaled(100*time.Millisecond), update.ResponseHeaderTimeout/2)
 
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
@@ -269,8 +258,6 @@ func TestLatestMakesOneRequestWhenTheAnswerRedirectsAgain(t *testing.T) {
 	}
 }
 
-// serveRaw starts a TCP server that answers every connection with the given bytes, whatever the
-// request, and returns its address. It stops with the test.
 func serveRaw(t *testing.T, response string) string {
 	t.Helper()
 
@@ -297,7 +284,6 @@ func serveRaw(t *testing.T, response string) string {
 	return listener.Addr().String()
 }
 
-// answerRaw reads one request's headers, writes the response and closes the connection.
 func answerRaw(conn net.Conn, response string) {
 	defer func() { _ = conn.Close() }()
 
@@ -386,8 +372,6 @@ func TestLatestRejectsAnUnusableBase(t *testing.T) {
 	}
 }
 
-// TestNewClientKeepsItsLimits pins the client's TLS floor and every named limit of its transport,
-// so a change to one is a decision shown in review.
 func TestNewClientKeepsItsLimits(t *testing.T) {
 	t.Parallel()
 
@@ -655,7 +639,6 @@ func TestAppAttachedEndsAtTheContextDeadline(t *testing.T) {
 	defer server.Close()
 	defer close(release)
 
-	// As for Latest, the wait stays under half the client's own header timeout.
 	wait := min(testtime.Scaled(100*time.Millisecond), update.ResponseHeaderTimeout/2)
 
 	ctx, cancel := context.WithTimeout(context.Background(), wait)

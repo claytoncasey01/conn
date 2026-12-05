@@ -1,8 +1,4 @@
-// Package settingsapi is the Settings HTTP API over its dependencies, with no HTTP in it: the
-// server routes, guards and reads the body. GET answers the settings with what Conn has seen;
-// PUT replaces one section; POST browse lists what the signed-in gh can reach and POST check
-// runs one module's probe, each only when called. Nothing here reads a repository: what was seen
-// comes from folders and lists already in memory.
+// Package settingsapi is the Settings HTTP API over its dependencies, with no HTTP in it.
 package settingsapi
 
 import (
@@ -22,7 +18,6 @@ import (
 )
 
 const (
-	// maxSeen is the most repositories the page is offered.
 	maxSeen = 200
 
 	maxRexErrorUnits = 300
@@ -45,11 +40,9 @@ const (
 
 // Route is one path under /api/settings.
 type Route struct {
-	Kind Kind
-	// Section is the section a PUT replaces.
+	Kind    Kind
 	Section string
-	// Module is the module a check probes.
-	Module string
+	Module  string
 }
 
 // Method is the one HTTP method the route answers.
@@ -65,8 +58,7 @@ func (r Route) Method() string {
 	return http.MethodPost
 }
 
-// RouteOf is the route for a path, as sent (not decoded), and false for a path that is not
-// under /api/settings. A path under it that names nothing is KindNone.
+// RouteOf is the route for a path as sent, and false for one not under /api/settings.
 func RouteOf(path string) (Route, bool) {
 	if path == prefix {
 		return Route{Kind: KindGet, Section: "", Module: ""}, true
@@ -109,24 +101,17 @@ type Holder interface {
 	Update(name string, body any) settings.UpdateResult
 }
 
-// Deps are what the API reads. A nil function is a source with nothing in it yet.
+// Deps are what the API reads.
 type Deps struct {
-	Settings Holder
-	// Sessions are the live sessions' folders.
-	Sessions func() []string
-	// MyPrRepos are the repositories of the My PRs rows in memory.
-	MyPrRepos func() []string
-	// HistoryRepos are the repositories History holds.
+	Settings     Holder
+	Sessions     func() []string
+	MyPrRepos    func() []string
 	HistoryRepos func() []string
-	// OriginOf is a folder's repository, or "".
-	OriginOf func(folder string) string
-	// CloneFor is where a repository is cloned on this machine.
-	CloneFor func(repo string) (origin.Clone, bool)
-	// Gh runs gh; only browse calls it.
-	Gh gh.Exec
-	// Modules are the module statuses; nil leaves them out of GET and makes check a 404.
-	Modules     *modules.Statuses
-	RexSessions func(ctx context.Context) ([]rex.Session, error)
+	OriginOf     func(folder string) string
+	CloneFor     func(repo string) (origin.Clone, bool)
+	Gh           gh.Exec
+	Modules      *modules.Statuses
+	RexSessions  func(ctx context.Context) ([]rex.Session, error)
 }
 
 // API answers the Settings routes.
@@ -168,7 +153,7 @@ func refuse(code int, message string) Reply {
 	return Reply{Code: code, Body: ErrorBody{Error: message}}
 }
 
-// Handle answers a route. body is the parsed request body (a *js.Object), unused by GET.
+// Handle answers a route.
 func (a *API) Handle(ctx context.Context, route Route, body any) Reply {
 	switch route.Kind {
 	case KindGet:
@@ -251,8 +236,6 @@ func (a *API) check(ctx context.Context, module string) Reply {
 		return refuse(http.StatusNotFound, "not found")
 	}
 
-	// A module whose switch is off is never called, not even by a press: its switch is saved on
-	// first.
 	if !a.deps.Settings.Get().Switch(module) {
 		return refuse(http.StatusConflict,
 			label(module)+" is off: save its switch on before checking it")
@@ -278,24 +261,21 @@ type Seen struct {
 	From string `json:"from"`
 }
 
-// cloneRow is where an allowed repository that was seen is cloned; nil fields when it is not.
 type cloneRow struct {
 	Repo string      `json:"repo"`
 	Path *string     `json:"path"`
 	How  *origin.How `json:"how"`
 }
 
-// document is GET's body.
 type document struct {
 	Settings settings.Settings `json:"settings"`
 	Setup    bool              `json:"setup"`
 	Seen     []Seen            `json:"seen"`
 	Clones   []cloneRow        `json:"clones"`
-	// Matched counts the seen repositories each pattern allows, keyed in the list's order.
-	Matched  *js.Object   `json:"matched"`
-	Dropped  []string     `json:"dropped"`
-	BackedUp *string      `json:"backedUp"`
-	Modules  *modules.All `json:"modules,omitempty"`
+	Matched  *js.Object        `json:"matched"`
+	Dropped  []string          `json:"dropped"`
+	BackedUp *string           `json:"backedUp"`
+	Modules  *modules.All      `json:"modules,omitempty"`
 }
 
 func (a *API) document() document {
@@ -366,9 +346,6 @@ func (a *API) clones(seen []Seen, allow []string) []cloneRow {
 	return rows
 }
 
-// seen are the repositories of the live sessions, the My PRs rows and History, each once
-// (lowercase, where it was seen first), at most maxSeen. A name that is not owner/repo is left
-// out.
 func (a *API) seen() []Seen {
 	found := []Seen{}
 	listed := map[string]bool{}
@@ -408,7 +385,6 @@ func (a *API) seen() []Seen {
 	return found
 }
 
-// call is what a source holds; nothing when there is no source.
 func call(source func() []string) []string {
 	if source == nil {
 		return nil

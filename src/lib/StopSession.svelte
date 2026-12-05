@@ -2,7 +2,6 @@
   import { stopSession } from './live.svelte.ts'
   import { removeAsk } from './endedRow.ts'
 
-  /** ended: a hosted session whose program has exited; the button removes its row instead of stopping it */
   let { id, name, busy, compact = false, ended = false }: { id: string; name: string; busy: boolean; compact?: boolean; ended?: boolean } = $props()
 
   let step = $state<'idle' | 'confirm' | 'working' | 'error'>('idle')

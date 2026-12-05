@@ -1,8 +1,5 @@
 package reviews_test
 
-// REFRESH stays busy until the work it asked for has finished, up to the press while GitHub is
-// off.
-
 import (
 	"encoding/json"
 	"testing"
@@ -10,13 +7,11 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// bPresses are the REFRESH presses counted, as the snapshot carries them.
 type bPresses struct {
 	Seq  int `json:"seq"`
 	Done int `json:"done"`
 }
 
-// bPressesOf is the snapshot's refresh count, of a live or a dry view.
 func bPressesOf(t *testing.T, tab *reviews.Reviews) bPresses {
 	t.Helper()
 
@@ -37,7 +32,6 @@ func bPressesOf(t *testing.T, tab *reviews.Reviews) bPresses {
 	return shown.Refresh
 }
 
-// bPressed fails the test unless the snapshot counts seq presses, done of them finished.
 func bPressed(t *testing.T, label string, tab *reviews.Reviews, seq, done int) {
 	t.Helper()
 
@@ -132,7 +126,6 @@ func TestBRefreshThatTriggersAScanIsPendingUntilTheScanHasFinished(t *testing.T)
 
 			return signedOut, nil
 		}
-		// A moment on, so the end of this poll shows in the snapshot.
 		fakes.now++
 	})
 	bRefresh(t, tab)
@@ -156,11 +149,9 @@ func TestBRefreshDuringABackgroundPollIsNotFinishedByIt(t *testing.T) {
 	background := newGate()
 	t.Cleanup(background.open)
 	fakes.with(func(fakes *world) { fakes.listGate = background })
-	// The first, scheduled poll.
 	tab.Tick()
 	background.reached(t)
 	bRefresh(t, tab)
-	// A poll is running: no second one starts.
 	tab.Tick()
 
 	asked := newGate()
@@ -170,7 +161,6 @@ func TestBRefreshDuringABackgroundPollIsNotFinishedByIt(t *testing.T) {
 	tab.Settle()
 	bPressed(t, "the older poll does not count for it", tab, 1, 0)
 
-	// The poll the refresh asked for.
 	tab.Tick()
 	asked.reached(t)
 	bSearches(t, "polls", fakes, 2)
@@ -192,7 +182,6 @@ func TestBTwoRefreshesDuringOnePollWaitForTheNextPoll(t *testing.T) {
 	bRefresh(t, tab)
 	tab.Tick()
 	first.reached(t)
-	// Arrives while the first forced poll is running.
 	bRefresh(t, tab)
 
 	second := newGate()
@@ -242,7 +231,6 @@ func TestBRefreshNotFinishedAfter150SecondsIsLetGo(t *testing.T) {
 	tab, fakes := setup(t, setupOpts{noClient: true})
 	tickAndSettle(tab)
 
-	// A poll that never answers (let go when the test ends).
 	never := newGate()
 
 	t.Cleanup(func() {

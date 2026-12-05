@@ -1,15 +1,4 @@
-// Package newsession answers /api/sessions/new: the repositories a plain Claude session may start
-// in, and the start itself, from the Sessions page.
-//
-// A start names a repository and, optionally, a name; never a folder, a program, an argument or a
-// variable. The repository must be on the allowlist and have a local clone, as Open work resolves
-// one, whose real path is a folder no one but the person and root may change (CheckClone),
-// checked when it is chosen and again right before the start. The server builds the session
-// itself: claude, as CONN_CLAUDE names it, on a conversation id Conn chooses (--session-id), with
-// the name made safe (--name), in the clone's real path. It opens through the same opener every
-// module uses, so it follows Settings' Where sessions open, and inside Conn it is recorded as a
-// History session on that id: once claude has written a transcript, a full quit and the next
-// launch resume it as History's own check allows.
+// Package newsession answers /api/sessions/new: where a session may start, and the start.
 package newsession
 
 import (
@@ -35,53 +24,30 @@ import (
 
 const (
 	// Path is the route: GET lists the choices, POST starts a session.
-	Path = "/api/sessions/new"
-	// defaultStartCooldown is how long a second start in the same repository is refused: a
-	// double press, or a press again before the first session shows up in the list.
+	Path                 = "/api/sessions/new"
 	defaultStartCooldown = 10 * time.Second
-	// gitName is a clone's git folder, hooksName git's hooks folder in it, and claudeName the
-	// clone's Claude Code settings folder.
-	gitName    = ".git"
-	hooksName  = "hooks"
-	claudeName = ".claude"
+	gitName              = ".git"
+	hooksName            = "hooks"
+	claudeName           = ".claude"
 )
 
-// errNotAClone is a clone folder whose .git is not a git folder of its own.
 var errNotAClone = errors.New("not a clone of its own")
 
 // Deps are what the API reads and starts.
 type Deps struct {
-	// Settings are the settings now: the allowlist, the clones and where sessions open.
-	Settings func() settings.Settings
-	// Repos are the allowed repositories to offer under current (openwork.AllowedRepos over the
-	// repositories found on this machine); each is offered only when a start there would work.
-	Repos func(current settings.Settings) []string
-	// CloneFor is the local clone of a repository per current, false when there is none.
-	CloneFor func(repo string, current settings.Settings) (string, bool)
-	// CloneChecker is a check of clones for one request: it refuses a clone's real path a
-	// session may not start in (CheckClone over safefolder.CheckFor), with who runs Conn
-	// read once when it is made, however many clones it then checks.
+	Settings     func() settings.Settings
+	Repos        func(current settings.Settings) []string
+	CloneFor     func(repo string, current settings.Settings) (string, bool)
 	CloneChecker func() func(folder string) error
-	// OriginOf is the GitHub repository of a folder's origin, "" for none (origin.Reader.Of).
-	OriginOf func(folder string) string
-	// Resolve is a folder with every link followed (realpath.Resolve): the folder claude reports
-	// as its own, which History's archive row holds.
-	Resolve func(path string) string
-	// Open starts the session where the settings say, recorded as a History session.
-	Open launch.Opener
-	// Claude is the claude program as configured (CONN_CLAUDE).
-	Claude string
-	// Dry starts nothing: a start says what it would run.
-	Dry bool
-	// Room is how many sessions the host runs or is starting now, and the most it runs
-	// (pty.Host.Room).
-	Room func() pty.Room
-	// NewID is a fresh conversation id, a UUID (NewID).
-	NewID func() (string, error)
-	// Now is the time now, for the cooldown.
-	Now func() time.Time
-	// Cooldown refuses a second start in the same repository; 0 is defaultStartCooldown.
-	Cooldown time.Duration
+	OriginOf     func(folder string) string
+	Resolve      func(path string) string
+	Open         launch.Opener
+	Claude       string
+	Dry          bool
+	Room         func() pty.Room
+	NewID        func() (string, error)
+	Now          func() time.Time
+	Cooldown     time.Duration
 }
 
 // Reply is a handler's answer.
@@ -90,8 +56,7 @@ type Reply struct {
 	Body any
 }
 
-// Choices are what the page's form offers: the repositories a start may name, in allowlist order,
-// where sessions open, and whether this run is dry.
+// Choices are what the page's form offers.
 type Choices struct {
 	Repos []string `json:"repos"`
 	Where string   `json:"where"`
@@ -119,11 +84,9 @@ func refuse(code int, message string) *Reply {
 
 // API answers /api/sessions/new.
 type API struct {
-	deps  Deps
-	mutex sync.Mutex
-	// opening are the repositories a start is opening in now, by lowercase name.
-	opening map[string]bool
-	// openedAt is when a session last opened in each repository, within the cooldown.
+	deps     Deps
+	mutex    sync.Mutex
+	opening  map[string]bool
 	openedAt map[string]time.Time
 }
 
@@ -139,8 +102,7 @@ func New(deps Deps) *API {
 	}
 }
 
-// Choices are the repositories a start may name now: each offered one passes every check a start
-// makes of its repository.
+// Choices are the repositories a start may name now.
 func (a *API) Choices() Reply {
 	current := a.deps.Settings()
 	check := a.deps.CloneChecker()
@@ -198,8 +160,6 @@ func (a *API) Start(ctx context.Context, body *js.Object) (Reply, error) {
 	}
 
 	// Checked again right before the start, so a change since the first check starts nothing.
-	// From here to the program's chdir the path cannot change: no one but the person and root
-	// may change any folder on it (CheckClone).
 	if refused := a.cloneProblem(request.Repo, folder, check); refused != nil {
 		a.release(key, false)
 
@@ -212,11 +172,8 @@ func (a *API) Start(ctx context.Context, body *js.Object) (Reply, error) {
 	return Reply{Code: http.StatusOK, Body: startedOf(opened)}, nil
 }
 
-// startedOf is how an open went, as the page reads it.
 func startedOf(opened launch.Opened) Started {
 	if !opened.OK {
-		// A start with no line to paste (one holding a character that is not printable ASCII)
-		// leaves manualCommand out rather than sending an empty one.
 		var manual *string
 		if opened.ManualCommand != "" {
 			manual = &opened.ManualCommand
@@ -246,9 +203,6 @@ func startedOf(opened launch.Opened) Started {
 	}
 }
 
-// folderOf is the folder a session in repo runs in, or why there is none: repo is allowed and
-// has a clone, and the clone's real path (every link resolved first) is a folder a session may
-// start in (cloneProblem).
 func (a *API) folderOf(repo string, current settings.Settings,
 	check func(folder string) error,
 ) (string, *Reply) {
@@ -263,8 +217,6 @@ func (a *API) folderOf(repo string, current settings.Settings,
 			"No local clone of "+repo+": set a folder in Settings.")
 	}
 
-	// Resolve makes the path absolute, which can fail in an odd environment (no working folder):
-	// that is the environment's, so it is a refusal, not a panic.
 	folder := a.deps.Resolve(clone)
 	if !filepath.IsAbs(folder) {
 		return "", refuse(http.StatusConflict, "The clone of "+repo+" cannot be used: "+clone+
@@ -278,11 +230,7 @@ func (a *API) folderOf(repo string, current settings.Settings,
 	return folder, nil
 }
 
-// cloneProblem is why a session may not start in folder, the clone of repo, or nil: it passes
-// check (the request's CloneChecker), and its origin is repo.
-// Its origin is read last, once no one else can change the folder: the repository the allowlist
-// allowed must be the one the session starts in, whatever CloneFor's path pointed at before it
-// was resolved.
+// The origin is read last, once no one else can change the folder.
 func (a *API) cloneProblem(repo, folder string, check func(folder string) error) *Reply {
 	err := check(folder)
 	if err != nil {
@@ -307,14 +255,7 @@ func originOrNone(origin string) string {
 	return origin
 }
 
-// CheckClone returns every reason a session may not start in folder, a clone's real path, or
-// nil. The folder and every folder above it pass checkFolder (safefolder.Check: no link,
-// no folder another user may change), and so does its .git: a real folder, not a link, and not a
-// file pointing at a git folder elsewhere (a worktree's or a --separate-git-dir clone's), since
-// either would let the folder take its origin, and so its place on the allowlist, from
-// somewhere else. The session trusts what the clone's .claude and .git/hooks hold, so each that
-// exists passes checkFolder too. What is in them, and in .mcp.json or CLAUDE.md, is the
-// repository's own and is not checked.
+// CheckClone returns every reason a session may not start in folder, a clone's real path, or nil.
 func CheckClone(folder string, checkFolder func(folder string) error) error {
 	problems := []error{checkFolder(folder)}
 
@@ -340,7 +281,6 @@ func CheckClone(folder string, checkFolder func(folder string) error) error {
 	return joinOnce(problems)
 }
 
-// checkIfThere is checkFolder of path when something is at path, and nil when nothing is.
 func checkIfThere(path string, checkFolder func(folder string) error) error {
 	_, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -350,8 +290,6 @@ func checkIfThere(path string, checkFolder func(folder string) error) error {
 	return checkFolder(path)
 }
 
-// joinOnce joins problems, each said once: the folders above a clone's own folders are checked
-// with each of them, and a problem there is one problem.
 func joinOnce(problems []error) error {
 	said := map[string]bool{}
 	kept := []error{}
@@ -370,7 +308,6 @@ func joinOnce(problems []error) error {
 	return errors.Join(kept...)
 }
 
-// flatten is the problems an errors.Join holds, or err alone, or none for nil.
 func flatten(err error) []error {
 	if err == nil {
 		return nil
@@ -384,11 +321,7 @@ func flatten(err error) []error {
 	return joined.Unwrap()
 }
 
-// claim marks a start in the repository keyed key as opening, or refuses it: one is opening or
-// opened within the cooldown, or, for a session inside Conn, the host runs (or is starting) as
-// many as it may. The check and the mark are one step, so two presses at once open one session.
-// Two starts in different repositories at once can still both pass the host's count: the host's
-// own Start then refuses the one past its limit, and the reply says so.
+// The check and the mark are one step, so two presses at once open one session.
 func (a *API) claim(key, repo, where string) *Reply {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
@@ -419,7 +352,6 @@ func (a *API) claim(key, repo, where string) *Reply {
 	return nil
 }
 
-// release ends the start in the repository keyed key; one that opened starts the cooldown.
 func (a *API) release(key string, opened bool) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()

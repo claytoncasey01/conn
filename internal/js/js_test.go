@@ -142,7 +142,6 @@ func TestANilObjectIsEmpty(t *testing.T) {
 func TestNumberAsJavaScriptPrintsIt(t *testing.T) {
 	t.Parallel()
 
-	// Variables, not constants: Go adds constants exactly, and 0.1 + 0.2 must round.
 	first, second := 0.1, 0.2
 
 	tests := []struct {
@@ -180,7 +179,6 @@ func TestTrimIsJavaScriptsTrim(t *testing.T) {
 		{"\u00a0a\ufeff", "a"},
 		{"\u2028a\u2029", "a"},
 		{"\u3000\u2000a\u200a", "a"},
-		// NEL is not JavaScript whitespace, nor is a zero-width space.
 		{"\u0085a", "\u0085a"},
 		{"\u200ba", "\u200ba"},
 	}

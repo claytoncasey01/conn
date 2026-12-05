@@ -7,7 +7,6 @@
   import ReplyBox from './ReplyBox.svelte'
   import type { SessionSummary, SessionTeam } from './types.ts'
 
-  /** archived: a History entry, which can be neither replied to nor stopped; reply false: the page answers the session itself (its NEEDS INPUT panel) */
   let { s, archived = false, reply = true }: { s: SessionSummary & { team?: SessionTeam | null }; archived?: boolean; reply?: boolean } = $props()
 </script>
 
@@ -36,11 +35,9 @@
   {/if}
   <span style="flex: 1"></span>
   {#if s.branch}<span style="color: color-mix(in oklab, var(--mu) 85%, var(--panel))">⎇ {s.branch}</span>{/if}
-  <!-- Keyed by session: the tab strip and notification clicks switch sessions without remounting this footer, and a
-       draft typed for one session (or a stop confirmation) must not carry over to the next. -->
+  <!-- Keyed by session: a draft or stop confirmation must not carry over to the next. -->
   {#if !archived}
     {#key s.id}
-      <!-- hidden, not unmounted, while the panel answers: a draft typed here survives -->
       <div style="display: {reply ? 'contents' : 'none'}"><ReplyBox {s} /></div>
       <StopSession id={s.id} name={s.name} busy={s.status !== 'idle'} ended={endedHosted(s)} />
     {/key}

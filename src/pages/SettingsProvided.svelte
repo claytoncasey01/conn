@@ -1,7 +1,4 @@
 <script lang="ts">
-  // The agents and skills conn provides. Agents are linked into Claude Code's folder when the server starts; a skill is linked only
-  // when INSTALL is pressed here, and REMOVE takes only conn's own link away. The state is read from the disk by the server each
-  // time; this block keeps nothing but the last answer.
   import { onMount } from 'svelte'
   import { plainText } from '../lib/ask.ts'
   import { changeSkill, loadProvided, type ProvidedRow, type ProvidedView } from '../lib/providedApi.ts'
@@ -82,7 +79,6 @@
 {/if}
 
 <style>
-  /* Tokens only, so the block reads in every theme */
   h2 {
     margin: 0 0 4px;
     font-size: 15px;

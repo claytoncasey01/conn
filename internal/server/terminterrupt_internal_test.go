@@ -7,8 +7,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// TestALateReleaseKeepsALaterClaim: a press whose write outlasted the window gives back only its
-// own claim, never the claim a later press made in its place.
 func TestALateReleaseKeepsALaterClaim(t *testing.T) {
 	t.Parallel()
 

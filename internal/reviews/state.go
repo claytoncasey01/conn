@@ -1,8 +1,4 @@
-// Package reviews is the Reviews tab: the pull requests the chosen review sources list (GitHub
-// asking for my review, a post in a chosen Slack channel, a Slack DM, or every open PR of an
-// allowed repo), the state each is in, the REVIEW press that opens a review session in a
-// worktree of its own, and the closing of those sessions once they are done. What Conn itself
-// remembers is kept in reviews.json; everything else is read again from GitHub and Slack.
+// Package reviews is the Reviews tab: review sources, states and review sessions.
 package reviews
 
 import (
@@ -23,7 +19,6 @@ const (
 	StateDone      = "done"
 )
 
-// The review states GitHub reports.
 const (
 	reviewApproved  = "APPROVED"
 	reviewPending   = "PENDING"
@@ -37,61 +32,47 @@ const (
 	endedGone   = "gone"
 )
 
-// How the author asked again.
 const (
 	askedGitHub = "github"
 	askedSlack  = "slack"
 )
 
-// endedKeepMs is how long a merged or closed PR stays in the list.
 const endedKeepMs = 24 * 3_600_000
 
 // Review is one review on a PR; the caller passes only the latest per author.
 type Review struct {
-	Author string `json:"author"`
-	// State is APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED or PENDING.
-	State string `json:"state"`
-	// Commit is the commit the review was made on.
+	Author      string  `json:"author"`
+	State       string  `json:"state"`
 	Commit      string  `json:"commit"`
 	SubmittedAt float64 `json:"submittedAt"`
 }
 
 // PR is what GitHub says about one pull request.
 type PR struct {
-	// Repo is `owner/repo` as GitHub reports it (its casing, for display; keys use it
-	// lowercased).
-	Repo        string  `json:"repo"`
-	Number      int64   `json:"number"`
-	Title       string  `json:"title"`
-	Author      string  `json:"author"`
-	AuthorIsBot bool    `json:"authorIsBot"`
-	URL         string  `json:"url"`
-	BaseRef     string  `json:"baseRef"`
-	HeadSha     string  `json:"headSha"`
-	IsDraft     bool    `json:"isDraft"`
-	CreatedAt   float64 `json:"createdAt"`
-	UpdatedAt   float64 `json:"updatedAt"`
-	// Checks is passing, failing, pending or none.
-	Checks string `json:"checks"`
-	// Requested are the logins of the users (not teams) whose review is requested.
-	Requested []string `json:"requested"`
-	Reviews   []Review `json:"reviews"`
-	// Ended is merged or closed; nil while it is open.
-	Ended   *string  `json:"ended"`
-	EndedAt *float64 `json:"endedAt"`
+	Repo        string   `json:"repo"`
+	Number      int64    `json:"number"`
+	Title       string   `json:"title"`
+	Author      string   `json:"author"`
+	AuthorIsBot bool     `json:"authorIsBot"`
+	URL         string   `json:"url"`
+	BaseRef     string   `json:"baseRef"`
+	HeadSha     string   `json:"headSha"`
+	IsDraft     bool     `json:"isDraft"`
+	CreatedAt   float64  `json:"createdAt"`
+	UpdatedAt   float64  `json:"updatedAt"`
+	Checks      string   `json:"checks"`
+	Requested   []string `json:"requested"`
+	Reviews     []Review `json:"reviews"`
+	Ended       *string  `json:"ended"`
+	EndedAt     *float64 `json:"endedAt"`
 }
 
 // Sources are the review sources that are on; a PR is listed only when one of them lists it.
 type Sources struct {
-	// Requested is "Requests me".
 	Requested bool
-	// Channels are the chosen channels while Slack is on; nil when the channel source is off
-	// (Slack off, or no channel).
-	Channels []string
-	// DMs is whether the DM scan's finds count (Slack on and the DM switch on).
-	DMs bool
-	// AllOpen is "every open non-draft PR".
-	AllOpen bool
+	Channels  []string
+	DMs       bool
+	AllOpen   bool
 }
 
 // RowSession is the live review session of a row.
@@ -102,38 +83,28 @@ type RowSession struct {
 
 // DeriveContext is what a row is derived against besides the PR and its record.
 type DeriveContext struct {
-	// Me is the reviewer's GitHub login.
-	Me string
-	// Sources are the sources that are on: nothing is listed because of one that is off.
+	Me      string
 	Sources Sources
-	// Session is the live review session for this PR, if any.
 	Session *RowSession
 	Now     float64
-	// ReadAt is when the read of GitHub that pull came from started: a review Conn posted then
-	// or since is not in it.
-	ReadAt float64
+	ReadAt  float64
 }
 
 // Row is one PR as the Reviews tab lists it.
 type Row struct {
-	// Key is `owner/repo#number`, lowercase.
-	Key  string `json:"key"`
-	Repo string `json:"repo"`
-	// NoClone says why REVIEW cannot start here: there is no local clone of the repo.
-	NoClone *string `json:"noClone"`
-	Number  int64   `json:"number"`
-	Title   string  `json:"title"`
-	Author  string  `json:"author"`
-	URL     string  `json:"url"`
-	BaseRef string  `json:"baseRef"`
-	State   string  `json:"state"`
-	// ReAsked is how the author asked again (state rereview): github or slack.
-	ReAsked *string `json:"reAsked"`
-	// Updated is that the head moved past the commit reviewed.
-	Updated  bool    `json:"updated"`
-	SlackURL *string `json:"slackUrl"`
-	DMURL    *string `json:"dmUrl"`
-	// InChannel is false when only "every open PR" lists it while the channel scan is on.
+	Key       string      `json:"key"`
+	Repo      string      `json:"repo"`
+	NoClone   *string     `json:"noClone"`
+	Number    int64       `json:"number"`
+	Title     string      `json:"title"`
+	Author    string      `json:"author"`
+	URL       string      `json:"url"`
+	BaseRef   string      `json:"baseRef"`
+	State     string      `json:"state"`
+	ReAsked   *string     `json:"reAsked"`
+	Updated   bool        `json:"updated"`
+	SlackURL  *string     `json:"slackUrl"`
+	DMURL     *string     `json:"dmUrl"`
 	InChannel bool        `json:"inChannel"`
 	Checks    string      `json:"checks"`
 	CreatedAt float64     `json:"createdAt"`
@@ -141,26 +112,20 @@ type Row struct {
 	Ended     *string     `json:"ended"`
 	Session   *RowSession `json:"session"`
 	Launches  int         `json:"launches"`
-	// Draft is the review the session left for the person to post; nil when none is shown.
-	Draft *DraftView `json:"draft"`
-	// Stale is that a pattern covering this repo could not be searched at the last poll.
-	Stale bool `json:"stale,omitempty"`
+	Draft     *DraftView  `json:"draft"`
+	Stale     bool        `json:"stale,omitempty"`
 }
 
-// same compares two names (logins, repos) whatever their case, by their lowercase forms:
-// strings.EqualFold also folds letters lowercasing leaves apart (ſ and s).
 func same(first, second string) bool {
 	lower := strings.ToLower(first)
 
 	return lower == strings.ToLower(second)
 }
 
-// keyOf is the key of a PR whose repo and number came from GitHub.
 func keyOf(repo string, number int64) string {
 	return strings.ToLower(repo) + "#" + strconv.FormatInt(number, 10)
 }
 
-// mine is my latest review that is not an unsent draft, or nil.
 func mine(pr *PR, me string) *Review {
 	for index := range pr.Reviews {
 		review := &pr.Reviews[index]
@@ -182,8 +147,6 @@ func requestsMe(pr *PR, me string) bool {
 	return slices.ContainsFunc(pr.Requested, func(login string) bool { return same(login, me) })
 }
 
-// listed is what lists a PR, source by source: GitHub asking me (now, or before my review
-// dropped the request), a post in a chosen channel, a DM.
 type listed struct {
 	byRequest bool
 	post      *SlackPost
@@ -236,8 +199,6 @@ func (l listed) any(allOpen bool) bool {
 	return allOpen
 }
 
-// shownEnded is whether a PR that is not open is still listed: tracked, and ended within the day.
-// One that is open is listed unless it is a draft.
 func shownEnded(pull *PR, tracking *Entry, latest *Review, now float64) bool {
 	if pull.Ended == nil {
 		return !pull.IsDraft
@@ -267,7 +228,6 @@ func shownEnded(pull *PR, tracking *Entry, latest *Review, now float64) bool {
 	return now-*pull.EndedAt < endedKeepMs
 }
 
-// headMoved is whether an open PR's head is past the commit my latest review was on.
 func headMoved(pull *PR, latest *Review) bool {
 	if pull.Ended != nil {
 		return false
@@ -280,14 +240,12 @@ func headMoved(pull *PR, latest *Review) bool {
 	return latest.Commit != pull.HeadSha
 }
 
-// DeriveRow is whether a PR is listed, and in which state; nil when it is not listed. Pure: the
-// clock comes in as ctx.Now.
+// DeriveRow is whether a PR is listed, and in which state; nil when it is not listed.
 func DeriveRow(pull *PR, tracking *Entry, ctx *DeriveContext, key string) *Row {
 	if same(pull.Author, ctx.Me) {
 		return nil
 	}
 
-	// A pending review is an unsent draft, not a review.
 	latest := mine(pull, ctx.Me)
 	listing := listedBy(pull, tracking, ctx)
 
@@ -319,8 +277,6 @@ func DeriveRow(pull *PR, tracking *Entry, ctx *DeriveContext, key string) *Row {
 		row.DMURL = &listing.dm.Permalink
 	}
 
-	// Listed by "every open PR" alone while the channel source is on: tagged, since nobody asked
-	// for it in a channel. Silent with Slack off.
 	row.InChannel = ctx.Sources.Channels == nil
 	if listing.byRequest {
 		row.InChannel = true
@@ -337,7 +293,6 @@ func DeriveRow(pull *PR, tracking *Entry, ctx *DeriveContext, key string) *Row {
 	return row
 }
 
-// stateOf is a listed PR's state and how it was asked again.
 func stateOf(
 	pull *PR, tracking *Entry, ctx *DeriveContext, latest *Review, listing listed,
 ) (string, *string) {
@@ -345,7 +300,6 @@ func stateOf(
 		return StateDone, nil
 	}
 
-	// A draft waiting to be posted is news while its session is still open and idle.
 	if waitsForPost(tracking) {
 		return StateReady, nil
 	}
@@ -354,8 +308,6 @@ func stateOf(
 		return StateReviewing, nil
 	}
 
-	// The review Conn posted is my latest one before a poll reads it back: the request the
-	// earlier read held is the one it answered.
 	if sent := postedUnread(tracking, ctx); sent != nil {
 		return reviewedState(tracking, listing, sent)
 	}
@@ -364,8 +316,6 @@ func stateOf(
 		return StateNew, nil
 	}
 
-	// GitHub drops a reviewer's request once they review, so a request naming me beside my own
-	// latest review is a new one: even after an approval.
 	if requestsMe(pull, ctx.Me) {
 		asked := askedGitHub
 
@@ -375,12 +325,8 @@ func stateOf(
 	return reviewedState(tracking, listing, latest)
 }
 
-// reviewedState is the state of a PR asked of me no more on GitHub, by my latest review: an
-// approval is done, anything else waits unless a later post or DM asks again.
 func reviewedState(tracking *Entry, listing listed, latest *Review) (string, *string) {
 	if latest.State != reviewApproved {
-		// A later DM asks like a later post in the thread does (each only while its source is
-		// on).
 		if askedSince(tracking, listing, latest.SubmittedAt) {
 			asked := askedSlack
 
@@ -395,21 +341,16 @@ func reviewedState(tracking *Entry, listing listed, latest *Review) (string, *st
 	return StateWaiting, nil
 }
 
-// postedUnread is my review as Conn posted it, while the read of the PR started before the post:
-// GitHub has it, what was read does not show it yet. Nil when the row's draft was not posted,
-// was posted before that read, or its verdict was not kept.
 func postedUnread(tracking *Entry, ctx *DeriveContext) *Review {
 	launch := draftLaunch(tracking)
 	if launch == nil {
 		return nil
 	}
 
-	// A launch with only problems has no draft.
 	if !liveDraft(launch) {
 		return nil
 	}
 
-	// A live draft has one: liveDraft checked it.
 	draft := launch.Draft
 	if anyOf(draft.PostedAt == nil, draft.PostedVerdict == nil) {
 		return nil
@@ -449,7 +390,6 @@ func askedSince(tracking *Entry, listing listed, since float64) bool {
 	return false
 }
 
-// stateOrder is the order states are listed in.
 func stateOrder(state string) float64 {
 	order := []string{
 		StateRereview, StateReady, StateNew, StateReviewing, StateWaiting, StateDone,
@@ -458,8 +398,7 @@ func stateOrder(state string) float64 {
 	return float64(slices.Index(order, state))
 }
 
-// SortRows is re-reviews first, then ready, new, reviewing, waiting, done; the most recently
-// updated first within a state. Stable, as JavaScript's sort is.
+// SortRows is re-reviews first, then ready, new, reviewing, waiting, done.
 func SortRows(rows []*Row) []*Row {
 	sorted := slices.Clone(rows)
 

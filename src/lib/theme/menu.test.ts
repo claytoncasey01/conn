@@ -66,7 +66,6 @@ test('row keys are unique even when the server lists one source and id twice (tw
   const m = menuModel([ok('default'), a, b, bad('_limit', 'user', 'limit')], 'default')
   const keys = m.themes.map((t) => t.key)
   assert.equal(new Set(keys).size, keys.length)
-  // the first of a kind keeps the plain source:id key
   assert.deepEqual(keys.slice(0, 2), ['builtin:default', `user:${'a'.repeat(40)}...`])
 })
 
@@ -93,9 +92,7 @@ for (const order of ['builtin first', 'user first'] as const) {
     assert.equal(dis.hint, 'duplicates a built-in id')
     assert.equal(sel.active, true)
     assert.equal(dis.active, false)
-    // the controls follow the built-in's manifest, not the rejected entry
     assert.equal(m.accent, 'free')
-    // (source, id) is unique, so a keyed list never sees a duplicate key
     assert.equal(new Set(m.themes.map((t) => t.key)).size, m.themes.length)
     assert.deepEqual(m.themes.map((t) => t.key).sort(), ['builtin:default', 'user:default'])
   })
@@ -156,7 +153,6 @@ test('needsReview: the active user theme whose CSS is not the accepted hash is t
   const row = needsReview(menuModel(list, 'mine'), list, { mine: 'aaa' })
   assert.equal(row?.key, 'user:mine')
   assert.equal(row?.cssSha256, 'bbb')
-  // never accepted at all (storage cleared) asks the same way
   assert.equal(needsReview(menuModel(list, 'mine'), list, {})?.key, 'user:mine')
 })
 
@@ -166,7 +162,6 @@ test('needsReview: nothing to review when the hash is accepted, the theme is not
   assert.equal(needsReview(menuModel(list, 'default'), list, {}), null)
   assert.equal(needsReview(menuModel(list, 'neon'), list, {}), null)
   assert.equal(needsReview(menuModel(list, 'gone'), list, {}), null)
-  // a user theme without CSS never asks
   const plain = [ok('default'), css('mine', null)]
   assert.equal(needsReview(menuModel(plain, 'mine'), plain, {}), null)
 })
@@ -195,10 +190,8 @@ test('pinNote: says what the link shows and what a change does, or nothing when 
     note({ id: 'matrix', mode: 'dark' }, 'Matrix', 'dark'),
     'The link you opened shows Matrix in dark mode. Changing a setting here goes back to your saved choice, Default in light mode.',
   )
-  // a pin that equals what is saved changes nothing, so there is nothing to explain
   assert.equal(note({ id: 'default' }, 'Default', 'light'), null)
   assert.equal(note({ mode: 'light' }, 'Default', 'light'), null)
-  // one key that differs is enough; the one that matches is not named
   assert.equal(
     note({ id: 'default', mode: 'dark' }, 'Default', 'dark'),
     'The link you opened shows dark mode. Changing a setting here goes back to your saved mode, light.',

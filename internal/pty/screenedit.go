@@ -1,14 +1,11 @@
 package pty
 
-// The parts of the screen ED and EL erase.
 const (
 	eraseToEnd   = 0
 	eraseToStart = 1
 	eraseAll     = 2
 )
 
-// eraseDisplay is ED: from the cursor to the end, from the start to the cursor, or everything.
-// ED 3 erases scrollback, which the screen has none of.
 func (s *Screen) eraseDisplay(part int) {
 	rows := s.shown().rows
 	row, column := s.cursor.row, s.cursor.column
@@ -31,7 +28,6 @@ func (s *Screen) eraseDisplay(part int) {
 	}
 }
 
-// eraseLine is EL: the cursor's line from the cursor, up to the cursor, or all of it.
 func (s *Screen) eraseLine(part int) {
 	row := s.cursorLine()
 
@@ -45,14 +41,11 @@ func (s *Screen) eraseLine(part int) {
 	}
 }
 
-// eraseCharacters is ECH: count cells from the cursor blanked, at most to the end of the line.
 func (s *Screen) eraseCharacters(count int) {
 	column := s.cursor.column
 	s.eraseCells(s.cursorLine(), column, min(column+count, s.columns))
 }
 
-// insertCharacters is ICH: count blanks at the cursor, the rest of the line moving right and
-// falling off its end.
 func (s *Screen) insertCharacters(count int) {
 	row := s.cursorLine()
 	if !row.written {
@@ -71,8 +64,6 @@ func (s *Screen) insertCharacters(count int) {
 	s.repairAt(row.cells, s.columns)
 }
 
-// deleteCharacters is DCH: count cells at the cursor removed, the rest of the line moving left
-// and blanks coming in at its end.
 func (s *Screen) deleteCharacters(count int) {
 	row := s.cursorLine()
 	if !row.written {
@@ -89,8 +80,6 @@ func (s *Screen) deleteCharacters(count int) {
 	s.repairAt(row.cells, s.columns-count)
 }
 
-// insertLines is IL: count blank lines at the cursor's row, inside the region only, the lines
-// below moving down and falling off the region's bottom.
 func (s *Screen) insertLines(count int) {
 	if !s.inRegion() {
 		return
@@ -100,8 +89,6 @@ func (s *Screen) insertLines(count int) {
 	s.moveTo(s.cursor.row, 0)
 }
 
-// deleteLines is DL: count lines at the cursor's row removed, inside the region only, blank
-// lines coming in at the region's bottom.
 func (s *Screen) deleteLines(count int) {
 	if !s.inRegion() {
 		return
@@ -119,8 +106,6 @@ func (s *Screen) inRegion() bool {
 	return s.cursor.row <= s.bottom
 }
 
-// repeat is REP: the last character printed, count more times, at most a line's worth of
-// cells, so a huge count costs no more than one line of text. The cells are filled directly.
 func (s *Screen) repeat(count int) {
 	char := s.lastPrinted
 	if char == cellEmpty {
@@ -141,9 +126,6 @@ func (s *Screen) repeat(count int) {
 	}
 }
 
-// fillAhead draws char, width cells wide, at most count times from the cursor to the end of its
-// line, moves the cursor past them, and returns how many are left to draw on the next line. With
-// autowrap off, the rest would all land on the line's last place, so none are left.
 func (s *Screen) fillAhead(char rune, width, count int) int {
 	if s.cursor.wrapPending {
 		s.wrap()
@@ -171,7 +153,6 @@ func (s *Screen) fillAhead(char rune, width, count int) int {
 	return count - drawn
 }
 
-// drawnAs is char as the cursor draws it: a blank while text is concealed.
 func (s *Screen) drawnAs(char rune) rune {
 	if s.cursor.concealed {
 		return ' '
@@ -180,7 +161,6 @@ func (s *Screen) drawnAs(char rune) rune {
 	return char
 }
 
-// fillWide draws count wide characters from start, as blanks while text is concealed.
 func (s *Screen) fillWide(row *line, start, count int, char rune) {
 	if s.cursor.concealed {
 		s.fill(row, start, start+count*wideWidth, ' ')

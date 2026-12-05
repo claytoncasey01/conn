@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// TestAFolderIsOursOnlyWhenEveryFactSaysSo: a link, something other than a folder, or a folder
-// another user owns is refused, each for its own reason.
 func TestAFolderIsOursOnlyWhenEveryFactSaysSo(t *testing.T) {
 	t.Parallel()
 
@@ -37,9 +35,6 @@ func TestAFolderIsOursOnlyWhenEveryFactSaysSo(t *testing.T) {
 	}
 }
 
-// TestTheFolderIsHeldByItsDescriptor: the steps after the folder's first look work on the folder
-// they opened, never on a path looked up again, so a link put in its place meanwhile is refused
-// by those steps on their own: the folder's open, a write and a read.
 func TestTheFolderIsHeldByItsDescriptor(t *testing.T) {
 	t.Parallel()
 
@@ -77,8 +72,6 @@ func TestTheFolderIsHeldByItsDescriptor(t *testing.T) {
 	}
 }
 
-// TestAFileInTheFolderIsOpenedOnlyIfItIsNoLink: a link at the file is refused, a missing file
-// says it does not exist, and a regular file opens.
 func TestAFileInTheFolderIsOpenedOnlyIfItIsNoLink(t *testing.T) {
 	t.Parallel()
 
@@ -117,9 +110,6 @@ func TestAFileInTheFolderIsOpenedOnlyIfItIsNoLink(t *testing.T) {
 	_ = file.Close()
 }
 
-// TestAFileIsRemovedOnlyThroughAFolderOfOurOwn: a file or a link in the folder is removed (what
-// the link points to is kept), a missing one is nothing to do, and a folder that is a link is
-// refused with nothing removed where it points.
 func TestAFileIsRemovedOnlyThroughAFolderOfOurOwn(t *testing.T) {
 	t.Parallel()
 
@@ -176,8 +166,6 @@ func mustWrite(t *testing.T, path, content string) {
 	}
 }
 
-// TestAFolderAnotherUserOwnsIsRefusedByItsDescriptor: / belongs to root, so the descriptor's own
-// owner check is what refuses it, before any write or read is tried there.
 func TestAFolderAnotherUserOwnsIsRefusedByItsDescriptor(t *testing.T) {
 	t.Parallel()
 
@@ -201,8 +189,6 @@ func TestAFolderAnotherUserOwnsIsRefusedByItsDescriptor(t *testing.T) {
 	}
 }
 
-// TestAFolderAtTheNameIsLeftAndIsNoError: a folder at the name (a branch can commit one) is left
-// as it is, and is no error: failing on it would fail every launch.
 func TestAFolderAtTheNameIsLeftAndIsNoError(t *testing.T) {
 	t.Parallel()
 

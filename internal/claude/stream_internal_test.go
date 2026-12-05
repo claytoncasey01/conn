@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// readAll feeds lines to a stream and returns it.
 func readAll(opts Opts, lines ...string) *stream {
 	reading := &stream{opts: opts, final: nil}
 	for _, line := range lines {

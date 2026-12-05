@@ -16,19 +16,16 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// Exit codes the fake reports for each way it ends.
 const (
 	fakeTerminatedCode = 143
 	fakeKilledCode     = 137
 )
 
-// Signal names the fake records, in the order it got them.
 const (
 	signalTerminate = "terminate"
 	signalKill      = "kill"
 )
 
-// waitLimit bounds every wait in these tests, and waitPoll is how often a poll looks.
 const (
 	waitLimit = 5 * time.Second
 	waitPoll  = 5 * time.Millisecond
@@ -36,52 +33,32 @@ const (
 
 var errFakeClosed = errors.New("the fake terminal is closed")
 
-// killOutcome is what a fake's group looks like after it ends.
 type killOutcome int
 
 const (
-	// killClears leaves no member.
 	killClears killOutcome = iota
-	// killLeavesUnreachable leaves members no signal can reach, for good.
 	killLeavesUnreachable
-	// killLeavesUnreachableBriefly leaves them for unreachableLooks looks, then none.
 	killLeavesUnreachableBriefly
 )
 
-// unreachableLooks is how many looks a briefly unreachable group answers EPERM to.
 const unreachableLooks = 3
 
-// fakeProcess is a scripted program on a terminal: a test feeds its output, reads what was
-// written to it, and ends it.
 type fakeProcess struct {
-	pid             int
-	ignoreTerminate bool
-	// orphans keeps the program's group alive after it exits by itself, as a child it started
-	// that ignores the hang-up would.
-	orphans bool
-	// writeGate, when set, holds every Write until the test sends on it or closes it.
-	writeGate chan struct{}
-	// resizeErr, when set, is what every Resize fails with.
-	resizeErr error
-	// writeErr, when set, is what every Write fails with.
-	writeErr error
-	// cut, when above zero, is how many bytes the next Write takes before it fails as a
-	// terminal's write deadline does; duringCut, when set, runs inside that Write before it
-	// returns. Both guarded by mu.
-	cut       int
-	duringCut func()
-	// afterKill is what the group looks like once it has ended: gone, or members no signal can
-	// reach (EPERM), for good or for unreachableAnswers more looks.
+	pid                int
+	ignoreTerminate    bool
+	orphans            bool
+	writeGate          chan struct{}
+	resizeErr          error
+	writeErr           error
+	cut                int
+	duringCut          func()
 	afterKill          killOutcome
 	unreachableAnswers atomic.Int32
 	reused             atomic.Bool
-	// emptied says the group's last members have gone since, on their own.
-	emptied atomic.Bool
-	// background, when set, says another group has the terminal; lineMode that the terminal
-	// reads whole lines; keyboardErr, when set, is what looking at the terminal fails with.
-	background  atomic.Bool
-	lineMode    atomic.Bool
-	keyboardErr error
+	emptied            atomic.Bool
+	background         atomic.Bool
+	lineMode           atomic.Bool
+	keyboardErr        error
 
 	output    chan []byte
 	closed    chan struct{}
@@ -148,7 +125,6 @@ func (f *fakeProcess) Write(data []byte) (int, error) {
 		f.written = append(f.written, data[:taken]...)
 		during := f.duringCut
 
-		// What the program does while the write waits for it, before the write returns.
 		if during != nil {
 			f.mu.Unlock()
 			during()
@@ -244,7 +220,6 @@ func (f *fakeProcess) Keyboard() (pty.Keyboard, error) {
 	return pty.Keyboard{Foreground: !f.background.Load(), LineMode: f.lineMode.Load()}, nil
 }
 
-// cutNextWrite makes the next Write take only count bytes, then fail as a write deadline does.
 func (f *fakeProcess) cutNextWrite(count int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -252,12 +227,8 @@ func (f *fakeProcess) cutNextWrite(count int) {
 	f.cut = count
 }
 
-// reuse makes the group's number look taken again, as a new program that a reused pid made a
-// group leader would.
 func (f *fakeProcess) reuse() { f.reused.Store(true) }
 
-// empty makes the group's last members go on their own, as members no signal reached do once
-// they end.
 func (f *fakeProcess) empty() { f.emptied.Store(true) }
 
 func (f *fakeProcess) record(signal string) {
@@ -267,7 +238,6 @@ func (f *fakeProcess) record(signal string) {
 	f.signals = append(f.signals, signal)
 }
 
-// exit ends the program with code; the first call wins.
 func (f *fakeProcess) exit(code int) {
 	f.exitOnce.Do(func() {
 		f.mu.Lock()
@@ -277,7 +247,6 @@ func (f *fakeProcess) exit(code int) {
 	})
 }
 
-// endGroup ends every process left in the program's group.
 func (f *fakeProcess) endGroup() {
 	f.groupOnce.Do(func() { close(f.groupGone) })
 }
@@ -293,7 +262,6 @@ func (f *fakeProcess) finish(code int) {
 	close(f.output)
 }
 
-// mostWritersAtOnce is how many Writes were ever in the program at the same time.
 func (f *fakeProcess) mostWritersAtOnce() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -322,8 +290,6 @@ func (f *fakeProcess) sizesSoFar() []pty.Size {
 	return slices.Clone(f.sizes)
 }
 
-// feed hands the host one chunk of output, failing the test if the host's reader does not take it
-// in time: the reader must never block.
 func (f *fakeProcess) feed(t *testing.T, chunk []byte) {
 	t.Helper()
 
@@ -337,7 +303,6 @@ func (f *fakeProcess) feed(t *testing.T, chunk []byte) {
 	}
 }
 
-// fakes is a Spawner that starts fakeProcesses and keeps them for the test.
 type fakes struct {
 	ignoreTerminate bool
 	orphans         bool
@@ -345,13 +310,10 @@ type fakes struct {
 	resizeErr       error
 	writeErr        error
 	afterKill       killOutcome
-	// pid, when set, is every process's id.
-	pid int
-	// spawning, when set, gets a value once a spawn has begun, and the spawn then waits for
-	// release to be closed.
-	spawning chan struct{}
-	release  chan struct{}
-	err      error
+	pid             int
+	spawning        chan struct{}
+	release         chan struct{}
+	err             error
 
 	mu      sync.Mutex
 	started []*fakeProcess
@@ -398,7 +360,6 @@ func (f *fakes) spawn(spec pty.Spec) (pty.Process, error) {
 	return process, nil
 }
 
-// last is the process the latest Start made.
 func (f *fakes) last(t *testing.T) *fakeProcess {
 	t.Helper()
 
@@ -425,7 +386,6 @@ func (f *fakes) lastSpec(t *testing.T) pty.Spec {
 	return f.specs[len(f.specs)-1]
 }
 
-// testSpec is a valid Spec for the fake.
 func testSpec(t *testing.T) pty.Spec {
 	t.Helper()
 
@@ -437,7 +397,6 @@ func testSpec(t *testing.T) pty.Spec {
 	}
 }
 
-// newFakeHost is a Host over fakes with limits.
 func newFakeHost(t *testing.T, limits pty.Limits) (*pty.Host, *fakes) {
 	t.Helper()
 
@@ -449,7 +408,6 @@ func newFakeHost(t *testing.T, limits pty.Limits) (*pty.Host, *fakes) {
 	return host, spawner
 }
 
-// info is the session's entry in Live.
 func info(t *testing.T, host *pty.Host, sessionID pty.ID) (pty.Info, bool) {
 	t.Helper()
 
@@ -462,14 +420,12 @@ func info(t *testing.T, host *pty.Host, sessionID pty.ID) (pty.Info, bool) {
 	return pty.Info{}, false
 }
 
-// waitEnded waits until the session has ended and returns its entry.
 func waitEnded(t *testing.T, host *pty.Host, sessionID pty.ID) pty.Info {
 	t.Helper()
 
 	return waitEndedWithin(t, host, sessionID, waitLimit)
 }
 
-// waitEndedWithin is waitEnded for at most limit.
 func waitEndedWithin(
 	t *testing.T, host *pty.Host, sessionID pty.ID, limit time.Duration,
 ) pty.Info {
@@ -495,7 +451,6 @@ func waitEndedWithin(
 	return pty.Info{}
 }
 
-// receive is the next chunk on output, or fails the test.
 func receive(t *testing.T, output <-chan []byte) []byte {
 	t.Helper()
 
@@ -516,7 +471,6 @@ func receive(t *testing.T, output <-chan []byte) []byte {
 	return nil
 }
 
-// drainUntilClosed reads output until it closes, and returns everything read.
 func drainUntilClosed(t *testing.T, output <-chan []byte) []byte {
 	t.Helper()
 

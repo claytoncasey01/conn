@@ -1,8 +1,5 @@
 package reviews_test
 
-// Fix round 1, continued: saves that change nothing, the sweep's clone, a file that cannot be
-// written over, a scan's reads hitting the rate limit, and records that age out.
-
 import (
 	"os"
 	"path/filepath"
@@ -15,7 +12,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// cCounts are how many polls and channel scans ran.
 func cCounts(fakes *world) [2]int {
 	return [2]int{fakes.snapshotCalls().list, cScans(fakes)}
 }
@@ -44,7 +40,6 @@ func TestOrchCSaveThatChangesNothingReadStartsNeitherPollNorScan(t *testing.T) {
 	cIs(t, "a channel starts both", cCounts(fakes), [2]int{before[0] + 1, before[1] + 1})
 }
 
-// cStatusCall and cRemoveCall are the sweep's git calls for a worktree made from clone.
 func cStatusCall(worktree string) gitCall {
 	return gitCall{args: []string{"status", "--porcelain"}, dir: worktree, timeout: cGitLimit}
 }
@@ -53,7 +48,6 @@ func cRemoveCall(worktree string) gitCall {
 	return gitCall{args: []string{"worktree", "remove", worktree}, dir: cClone, timeout: cGitLimit}
 }
 
-// cGitLines are git calls as text, to compare.
 func cGitLines(calls []gitCall) []string {
 	lines := make([]string, 0, len(calls))
 	for _, call := range calls {
@@ -103,7 +97,6 @@ func TestOrchCChannelScanErrorIsNotShownOnceNoChannelIsChosen(t *testing.T) {
 	cIs(t, "slackError", cText(view(t, tab).SlackError), "<null>")
 }
 
-// cChmod sets a path's mode, and the mode back when the test ends.
 func cChmod(t *testing.T, path string, mode, back os.FileMode) {
 	t.Helper()
 	t.Cleanup(func() { _ = os.Chmod(path, back) })
@@ -114,7 +107,6 @@ func cChmod(t *testing.T, path string, mode, back os.FileMode) {
 	}
 }
 
-// cVersion is the version field of the file at path as it is on disk.
 func cVersion(t *testing.T, path string) any {
 	t.Helper()
 
@@ -184,8 +176,6 @@ func TestOrchCScanReadsThatHitTheRateLimitPauseGitHubForMyPRsToo(t *testing.T) {
 	fakes.with(func(state *world) { state.scanResult = cPosts(cPost(8)) })
 	fakes.advance(10 * minuteMs)
 	cRefresh(t, tab)
-	// The poll and the scan start in the same tick; the poll ends before the scan's read
-	// answers (a poll that ends later clears the pause all the same).
 	tab.Tick()
 	held.reached(t)
 	cWaitFor(t, "the poll", cPolledAt(t, tab, fakes.clock()))
@@ -215,5 +205,4 @@ func TestOrchCRecordThatHoldsNothingAgesOutOneWithAPostIsKept(t *testing.T) {
 	cIs(t, "reads", len(fakes.snapshotCalls().fetch), 0)
 }
 
-// cDataDir is the folder reviews.json is in.
 func cDataDir(fakes *world) string { return filepath.Dir(fakes.file) }

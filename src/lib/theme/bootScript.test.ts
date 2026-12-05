@@ -1,5 +1,3 @@
-// The boot script is a plain file (public/boot.js) that index.html loads before the app, so it is run here against fakes, as
-// the browser would at first paint.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -138,7 +136,6 @@ test('each part stands alone: a bad one does not stop the good one', () => {
 
 test("another theme's stylesheet is never painted: the path id must be the id being painted", () => {
   assert.equal(sheetOf(run(stored({ cssUrl: cssHref('neon'), sheet: SHEET }))).length, 0)
-  // and ?theme= pins which cache entry is read, so its own id is the one that counts
   const r = run({ [KEYS.choice]: choiceOf({ id: 'default' }), [KEYS.css('matrix')]: cacheOf({ cssUrl: cssHref('matrix'), sheet: SHEET }) }, { search: '?theme=matrix' })
   assert.deepEqual(sheetOf(r).map((s) => s.textContent), [SHEET])
 })
@@ -150,7 +147,6 @@ test('no cache, an old-shape cache entry (no hrefs), or a corrupt one injects no
   const noFields = JSON.stringify({ css, attrs: { motion: 'power', led: 'square', glass: 'on' }, only: null })
   const r = run({ [KEYS.choice]: choiceOf(), [KEYS.css('matrix')]: noFields })
   assert.deepEqual([r.links.length, r.styles.length], [0, 1])
-  // a corrupt entry paints nothing, so it paints no stylesheet even with a valid one inside it
   assert.equal(run(stored({ css: 9, cssUrl: cssHref(), sheet: SHEET })).styles.length, 0)
   assert.equal(run(stored({ attrs: null, cssUrl: cssHref(), sheet: SHEET })).styles.length, 0)
 })
@@ -230,15 +226,12 @@ test('corrupt choice JSON, wrong values and a throwing localStorage set the defa
   assert.equal(run('throws', { dark: true }).attrs['data-mode'], 'dark')
 })
 
-// the effects switch reaches all theme motion through data-fx, so first paint must mark it too, or a page with Effects off would
-// run Neon's ring and the tree's packets until the app loads. The choice is read back untrusted: only on, off or auto count.
 test('first paint marks data-fx from the cached effects choice and the OS: on wins, off wins, auto follows reduced motion', () => {
   const fx = (effects: unknown, reduced = false) => run({ 'conn.theme': choiceOf({ effects }), 'conn.theme.css.matrix': cacheOf() }, { reduced }).attrs['data-fx']
   assert.equal(fx('auto'), 'on')
   assert.equal(fx('auto', true), 'off')
   assert.equal(fx('on', true), 'on')
   assert.equal(fx('off'), 'off')
-  // anything else is auto, as storage.ts reads it
   for (const bad of ['OFF', 'yes', 1, null, ['off'], { off: true }]) {
     assert.equal(fx(bad), 'on', JSON.stringify(bad))
     assert.equal(fx(bad, true), 'off', JSON.stringify(bad))
@@ -275,8 +268,6 @@ test("the script's storage keys are the ones the modules use", () => {
   assert.deepEqual(r.reads, [KEYS.choice, KEYS.css('matrix')])
 })
 
-// The look rides in the cached stylesheet: a cold start paints a theme's backdrop, cards and glyphs before the app runs, with
-// no attribute to set, because the --look-* variables are declarations in the same CSS text the script injects.
 test('a cold start paints the cached look: the real cache entry for Matrix carries its look variables to first paint', () => {
   const read = (id: string) => JSON.parse(readFileSync(new URL(`../../../themes/${id}/theme.json`, import.meta.url), 'utf8')) as ThemeManifest
   const def = read('default')
@@ -291,7 +282,6 @@ test('a cold start paints the cached look: the real cache entry for Matrix carri
 test('a stylesheet cached before the look existed still paints a whole page: every look variable the rules read has a fallback', () => {
   const reads = [...LOOK_RULES.matchAll(/var\((--look-[a-z0-9-]+)(,?)/g)]
   assert.ok(reads.length > 40)
-  // the chrome rule reads its two without one on purpose: invalid, the property inherits, as authored chrome means
   assert.deepEqual(reads.filter((m) => m[2] !== ',').map((m) => m[1]).sort(), ['--look-chrome-case', '--look-chrome-tracking'], 'read without a fallback')
 })
 

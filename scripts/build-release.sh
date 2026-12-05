@@ -1,11 +1,4 @@
 #!/bin/sh
-# Build the release archives of conn into a folder: one conn_<os>_<arch>.tar.gz for each of the
-# four targets, and checksums.txt over them. install.sh downloads these.
-#
-#   scripts/build-release.sh <out-folder>
-#
-# The page bundle (dist/) must be built first (bun run build), because the binary embeds it. The
-# build is pure Go (no cgo), so every target builds on any machine.
 set -eu
 
 out=${1:?usage: scripts/build-release.sh <out-folder>}

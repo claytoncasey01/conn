@@ -1,17 +1,14 @@
-// Reading one History entry and its agents from the server. Pure apart from the fetch it is given, so it can be tested.
 import { api } from './api.ts'
 import { isAgentId, isHistoryId } from './routes.ts'
 import type { AgentDetail, HistoryEntry } from './types.ts'
 
 export type EntryResult =
   | { kind: 'ready'; entry: HistoryEntry }
-  /** No such entry, or the id is not a session id at all */
   | { kind: 'missing' }
   | { kind: 'error'; error: string }
 
 type Fetch = (url: string) => Promise<Response>
 
-/** GET /api/history/:uuid. An id of the wrong shape never reaches the request. */
 export async function fetchEntry(uuid: string, f: Fetch = api): Promise<EntryResult> {
   if (!isHistoryId(uuid)) return { kind: 'missing' }
   try {
@@ -29,7 +26,6 @@ export async function fetchEntry(uuid: string, f: Fetch = api): Promise<EntryRes
   }
 }
 
-/** GET /api/history/:uuid/agents/:aid. null when there is no such agent; throws when the request itself fails. */
 export async function fetchEntryAgent(uuid: string, aid: string, f: Fetch = api): Promise<AgentDetail | null> {
   if (!isHistoryId(uuid) || !isAgentId(aid)) return null
   const r = await f(`/api/history/${encodeURIComponent(uuid)}/agents/${encodeURIComponent(aid)}`)

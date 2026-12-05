@@ -10,15 +10,12 @@ import (
 	"strings"
 )
 
-// The modes of what is made: the data folder is the user's alone, and Claude's folders are made
-// as a person would make them.
 const (
 	dataDirMode   = 0o700
 	claudeDirMode = 0o755
 	fileMode      = 0o600
 	scriptMode    = 0o700
 
-	// maxLinks is the most entries of one Claude folder looked at for a stale link.
 	maxLinks = 4096
 
 	scriptStart = "#!"
@@ -64,10 +61,7 @@ func See(layout Layout, items []Item) ([]Seen, error) {
 	return seen, nil
 }
 
-// WriteCopies makes the data folder's copy of each item what the binary carries. A copy that is
-// the same already is left alone; one that differs is written beside it and renamed over, so a
-// session reading an agent never reads half of it. A skill's folder is made whole beside the old
-// one and swapped in, so a file the skill no longer has goes too.
+// WriteCopies makes the data folder's copy of each item what the binary carries.
 func WriteCopies(layout Layout, items []Item) error {
 	for _, item := range items {
 		same, err := copyIsCurrent(layout, item)
@@ -88,8 +82,6 @@ func WriteCopies(layout Layout, items []Item) error {
 	return nil
 }
 
-// copyFilePath is where a file of the item's copy is: an agent's copy is the one file, a skill's
-// is a folder holding the file at its path.
 func copyFilePath(item Item, root string, file File) string {
 	if item.Kind == KindAgent {
 		return root
@@ -128,7 +120,6 @@ func copyIsCurrent(layout Layout, item Item) (bool, error) {
 	return count == len(item.Files), nil
 }
 
-// countFiles is how many files are under root, at most maxFilesPerSkill+1 of them looked at.
 func countFiles(root string) (int, error) {
 	count := 0
 
@@ -180,8 +171,6 @@ func writeCopy(layout Layout, item Item) error {
 	return swapIn(temp, item, layout.Copy(item))
 }
 
-// swapIn puts what was written to temp where the copy goes. An agent is one file renamed over
-// the old; a skill's folder is renamed over a removed one.
 func swapIn(temp string, item Item, copyPath string) error {
 	if item.Kind == KindAgent {
 		err := os.Rename(filepath.Join(temp, item.Files[0].Path), copyPath)
@@ -224,8 +213,7 @@ func writeFile(path string, data []byte) error {
 	return nil
 }
 
-// MakeLink links the item's place in Claude's folder to its copy. The caller has seen the place
-// empty: a link that appeared since makes this fail rather than replace it.
+// MakeLink links the item's place in Claude's folder to its copy.
 func MakeLink(layout Layout, item Item) error {
 	folder := layout.LinksDir(item.Kind)
 
@@ -242,7 +230,7 @@ func MakeLink(layout Layout, item Item) error {
 	return nil
 }
 
-// RemoveLink removes the item's link. The caller has seen it is Conn's.
+// RemoveLink removes the item's link.
 func RemoveLink(layout Layout, item Item) error {
 	err := os.Remove(layout.Link(item))
 	if err != nil {

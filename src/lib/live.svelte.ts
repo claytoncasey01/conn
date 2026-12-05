@@ -8,10 +8,6 @@ import { repoBody } from './runLegs.ts'
 import type { AdvisorChoice } from './advisor.ts'
 import type { AgentDetail, HistoryEntry, HistoryList, ResearchModel, RunLayout, SessionDetail, Snapshot, WorkList } from './types.ts'
 
-/**
- * The whole picture, pushed by the server over its event stream (stream.ts). `now` ticks each second for runtimes. `locked`:
- * the server refused the stream for want of this launch's secret (the page was opened without one, or the server restarted).
- */
 export const live = $state({ snap: null as Snapshot | null, connected: false, locked: false, now: Date.now() })
 
 let started = false
@@ -35,13 +31,11 @@ export function startLive() {
 
 export const sessionById = (id: string): SessionDetail | undefined => live.snap?.sessions.find(s => s.id === id)
 
-/** One agent's tool calls: fetched on demand, refetched whenever the snapshot moves. */
 export async function fetchAgent(sessionId: string, agentId: string): Promise<AgentDetail | null> {
   const r = await api(`/api/sessions/${sessionId}/agents/${agentId}`)
   return r.ok ? r.json() : null
 }
 
-/** SIGTERM one session. `busy` in the reply means it was working and needs `force`. */
 export async function stopSession(sessionId: string, force: boolean): Promise<{ ok: boolean; busy?: boolean; error?: string }> {
   const r = await api(`/api/sessions/${sessionId}/stop`, {
     method: 'POST',
@@ -52,7 +46,6 @@ export async function stopSession(sessionId: string, force: boolean): Promise<{ 
   return r.ok ? { ok: true } : { ok: false, busy: !!j.busy, error: j.error ?? `HTTP ${r.status}` }
 }
 
-/** Type a message into the session's own terminal (inside Conn, or cmux or Rex). The server refuses anything it cannot send safely. */
 export async function replySession(sessionId: string, text: string): Promise<{ ok: boolean; error?: string }> {
   try {
     const r = await api(`/api/sessions/${sessionId}/reply`, {
@@ -67,7 +60,6 @@ export async function replySession(sessionId: string, text: string): Promise<{ o
   }
 }
 
-/** Answer the prompt on a session's screen with an option key. `askId` names the prompt that was shown; the server refuses (409) when the screen has moved on. Never retried here. */
 export async function answerSession(sessionId: string, askId: string, choice: string): Promise<AnswerResult> {
   try {
     const r = await api(`/api/sessions/${sessionId}/answer`, {
@@ -77,12 +69,10 @@ export async function answerSession(sessionId: string, askId: string, choice: st
     })
     return parseAnswer(r.status, await r.json().catch(() => null))
   } catch (e) {
-    // The request may have reached the server and the key been pressed before the connection went
     return { ok: false, unsure: true, error: e instanceof Error ? e.message : 'request failed' }
   }
 }
 
-/** Bring the session's terminal forward. */
 export async function openTerminal(sessionId: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   try {
     const r = await api(`/api/sessions/${sessionId}/terminal`, { method: 'POST', headers: { 'x-conn': '1' } })
@@ -92,15 +82,11 @@ export async function openTerminal(sessionId: string): Promise<{ ok: true; text:
   }
 }
 
-// ---- Open work ----
-
-/** The sprint list. `loading` covers the request in flight; the server's own Jira fetch is `list.fetching`. */
 export const work = $state({ list: null as WorkList | null, loading: false })
 
 export interface ActionResult {
   ok: boolean
   error?: string
-  /** The server wants a second press with `force`: the ticket is someone else's or not in a To Do status */
   needsConfirm?: 'assignee' | 'status'
 }
 
@@ -121,7 +107,6 @@ export async function fetchWork(): Promise<void> {
   }
 }
 
-/** A failed request keeps the tickets already on screen and shows the reason above them. */
 function failWork(error: string) {
   work.list = work.list
     ? { ...work.list, error }
@@ -142,7 +127,6 @@ async function post(path: string, body: object): Promise<ActionResult> {
   }
 }
 
-/** Ask the server to re-read Jira, then take the new list. */
 export async function refreshWork(): Promise<ActionResult> {
   const r = await post('/api/work/refresh', {})
   await fetchWork()
@@ -160,9 +144,6 @@ export const moveJira = (key: string, status: string) => post(`/api/runs/${key}/
 export const cleanupRun = (key: string, repo?: string) => post(`/api/runs/${key}/cleanup`, repoBody(repo))
 export const resumeRun = (key: string, repo?: string) => post(`/api/runs/${key}/resume`, repoBody(repo))
 
-// ---- History ----
-
-/** One page of the archive for a query string from historyQueryString; null when the request fails. */
 export async function fetchHistory(qs: string): Promise<HistoryList | null> {
   try {
     const r = await api(`/api/history${qs ? `?${qs}` : ''}`)
@@ -172,14 +153,11 @@ export async function fetchHistory(qs: string): Promise<HistoryList | null> {
   }
 }
 
-/** One archived session with its summary, or null. Kept for the interface the History brief lists (nothing in the app calls it: archivedSource uses entry.ts's tri-state fetchEntry, which tells missing from error). */
 export async function fetchEntry(uuid: string): Promise<HistoryEntry | null> {
   const r = await readEntry(uuid)
   return r.kind === 'ready' ? r.entry : null
 }
 
-// Not post(): the server answers a resume it could not open with HTTP 200 {ok:false, error, manualCommand}, which post()
-// would take for success. These read the body.
 async function postEntry(path: string, body: object): Promise<EntryActionResult> {
   try {
     const r = await api(path, {
@@ -193,9 +171,7 @@ async function postEntry(path: string, body: object): Promise<EntryActionResult>
   }
 }
 
-/** Queue a summary of an archived session. No model uses the default; the reply's `accepted` is false when one is already generating. */
 export const summarizeEntry = (uuid: string, model?: 'haiku' | 'sonnet') =>
   postEntry(`/api/history/${encodeURIComponent(uuid)}/summary`, model ? { model } : {})
 
-/** Open the session again where Settings say sessions open. A start that did not happen (or sessions set to open as a command) comes back as ok:false with `manualCommand` to paste. */
 export const resumeEntry = (uuid: string) => postEntry(`/api/history/${encodeURIComponent(uuid)}/resume`, {})

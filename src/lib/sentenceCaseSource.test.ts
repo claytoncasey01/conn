@@ -1,5 +1,3 @@
-// Labels are written in sentence case in the markup and carry the class `cap`, which takes the theme's case token: Default
-// shows "Agents running", Neon, CRT and Blueprint "AGENTS RUNNING", Matrix "agents running". This holds the markup to it.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -9,7 +7,6 @@ const root = new URL('../../', import.meta.url).pathname
 const files = [...new Glob('src/**/*.svelte').scanSync(root)].sort()
 const ACRONYMS = new Set(['PR', 'PRs', 'CI', 'ID', 'OK', 'URL', 'API', 'CSS', 'DM', 'MCP', 'EOF', 'QA', 'AI', 'UTC'])
 
-/** The literal words in capitals inside a `cap` element's own text (expressions and nested tags left out), acronyms aside */
 export function shouting(text: string): string[] {
   const out: string[] = []
   for (const m of text.matchAll(/<([a-z][a-z0-9]*)\b[^>]*\bclass="[^"]*\bcap\b[^"]*"[^>]*>([^<]*)<\//g)) {
@@ -31,7 +28,6 @@ test('shouting finds capitals in a cap label and its quoted alternatives, and pa
   assert.deepEqual(shouting('<a class="tabc cap" href={h}>My PRs</a><div>SESSIONS</div>'), [])
 })
 
-/** Text in the markup with a word in capitals outside any cap label: the labels not yet written in sentence case */
 export function unconverted(f: string, text: string): string[] {
   const body = text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '').replace(/<title>[^<]*<\/title>/g, '')
   const out: string[] = []
@@ -43,8 +39,6 @@ export function unconverted(f: string, text: string): string[] {
   return out
 }
 
-// A ratchet: the labels still in capitals (they mix a label with data or units, or come uppercased from code) may only go down.
-// Converting one: write it in sentence case, give its literal its own cap span, and lower the number.
 const LEFT = 34
 test(`at most ${LEFT} labels are still written in capitals outside a cap label, and the number only goes down`, () => {
   const left = files.flatMap((f) => unconverted(f, readFileSync(root + f, 'utf8')))

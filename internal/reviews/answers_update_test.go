@@ -1,10 +1,5 @@
 package reviews_test
 
-// CONN_UPDATE_GOLDEN=1 rewrites the recorded answers that are the shape of a row (the derived
-// rows and the dry view's snapshots) from the code, so a deliberate change to a row shows as the
-// diff of testdata/answers/reviews/pure.json.gz. The other answers are left as they were
-// recorded.
-
 import (
 	"compress/gzip"
 	"os"
@@ -21,7 +16,6 @@ const (
 	updateGoldenEnv = "CONN_UPDATE_GOLDEN"
 )
 
-// deriveOf is the row the code derives for one recorded deriveRow case.
 func deriveOf(t *testing.T, row any) *reviews.Row {
 	t.Helper()
 
@@ -43,7 +37,6 @@ func deriveOf(t *testing.T, row any) *reviews.Row {
 	}, str(get(row, "key")))
 }
 
-// valueOf is a Go value as the answers file holds it.
 func valueOf(t *testing.T, got any) any {
 	t.Helper()
 
@@ -81,14 +74,11 @@ func writeAnswers(t *testing.T, data *js.Object) {
 	}
 }
 
-// TestUpdateTheRecordedRows is serial on purpose: the parallel tests wait until it is done, so
-// they read the rewritten file.
 func TestUpdateTheRecordedRows(t *testing.T) {
 	if os.Getenv(updateGoldenEnv) != "1" {
 		t.Skip(updateGoldenEnv + "=1 rewrites the recorded rows")
 	}
 
-	// Setting the variable to what it is makes this test serial: t.Setenv forbids t.Parallel.
 	t.Setenv(updateGoldenEnv, "1")
 
 	data := answers(t)

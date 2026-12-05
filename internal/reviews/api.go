@@ -7,9 +7,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// The Reviews HTTP API: a pure handler over Reviews, with no HTTP server in here (the server
-// routes and guards, as for History).
-
 // The routes under /api/reviews.
 const (
 	RouteStart   = "start"
@@ -20,8 +17,7 @@ const (
 	RoutePost = "post"
 )
 
-// RouteOf is the route for a path under /api/reviews, and false for any other path. What to
-// start or place is in the body, and is validated there.
+// RouteOf is the route for a path under /api/reviews, and false for any other path.
 func RouteOf(path string) (string, bool) {
 	if path != "/api/reviews" {
 		if !strings.HasPrefix(path, "/api/reviews/") {
@@ -43,8 +39,7 @@ func RouteOf(path string) (string, bool) {
 	return RouteNone, true
 }
 
-// Handle answers one route with a POST body. An error is a program fault: the server answers
-// 500.
+// Handle answers one route with a POST body.
 func (r *Reviews) Handle(ctx context.Context, route string, body *js.Object) (Reply, error) {
 	switch route {
 	case RouteRefresh:

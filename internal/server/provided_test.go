@@ -13,8 +13,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/server"
 )
 
-// providedRig is a server over one provided skill and one agent, with the data and Claude folders
-// in a temp folder.
 func providedRig(t *testing.T) (*rig, provided.Layout) {
 	t.Helper()
 

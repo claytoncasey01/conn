@@ -1,22 +1,5 @@
 package reviews
 
-// Reviews, read side: polls GitHub for the PRs the chosen review sources list, runs the Slack
-// scans when a dashboard is open, and keeps what Conn itself remembers in reviews.json. It never
-// reaches into the session list (the server hands it the live sessions), and Tick never waits:
-// a slow or failing gh or scan only shows up as an error in the view, with the last good rows
-// kept.
-//
-// The settings are read again on every tick and every poll: nothing is called while Conn is in
-// setup or while the module a call needs is off, every PR is checked against the allowlist when
-// it comes in and again when it is shown, and a repo that leaves the list keeps its records
-// (hidden, never fetched, never pruned) until it is allowed again.
-//
-// Concurrency: one mutex makes the work run as on a single event loop. Every stretch of work
-// between two calls to the outside (gh, claude, git, cmux, a screen read) runs holding it, and
-// every call to the outside is made without it, so the state moves in whole steps. Nothing
-// that holds the mutex ever waits on the session list's goroutine: the live sessions are read
-// from what its last tick published.
-
 import (
 	"context"
 	"log"
@@ -35,45 +18,27 @@ import (
 
 // Timings and limits, in milliseconds where they are times.
 const (
-	// restartMs: a second REVIEW on the same PR inside this is a double click.
-	restartMs = 30_000
-	// appearMs: a launched session that has not shown up in the registry by now is not coming.
-	appearMs = 5 * 60_000
-	// gitClean bounds the git calls that clean a worktree up.
-	gitClean = 30 * time.Second
-	// lookAgainMs: after reading a session's screen, it is not read again for this long.
-	lookAgainMs = 30_000
-	// scanOverlapMs: a scan for PRs that have no post yet reads from this long before the older
-	// of the cursor and their first-seen time.
-	scanOverlapMs = 15 * 60_000
-	// dmOverlapMs: the DM scan reads from this long before its cursor.
-	dmOverlapMs = 15 * 60_000
-	// refreshGiveUpMs: a REFRESH whose poll has not finished by now is reported as done anyway.
+	restartMs       = 30_000
+	appearMs        = 5 * 60_000
+	gitClean        = 30 * time.Second
+	lookAgainMs     = 30_000
+	scanOverlapMs   = 15 * 60_000
+	dmOverlapMs     = 15 * 60_000
 	refreshGiveUpMs = 150_000
-	// requestedLimit is how many PRs the "Requests me" search reads per pattern.
-	requestedLimit = 100
-	// OpenLimit is how many PRs the "every open PR" search reads per pattern; more is a notice
-	// that the list is cut off.
+	requestedLimit  = 100
+	// OpenLimit is how many PRs the every-open-PR search reads per pattern.
 	OpenLimit = 200
 	// FetchPerScan is the most PRs a scan named that are read from GitHub per scan.
-	FetchPerScan = 30
-	// maxUnmatched is the most PRs without a post named in one scan prompt.
-	maxUnmatched = 40
-	// cloneTTLMs is how long a clone lookup's answer is kept.
-	cloneTTLMs = 10_000
-	// signedOutDelayMaxMs is the longest a signed-out Slack waits before it is asked again.
+	FetchPerScan        = 30
+	maxUnmatched        = 40
+	cloneTTLMs          = 10_000
 	signedOutDelayMaxMs = 3_600_000
-	// signedOutBackoff is how much longer a signed-out Slack waits each time it is still out.
-	signedOutBackoff = 2
-	// dayMs is a day.
-	dayMs = 86_400_000
-	// tickEvery is how often Run ticks.
-	tickEvery = 600 * time.Millisecond
-	// budgetName is what Reviews is called in the shared GitHub budget.
-	budgetName = "reviews"
+	signedOutBackoff    = 2
+	dayMs               = 86_400_000
+	tickEvery           = 600 * time.Millisecond
+	budgetName          = "reviews"
 )
 
-// What the Settings cards say.
 const (
 	rateDetail      = "Reviews is paused: GitHub's rate limit is used up"
 	signedOutDetail = "Slack is signed out: sign in to the claude.ai Slack connector"
@@ -81,7 +46,6 @@ const (
 	moduleSlack     = "slack"
 )
 
-// The Slack states the view shows.
 const (
 	slackUnused    = "unused"
 	slackOK        = "ok"
@@ -95,13 +59,8 @@ type GitHub interface {
 	Search(ctx context.Context, queries []Query) ([]SearchResult, *ghbudget.RateInfo, error)
 	Fetch(ctx context.Context, prs []KeyParts, onRate func(*ghbudget.RateInfo)) (
 		*js.Map[*PR], error)
-	// Diff is the diff of repo from baseRef to commit, as GitHub shows a PR's.
 	Diff(ctx context.Context, repo, baseRef, commit string) (string, error)
-	// PostReview posts post to PR number of repo as one review, and answers where it is ("" when
-	// GitHub did not say).
 	PostReview(ctx context.Context, repo string, number int64, post ReviewPost) (string, error)
-	// MyReviews are the newest reviews login submitted on PR number of repo, at most
-	// maxMyReviews: how a post whose failure was unclear is checked.
 	MyReviews(ctx context.Context, repo string, number int64, login string) (
 		[]PostedReview, error)
 }
@@ -114,78 +73,48 @@ type SettingsSource interface {
 
 // Config is Reviews' fixed tuning.
 type Config struct {
-	// PollMs is the base interval between polls.
-	PollMs float64
-	// FirstWindowDays is how far back a first scan reads.
+	PollMs          float64
 	FirstWindowDays float64
-	// DMScanMs and ChannelScanMs are how often at most the DM scan, and a channel scan for new
-	// posts alone, run.
-	DMScanMs      float64
-	ChannelScanMs float64
-	// CloseAfterMs and CloseCapMs are how long a finished review session sits idle before it is
-	// closed, and the most it may.
-	CloseAfterMs float64
-	CloseCapMs   float64
-	// Me is the reviewer's login when set (CONN_REVIEW_ME); "" asks GitHub.
-	Me string
-	// Dry shows fixed rows and calls nothing.
-	Dry bool
-	// NamePattern is the shape a review session's name has.
-	NamePattern *regexp.Regexp
+	DMScanMs        float64
+	ChannelScanMs   float64
+	CloseAfterMs    float64
+	CloseCapMs      float64
+	Me              string
+	Dry             bool
+	NamePattern     *regexp.Regexp
 }
 
 // Deps are what Reviews reads and calls.
 type Deps struct {
-	Gh GitHub
-	// Scan and DMScan run the Slack scans.
-	Scan   func(ctx context.Context, input ScanInput) (ScanResult, error)
-	DMScan func(ctx context.Context, allow []string, sinceTS string) ([]DMFind, error)
-	// File is where reviews.json lives; review worktrees go under reviews/ beside it.
-	File     string
-	Settings SettingsSource
-	// CloneFor is where the local clone of a repo is ("" for none).
-	CloneFor func(repo string) string
-	// OriginOf is a folder's GitHub origin ("" for none).
-	OriginOf func(folder string) string
-	// SeenRepos are repos Conn has seen (live sessions, My PRs), for placing version 1 records.
+	Gh         GitHub
+	Scan       func(ctx context.Context, input ScanInput) (ScanResult, error)
+	DMScan     func(ctx context.Context, allow []string, sinceTS string) ([]DMFind, error)
+	File       string
+	Settings   SettingsSource
+	CloneFor   func(repo string) string
+	OriginOf   func(folder string) string
 	SeenRepos  func() []string
 	HasClients func() bool
-	// Sessions are the live sessions, read without waiting on the session list.
-	Sessions func() []sessions.LiveSession
-	// Settled is when this launch of Conn finished resuming the sessions of its last quit (ms),
-	// and whether it has. Until then, and for appearMs after, a pinned launch whose session is
-	// not live is not judged gone: its session may be one the launch resumes.
-	Settled func() (float64, bool)
-	Bump    func()
-	Now     func() float64
-	// Launch opens a review (the worktree, the prompt file and the session, where the settings
-	// say).
-	Launch func(ctx context.Context, opts LaunchOpts) LaunchResult
-	// Git runs git without a shell, in dir, stopped after timeout.
-	Git func(ctx context.Context, args []string, dir string, timeout time.Duration) (string, error)
-	// InputState is what a live session's input box shows now ("empty", ...).
-	InputState func(ctx context.Context, pid string) string
-	// CloseWorkspace closes a session's terminal or stops a session Conn hosts: the reply's code
-	// and error.
+	Sessions   func() []sessions.LiveSession
+	Settled    func() (float64, bool)
+	Bump       func()
+	Now        func() float64
+	Launch     func(ctx context.Context, opts LaunchOpts) LaunchResult
+	Git        func(
+		ctx context.Context, args []string, dir string, timeout time.Duration,
+	) (string, error)
+	InputState     func(ctx context.Context, pid string) string
 	CloseWorkspace func(ctx context.Context, pid string) (int, string)
-	// Exists is whether a path exists.
-	Exists func(path string) bool
-	// WorktreeClone is the clone a worktree was made from ("" for none).
-	WorktreeClone func(worktree string) string
-	// DraftAt is the mtime (ms) of <worktree>/.conn/review.json, nil when there is none.
-	DraftAt func(worktree string) *float64
-	// ReadDraft is the text of a regular draft file of at most MaxDraftFileBytes plus one byte;
-	// false when it cannot be read.
-	ReadDraft func(path string) (string, bool)
-	// Record tells the Settings cards how a GitHub read or a Slack scan went.
-	Record func(name string, ok bool, detail string)
-	// Budget is what the GitHub pollers of this process share.
-	Budget *ghbudget.Budget
-	Logger *log.Logger
-	Config Config
+	Exists         func(path string) bool
+	WorktreeClone  func(worktree string) string
+	DraftAt        func(worktree string) *float64
+	ReadDraft      func(path string) (string, bool)
+	Record         func(name string, ok bool, detail string)
+	Budget         *ghbudget.Budget
+	Logger         *log.Logger
+	Config         Config
 }
 
-// failedPattern is a pattern GitHub could not search at the last poll, and why.
 type failedPattern struct {
 	Pattern string `json:"pattern"`
 	Error   string `json:"error"`
@@ -202,80 +131,62 @@ type Reviews struct {
 
 	deps  Deps
 	names Names
-	// ctx is the context New was given, for the calls the work makes: Tick has none to pass on.
-	ctx  context.Context
+	ctx   context.Context
+	// The mutex is held between calls to gh, claude, git and cmux, never across one.
 	mu   sync.Mutex
 	work sync.WaitGroup
 }
 
-// state is everything the mutex guards.
 type state struct {
-	file *File
-	// writable is false when reviews.json could not be opened for writing.
-	writable bool
-	me       *string
-	// prs are the open PRs of allowed repos a search or a read found, by key.
-	prs *js.Map[*PR]
-	// readAt is, per key of prs, when the read GitHub answered it from started: a review
-	// posted then or since is not in it.
-	readAt map[string]float64
-	// endedPrs are PRs whose own read said they merged or closed in the last 24 h.
-	endedPrs *js.Map[*PR]
-	// addedDuringPoll are keys a scan's reads added while a poll was running.
+	file            *File
+	writable        bool
+	me              *string
+	prs             *js.Map[*PR]
+	readAt          map[string]float64
+	endedPrs        *js.Map[*PR]
 	addedDuringPoll *js.Map[bool]
-	// reading are leads being read from GitHub now.
-	reading map[string]bool
-	capped  []string
-	failed  []failedPattern
-	rate    *ghbudget.RateInfo
-	// storeError is why reviews.json could not be opened for writing.
-	storeError  *string
-	pausedUntil *float64
-	// seenKey is the scan- and poll-relevant settings last seen.
-	seenKey     *string
-	bootRead    bool
-	polling     bool
-	scanning    bool
-	dmScanning  bool
-	dmForce     bool
-	forcePoll   bool
-	refreshSeq  int
-	refreshDone int
-	runSeq      int
-	refreshAt   float64
-	// lastPollStart is when the last poll started (nil before the first).
-	lastPollStart  *float64
-	lastPollAt     *float64
-	lastScanAt     *float64
-	nextScanAt     float64
-	nextDiscovery  float64
-	nextDMScanAt   float64
-	signedOutDelay float64
-	err            *string
-	slack          string
-	slackError     *string
-	dmError        *string
-	starting       map[string]bool
-	closing        bool
-	sweeping       bool
-	sweepFailed    map[string]string
-	finishing      map[string]bool
-	idleSince      map[string]float64
-	nextLook       map[string]float64
-	seenPid        map[*Launch]float64
-	clones         map[string]cloneHit
-	// drafting are the launches whose draft waits on its diff being read.
-	drafting map[*Launch]bool
-	// draftLooked are the closed launches whose draft file was looked at since they closed.
-	draftLooked map[*Launch]bool
-	// diffTriedAt is when a read of each launch's draft diff that failed was made: the next waits
-	// diffRetryMs. An entry goes once the findings are placed or the tries run out.
-	diffTriedAt map[*Launch]float64
-	// posting are the launches whose review is being posted now.
-	posting map[launchID]bool
-	// unsure are the launches whose post failed in a way that leaves unclear whether GitHub
-	// took the review: none is posted again until a poll's check says.
-	unsure map[launchID]unsurePost
+	reading         map[string]bool
+	capped          []string
+	failed          []failedPattern
+	rate            *ghbudget.RateInfo
+	storeError      *string
+	pausedUntil     *float64
+	seenKey         *string
+	bootRead        bool
+	polling         bool
+	scanning        bool
+	dmScanning      bool
+	dmForce         bool
+	forcePoll       bool
+	refreshSeq      int
+	refreshDone     int
+	runSeq          int
+	refreshAt       float64
+	lastPollStart   *float64
+	lastPollAt      *float64
+	lastScanAt      *float64
+	nextScanAt      float64
+	nextDiscovery   float64
+	nextDMScanAt    float64
+	signedOutDelay  float64
+	err             *string
+	slack           string
+	slackError      *string
+	dmError         *string
+	starting        map[string]bool
+	closing         bool
+	sweeping        bool
+	sweepFailed     map[string]string
+	finishing       map[string]bool
+	idleSince       map[string]float64
+	nextLook        map[string]float64
+	seenPid         map[*Launch]float64
+	clones          map[string]cloneHit
+	drafting        map[*Launch]bool
+	draftLooked     map[*Launch]bool
+	diffTriedAt     map[*Launch]float64
+	posting         map[launchID]bool
+	unsure          map[launchID]unsurePost
 }
 
 // New is Reviews over deps; nothing runs until Run (or Tick) is called.
@@ -323,8 +234,7 @@ func (r *Reviews) Run(ctx context.Context) {
 	}
 }
 
-// Tick is called every 600 ms. It starts at most one poll, one scan and one DM scan; it never
-// waits.
+// Tick is called every 600 ms.
 func (r *Reviews) Tick() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -335,8 +245,6 @@ func (r *Reviews) Tick() {
 
 	now := r.now()
 
-	// A press that has waited this long is let go, so a poll that never answers cannot keep the
-	// button disabled for good.
 	if r.refreshSeq > r.refreshDone {
 		if now-r.refreshAt >= refreshGiveUpMs {
 			r.refreshDone = r.refreshSeq
@@ -348,7 +256,6 @@ func (r *Reviews) Tick() {
 
 	r.readAtBoot()
 
-	// Before the close: a draft stored now counts as the review landing.
 	if r.takeDrafts(r.entries()) {
 		r.bump()
 	}
@@ -361,8 +268,6 @@ func (r *Reviews) Tick() {
 	}
 
 	if !r.githubOn(&current) {
-		// In setup, or GitHub is off: nothing will poll, so nothing is waited for, and Reviews
-		// takes no share of the budget.
 		r.deps.Budget.Leave(budgetName)
 
 		if r.refreshSeq > r.refreshDone {
@@ -379,8 +284,7 @@ func (r *Reviews) Tick() {
 	r.tickScans(now, &current)
 }
 
-// Refresh polls on the next tick. It answers this press's number: the snapshot's refresh.done
-// reaches it once the poll (and any scan) it caused has finished.
+// Refresh polls on the next tick.
 func (r *Reviews) Refresh() (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -388,7 +292,6 @@ func (r *Reviews) Refresh() (int, error) {
 	r.refreshSeq++
 	seq := r.refreshSeq
 
-	// The dry view touches no dependency, and has no poll to wait for.
 	if r.deps.Config.Dry {
 		r.refreshDone = seq
 
@@ -410,7 +313,6 @@ func (r *Reviews) Refresh() (int, error) {
 
 	r.dmForce = r.dmsOn(&current)
 
-	// A tab that cannot poll has nothing to wait for.
 	if !r.githubOn(&current) {
 		r.refreshDone = seq
 	}
@@ -420,9 +322,7 @@ func (r *Reviews) Refresh() (int, error) {
 	return seq, nil
 }
 
-// SettingsChanged makes the next tick poll at once and the scans due again, so a new allowlist,
-// source or channel shows without a restart. The first allowlist (the end of setup) also
-// migrates an old reviews.json now, with a list to place its records against.
+// SettingsChanged makes the next poll and the scans run at once.
 func (r *Reviews) SettingsChanged() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -441,8 +341,6 @@ func (r *Reviews) SettingsChanged() {
 		return
 	}
 
-	// Only a change that matters to what is read starts work: a save of clone folders alone
-	// costs no poll and no metered scan.
 	key := scanKey(&current)
 	if r.seenKey != nil {
 		if key == *r.seenKey {
@@ -460,15 +358,12 @@ func (r *Reviews) SettingsChanged() {
 	r.bump()
 }
 
-// safeTick is a tick that cannot take the server down: a failure is logged as
-// "reviews tick failed", and the next tick runs as usual.
 func (r *Reviews) safeTick() {
 	defer r.recovered("reviews tick failed")
 
 	r.Tick()
 }
 
-// recovered logs a panic of the work it guards instead of letting it end the process.
 func (r *Reviews) recovered(what string) {
 	failure := recover()
 	if failure != nil {
@@ -476,7 +371,6 @@ func (r *Reviews) recovered(what string) {
 	}
 }
 
-// spawn runs task on a goroutine of its own, holding the mutex; Wait waits for it.
 func (r *Reviews) spawn(task func()) {
 	r.work.Go(func() {
 		defer r.recovered("reviews: background work failed")
@@ -488,8 +382,6 @@ func (r *Reviews) spawn(task func()) {
 	})
 }
 
-// outside runs call without the mutex: a call to gh, claude, git, cmux or the session list.
-// The caller holds the mutex, and holds it again when outside returns.
 func (r *Reviews) outside(call func()) {
 	r.mu.Unlock()
 	defer r.mu.Lock()
@@ -531,7 +423,6 @@ func (r *Reviews) exists(path string) bool {
 	return exists(path)
 }
 
-// githubOn is whether GitHub may be called: not in setup, and the module is on.
 func (r *Reviews) githubOn(current *settings.Settings) bool {
 	if r.deps.Settings.Setup() {
 		return false
@@ -540,8 +431,6 @@ func (r *Reviews) githubOn(current *settings.Settings) bool {
 	return current.GitHub.Enabled
 }
 
-// channelsOn is whether Slack may be called for the channel scan: GitHub too (a scan's finds are
-// read from it), Slack on, at least one channel.
 func (r *Reviews) channelsOn(current *settings.Settings) bool {
 	if !r.githubOn(current) {
 		return false
@@ -566,7 +455,6 @@ func (r *Reviews) dmsOn(current *settings.Settings) bool {
 	return current.Slack.DMs
 }
 
-// cloneOf is the clone of repo, looked up at most every few seconds.
 func (r *Reviews) cloneOf(repo string) string {
 	key := strings.ToLower(repo)
 	now := r.now()
@@ -593,8 +481,6 @@ func (r *Reviews) noClone(repo string) *string {
 	return &why
 }
 
-// scanKey is the settings a scan or a poll depends on: a save that changes none of them (a clone
-// folder, say) starts nothing.
 func scanKey(current *settings.Settings) string {
 	return string(js.Marshal([]any{
 		current.Repos.Allow, current.GitHub.Enabled, current.Slack.Enabled,
@@ -623,8 +509,7 @@ func SourcesOf(current *settings.Settings) Sources {
 	return sources
 }
 
-// SearchPatterns are the patterns that need a search of their own: an exact pattern an owner
-// wildcard of the list already covers is searched by that.
+// SearchPatterns are the patterns that need a search of their own.
 func SearchPatterns(allow []string) []string {
 	owners := map[string]bool{}
 
@@ -652,15 +537,11 @@ func SearchPatterns(allow []string) []string {
 	return out
 }
 
-// PollEvery is how long Reviews waits between polls when it is the only one spending the budget
-// (see ghbudget.PollInterval).
+// PollEvery is how long Reviews waits between polls.
 func PollEvery(rate *ghbudget.RateInfo, now, base float64) float64 {
 	return ghbudget.PollInterval(rate, now, base, 1)
 }
 
-// readAtBoot reads reviews.json once: launches Conn made are still closed when they finish,
-// whatever the settings, and with GitHub off nothing else opens the file (a version 2 file only:
-// never migrated, copied or replaced).
 func (r *Reviews) readAtBoot() {
 	if r.bootRead {
 		return
@@ -712,12 +593,9 @@ func (r *Reviews) anyOpenLaunch() bool {
 	return false
 }
 
-// tickPoll starts a poll when one is due and GitHub's rate limit allows it.
 func (r *Reviews) tickPoll(now float64, current settings.Settings, version uint64) {
 	r.updatePause(now)
 
-	// GitHub's rate limit is used up: no poll and no read until it resets, and a press has
-	// nothing to wait for (Slack scans go on; what they find waits).
 	if r.pausedUntil != nil {
 		if r.refreshSeq > r.refreshDone {
 			if !r.polling {
@@ -746,7 +624,6 @@ func (r *Reviews) tickPoll(now float64, current settings.Settings, version uint6
 	r.startPoll(current, version)
 }
 
-// updatePause ends a pause whose reset has come, and takes on the shared budget's.
 func (r *Reviews) updatePause(now float64) {
 	if r.pausedUntil != nil {
 		if now >= *r.pausedUntil {
@@ -756,7 +633,6 @@ func (r *Reviews) updatePause(now float64) {
 		}
 	}
 
-	// A rate limit that My PRs ran into is GitHub's for both: Reviews waits for the same reset.
 	if shared := r.deps.Budget.PausedUntil(now); shared != nil {
 		if r.pausedUntil == nil {
 			r.pausedUntil = shared
@@ -782,7 +658,6 @@ func (r *Reviews) pollDue(now float64) bool {
 	return now-*r.lastPollStart >= every
 }
 
-// tickScans starts a channel scan and a DM scan when they are due.
 func (r *Reviews) tickScans(now float64, current *settings.Settings) {
 	r.tickChannelScan(now, current)
 
@@ -800,8 +675,6 @@ func (r *Reviews) tickScans(now float64, current *settings.Settings) {
 	r.dropDMPress()
 }
 
-// tickChannelScan starts a channel scan when one is due, the channels are on and a dashboard
-// is open.
 func (r *Reviews) tickChannelScan(now float64, current *settings.Settings) {
 	if r.scanning {
 		return
@@ -818,8 +691,6 @@ func (r *Reviews) tickChannelScan(now float64, current *settings.Settings) {
 	}
 }
 
-// dropDMPress lets a press go that asked for a DM scan that cannot run now (no dashboard,
-// switched off): nothing is left to wait for.
 func (r *Reviews) dropDMPress() {
 	if !r.dmForce {
 		return
@@ -859,8 +730,6 @@ func (r *Reviews) startScan(now float64, current *settings.Settings) {
 	r.spawn(func() { r.scanOnce(plan, input) })
 }
 
-// settle says the work a press asked for is over when nothing is running or waiting to start:
-// the press the poll was started for, and every one before it, are done.
 func (r *Reviews) settle() {
 	if r.polling {
 		return
@@ -897,15 +766,12 @@ func (r *Reviews) save() {
 		return
 	}
 
-	// The file can be rebuilt from GitHub and Slack: a failed write must not stop the view.
 	err := SaveFile(r.deps.File, r.file, nil)
 	if err != nil {
 		r.logf("reviews: could not save %s", message(nodeError(err)))
 	}
 }
 
-// reopen opens reviews.json when it is not open yet, or again when it could not be opened for
-// writing. Never in setup: a version 1 file needs an allowlist to be placed.
 func (r *Reviews) reopen(current *settings.Settings) error {
 	if r.deps.Settings.Setup() {
 		return nil
@@ -936,8 +802,6 @@ func (r *Reviews) notSaving() string {
 	return "reviews.json cannot be saved, so this would be lost at the next restart: " + why
 }
 
-// open is reviews.json, migrated first when it is version 1 (only ever with an allowlist to
-// place its records against).
 func (r *Reviews) open(current *settings.Settings) (*File, error) {
 	seen := r.deps.SeenRepos()
 	allow := current.Repos.Allow
@@ -953,7 +817,6 @@ func (r *Reviews) open(current *settings.Settings) (*File, error) {
 		return nil, err
 	}
 
-	// The launches are new values: what was remembered about the old ones goes with them.
 	clear(r.seenPid)
 
 	r.writable = opened.Writable
@@ -975,5 +838,4 @@ func (r *Reviews) open(current *settings.Settings) (*File, error) {
 	return opened.File, nil
 }
 
-// message is an error's text, cut to failureUnits UTF-16 units.
 func message(err error) string { return js.Slice(err.Error(), failureUnits) }

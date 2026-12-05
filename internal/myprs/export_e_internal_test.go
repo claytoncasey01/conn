@@ -1,6 +1,5 @@
 package myprs
 
-// The sentinel errors the e_ tests compare with errors.Is.
 var (
 	ErrENotRepoName  = errNotRepoName
 	ErrENotNumber    = errNotNumber

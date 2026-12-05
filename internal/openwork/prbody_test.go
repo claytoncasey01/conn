@@ -16,9 +16,6 @@ import (
 
 const secretText = "-----BEGIN OPENSSH PRIVATE KEY----- not-for-github"
 
-// TestAPRBodyIsNeverReadThroughALink: a .conn/pr-body.md that is a link to a secret, as a
-// repository can commit one, is refused at OPEN PR and nothing of the secret reaches gh; the
-// body gh gets is the file's own text, from memory, never a path in the worktree.
 func TestAPRBodyIsNeverReadThroughALink(t *testing.T) {
 	t.Parallel()
 
@@ -61,7 +58,6 @@ func TestAPRBodyIsNeverReadThroughALink(t *testing.T) {
 	}
 }
 
-// TestAPRBodyGoesToGhAsText: the session's own body reaches gh as text, never as a path.
 func TestAPRBodyGoesToGhAsText(t *testing.T) {
 	t.Parallel()
 
@@ -84,7 +80,6 @@ func TestAPRBodyGoesToGhAsText(t *testing.T) {
 		t.Error(strings.Join(made.lines(), "\n"))
 	}
 
-	// The body is read from gh's standard input ("-"), never a path and never an argument.
 	if !made.countPrefixAny("--body-file -") {
 		t.Error("gh was not told to read the body from its standard input")
 	}
@@ -94,7 +89,6 @@ func TestAPRBodyGoesToGhAsText(t *testing.T) {
 	}
 }
 
-// countPrefixAny is whether some call holds text.
 func (w *world) countPrefixAny(text string) bool {
 	for _, line := range w.lines() {
 		if strings.Contains(line, text) {
@@ -105,16 +99,12 @@ func (w *world) countPrefixAny(text string) bool {
 	return false
 }
 
-// TestAPRBodyFileIsCheckedBeforeGhGetsIt: a session's body that is larger than a pull request
-// body holds, holds a NUL byte or is not UTF-8 is refused with each reason, rather than sent
-// changed or failing in gh.
 func TestAPRBodyFileIsCheckedBeforeGhGetsIt(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name string
 		data []byte
-		// says are the reasons the refusal gives; none when the body is taken.
 		says []string
 	}{
 		{"plain text", []byte("## What changed\n\ndone"), nil},
@@ -157,8 +147,6 @@ func TestAPRBodyFileIsCheckedBeforeGhGetsIt(t *testing.T) {
 	}
 }
 
-// TestAFallbackBodyIsValidTextWithinTheLimit: the body made from commit subjects is UTF-8 with
-// no NUL, and never larger than a pull request body holds, however many commits there are.
 func TestAFallbackBodyIsValidTextWithinTheLimit(t *testing.T) {
 	t.Parallel()
 
@@ -168,8 +156,6 @@ func TestAFallbackBodyIsValidTextWithinTheLimit(t *testing.T) {
 		{"a few", "- one\n- two"},
 		{"many", strings.Repeat("- a commit subject é\n", 20000)},
 		{"broken bytes", "- caf\xe9\x00 bar"},
-		// Two- and three-byte characters at every offset: one of these is cut inside one,
-		// wherever the limit falls.
 		{"two-byte characters", strings.Repeat("é", 40000)},
 		{"two-byte characters, one byte on", "a" + strings.Repeat("é", 40000)},
 		{"three-byte characters", strings.Repeat("€", 30000)},
@@ -202,8 +188,6 @@ func TestAFallbackBodyIsValidTextWithinTheLimit(t *testing.T) {
 	}
 }
 
-// TestAPRBodyIsReadOnlyFromARegularFile: a pipe (one a session still holds open would never
-// end) or a folder at .conn/pr-body.md is refused at once, never waited on.
 func TestAPRBodyIsReadOnlyFromARegularFile(t *testing.T) {
 	t.Parallel()
 
@@ -256,8 +240,6 @@ func TestAPRBodyIsReadOnlyFromARegularFile(t *testing.T) {
 	}
 }
 
-// TestAStoredLineToPasteIsServedOnlyWhenPastable: a run written before lines were held to
-// printable ASCII, or one edited by hand, never offers a line that is not.
 func TestAStoredLineToPasteIsServedOnlyWhenPastable(t *testing.T) {
 	t.Parallel()
 
@@ -284,7 +266,6 @@ func TestAStoredLineToPasteIsServedOnlyWhenPastable(t *testing.T) {
 	}
 }
 
-// lineText is a line to paste as the test compares it: "<none>" for none.
 func lineText(line *string) string {
 	if line == nil {
 		return "<none>"

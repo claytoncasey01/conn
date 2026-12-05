@@ -1,7 +1,3 @@
-// A card, panel, stat tile or row (a `.surf`) gets its fill, edge and depth from the theme, so each look can draw cards its own
-// way: Default a plain panel with a hairline, Neon its tinted wash and brackets, Matrix a pane of glass, CRT a double-ruled box.
-// The markup hands a surface its state as data (--rim, --wash, --halo) and never paints it inline, where no theme could reach.
-// Text-based like the other source tests: it reads every style attribute and <style> rule in src/**/*.svelte.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -15,13 +11,11 @@ const files = [...new Glob('src/**/*.svelte').scanSync(root)].sort()
 const read = (f: string) => readFileSync(root + f, 'utf8')
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 
-/** Opening tags (attributes and all, Svelte expressions included) */
 const tags = (text: string) => [...text.matchAll(/<[a-z]+\b((?:[^>{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)>/g)].map((m) => m[1])
 const classes = (attrs: string) => /\bclass="([^"]*)"/.exec(attrs)?.[1].split(/\s+/) ?? []
 const style = (attrs: string) => /\bstyle="([^"]*)"/.exec(attrs)?.[1] ?? ''
 const paints = (decls: string) => [...decls.matchAll(/(?:^|[;{\s])(background|border|box-shadow)\s*:/g)].map((m) => m[1])
 
-/** What is wrong with the surfaces in one svelte file: a surface painted inline, or surface data on an element that is not one */
 export function surfaceProblems(f: string, text: string): string[] {
   const out: string[] = []
   for (const attrs of tags(text)) {
@@ -33,7 +27,6 @@ export function surfaceProblems(f: string, text: string): string[] {
   return out
 }
 
-/** Neon's tinted card wash (a 160 or 170 degree gradient) painted as a background, inline or in a <style> rule */
 export function inlineWashes(f: string, text: string): string[] {
   const css = [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => strip(m[1])).join('\n')
   const attrs = text.replace(/<style[^>]*>[\s\S]*?<\/style>/g, '')
@@ -55,7 +48,6 @@ test('the look draws a surface from the look tokens: fill, rim and sides, radius
   const look = strip(LOOK_CSS)
   const surf = /(?:^|\})\s*\.surf\{([^}]*)\}/.exec(look)?.[1].replace(/\s*\n\s*/g, '') ?? ''
   assert.match(surf, /--rimc:color-mix\(in oklch, var\(--rim, var\(--line\)\) calc\(var\(--card-rim, \.5\) \* 100%\), var\(--line\)\)/)
-  // the fill last, under the highlight (an image, or none) that each surface places at --sx and --sy
   assert.match(surf, /background:var\(--look-sheen, none\) calc\(var\(--sx\) - 240px\) calc\(var\(--sy\) - 240px\)\/480px 480px no-repeat, var\(--look-fill, var\(--wash, transparent\)\)/)
   assert.match(surf, /border-color:color-mix\(in oklch, var\(--rimc\) calc\(var\(--look-edge-top, 1\) \* 100%\), transparent\) color-mix\(in oklch, var\(--rimc\) calc\(var\(--look-edge-sides, 1\) \* 100%\), transparent\)/)
   assert.match(surf, /border-radius:calc\(var\(--r, var\(--radius\)\) \* var\(--look-round, 1\)\);clip-path:var\(--look-clip, none\)/)
@@ -64,8 +56,6 @@ test('the look draws a surface from the look tokens: fill, rim and sides, radius
   assert.doesNotMatch(strip(read('themes/neon/theme.css')), /\.surf|\.stripe/)
 })
 
-/** The tints a surface's --wash lays over its panel (not the panel's own share), as fractions: N% or calc({a ? x : y} * 100%).
- * A wash bound from a script table (`--wash: {s.bg}`) is read from every `bg:` string in that file's tables. */
 export function washTints(text: string): number[] {
   const out: number[] = []
   const tints = (wash: string) => {
@@ -87,19 +77,15 @@ test('no card wash is stronger than the tint the contrast check measures (WASH_M
   assert.deepEqual(tints.filter(([, t]) => t > WASH_MAX), [])
   assert.deepEqual(washTints('style="--wash: linear-gradient(170deg, color-mix(in oklch, var(--warn) 30%, transparent), color-mix(in oklch, var(--panel) 92%, transparent) 55%)"'), [0.3])
   assert.deepEqual(washTints("style=\"--wash: linear-gradient(170deg, color-mix(in oklch, var(--tx) calc({on ? 0.2 : 0.05} * 100%), transparent), var(--panel))\""), [0.2, 0.05])
-  // a wash bound from a script table ({s.bg}) is read from that table's bg strings
   assert.deepEqual(washTints("<script>const S = { ask: { bg: 'linear-gradient(160deg, color-mix(in oklch, var(--warn) 45%, transparent), var(--panel))' } }</script><div class=\"surf\" style=\"--wash: {s.bg}\">"), [0.45])
   assert.ok(washTints(read('src/pages/TicketRun.svelte')).length >= 10, 'Ticket Run\'s stage and card washes are read')
 })
 
-/** Cards a style test cannot see in a literal attribute: a fill and rim both bound from data ({s.bg}, {s.border}) on an element
- * that is not a .surf, and a card written as a script string (a rim, the card radius and a fill) instead of surface data */
 export function hiddenCards(f: string, text: string): string[] {
   const out: string[] = []
   for (const attrs of tags(text)) {
     const st = style(attrs)
     const card = /border-radius:\s*calc\(var\(--radius\) \* 1\.5\)/.test(st)
-    // a .row is a selectable list row: its fill and rim show which one is selected, and its hover moves its border (Rows, in the report)
     if (!classes(attrs).includes('surf') && !classes(attrs).includes('row') && card && /(?:^|[;\s])background:\s*\{/.test(st) && /(?:^|[;\s])border:\s*1px var\(--border-style\) \{/.test(st)) out.push(`${f}: a card's fill and rim bound from data on an element that is not a .surf`)
   }
   for (const m of text.matchAll(/'([^'\n]*)'/g)) {
@@ -118,7 +104,6 @@ test('a card (the card radius) whose fill and rim come from data or from a scrip
   assert.deepEqual(hiddenCards('x', "const pill = 'border: 1px var(--border-style) red; border-radius: calc(var(--radius) * 0.75); background: none'"), [])
 })
 
-/** The padding of each surface, as [top, right, bottom, left] px, from its style (a literal, or a script string it names) */
 export function surfacePaddings(text: string): number[][] {
   const consts = new Map([...text.matchAll(/const (\w+) = '([^']*)'/g)].map((m) => [m[1], m[2]]))
   const out: number[][] = []
@@ -134,23 +119,17 @@ export function surfacePaddings(text: string): number[][] {
   return out
 }
 
-// A chamfer or notch clips the card's corner, content and all: a cut of c removes everything where x + y < c from that corner,
-// so every surface's padding has to keep its first and last letters clear of the deepest cut the contract allows.
 test('no card-cut the contract allows reaches a surface\'s text: each corner\'s padding (x + y) clears the deepest cut by 6px', () => {
   const max = SLOTS['card-cut'].max ?? 0
   const pads = [...files, 'src/lib/AskPanel.svelte'].flatMap((f) => surfacePaddings(read(f)).map((p) => [f, p] as const))
   assert.ok(pads.length >= 45, `the surfaces' paddings were read (${pads.length})`)
   const tight = pads.filter(([, [t, r, b, l]]) => Math.min(t + l, t + r, b + l, b + r) < max + 6).map(([f, p]) => `${f}: ${p.join(' ')}`)
   assert.deepEqual(tight, [], `a ${max}px cut would clip the text of these`)
-  // AskPanel pads in its scoped style, which this does not read: 18px 22px clears it too
   assert.ok(18 + 22 >= max + 6)
   assert.deepEqual(surfacePaddings('<div class="surf" style="--r: 4px; padding: 12px 14px">'), [[12, 14, 12, 14]])
   assert.deepEqual(surfacePaddings("<script>const tile = 'padding: 2px 3px 4px 5px'</script><div class=\"surf\" style=\"{tile}; --wash: red\">"), [[2, 3, 4, 5]])
 })
 
-// A cut corner clips everything outside its polygon, an outline at a positive offset included: a surface that draws its own
-// outline (the Overview's selection) or sets its own offset (which beats the look's focus rule) offsets it by the look's
-// focus offset, which a cut turns negative, so the ring is drawn inside the card.
 test('a surface that places its own outline places it by the look\'s focus offset, so a cut corner never clips it away', () => {
   const own = files.flatMap((f) => tags(read(f)).filter((a) => classes(a).includes('surf') && (/\bstyle:outline\b/.test(a) || /outline-offset\s*:/.test(style(a)))).map((a) => [f, a] as const))
   assert.ok(own.length >= 2, `the selectable surfaces were found (${own.length})`)
@@ -158,7 +137,6 @@ test('a surface that places its own outline places it by the look\'s focus offse
   assert.deepEqual(fixed, [])
 })
 
-/** A page's :hover rules for the classes its surfaces carry that replace the look's shadow stack or lift without hover-lift */
 export function surfaceHovers(f: string, text: string): string[] {
   const names = new Set(tags(text).filter((a) => classes(a).includes('surf')).flatMap((a) => classes(a)).filter((c) => /^[a-z][\w-]*$/.test(c) && c !== 'surf'))
   const css = [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => strip(m[1])).join('\n')
@@ -172,8 +150,6 @@ export function surfaceHovers(f: string, text: string): string[] {
   return out
 }
 
-// A hover on a surface adds to the look, never replaces it: the frame, gutter, bloom and lift are box-shadow layers, so a
-// hover that sets box-shadow takes them away (CRT's double rule, Matrix's gutter); a lift follows the hover-lift token
 test('a surface\'s hover adds to the look\'s shadows and lifts only under hover-lift', () => {
   assert.deepEqual(files.flatMap((f) => surfaceHovers(f, read(f))), [])
   assert.deepEqual(surfaceHovers('x', '<div class="surf sess"></div><style>.sess:hover { transform: translateY(-3px); box-shadow: 0 0 9px red }</style>'), ['x: .sess:hover replaces the look\'s shadows', 'x: .sess:hover lifts without hover-lift'])

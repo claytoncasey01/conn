@@ -1,5 +1,3 @@
-// The Settings page's promises that no render test checks, pinned as text like the other page source tests: the first-run sentence,
-// no GitHub call until BROWSE is pressed, no autosave, nothing from outside rendered as HTML, and the first-launch wiring.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -10,7 +8,6 @@ const script = page.slice(page.indexOf('<script'), page.indexOf('</script>'))
 
 test('first run says what it says', () => {
   assert.match(page, /<b>Choose what conn may read\.<\/b> Pick the repositories below\./)
-  // no claim the page cannot keep while the readers are not yet gated
   assert.doesNotMatch(page, /Nothing is fetched until you do/)
 })
 
@@ -34,7 +31,6 @@ test('a save is explicit: putSection runs only from the two save functions, whic
 test('a failed save keeps the draft; a good one shows what was sent whatever the read-back does', () => {
   assert.match(script, /if \(!r\.ok\) return void \(patError = r\.error\)\n/)
   assert.match(script, /if \(!r\.ok\) return void \(cloneError = r\.error\)\n/)
-  // the sent value is applied and shown before the read-back, so a failed or overtaken GET cannot leave an old list as "Saved"
   assert.match(script, /view = withSavedRepos\(view, body\)\n    draftAllow = sent\n    patWrote = wrotePatterns\(sent\)\n    await load\('patterns'\)/)
   assert.match(script, /cloneWrote = wroteClones\(body\.clones, body\.cloneRoot\)\n    await load\('clones'\)/)
 })
@@ -44,7 +40,6 @@ test('a message about the last save goes when the person edits, and the add box 
   assert.match(script, /function cloneEdited\(\) \{\n    cloneError = null/)
   assert.match(page, /onblur=\{\(\) => \(touched = true\)\}/)
   assert.match(script, /const showErr = \$derived\(touched && check\.state === 'error'\)/)
-  // the alert exists only while an error is shown, never as a role toggled on one paragraph
   assert.doesNotMatch(page, /role=\{[^}]*\? 'alert'/)
 })
 

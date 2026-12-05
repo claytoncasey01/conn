@@ -33,7 +33,6 @@ test('onac keeps 4.5:1 on ac for every swatch in both modes', () => {
 })
 
 test('the nudge walks L darker in light and lighter in dark until a text color reaches 4.5', () => {
-  // L .54 at hue 195 is the dead zone: white is 4.47 and black 4.29 there, so neither reads
   const at = (L: number) => rgba(`oklch(${L} 0.12 195)`)
   const best = (L: number) => Math.max(contrast(rgba('oklch(0.99 0 0)'), at(L)), contrast(rgba('oklch(0.15 0 0)'), at(L)))
   assert.ok(best(0.54) < 4.5)

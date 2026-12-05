@@ -1,5 +1,3 @@
-<!-- The advisor one start picks for its session. "As in Settings" sends none, so the server starts the session on the saved one; a
-     resumed session keeps the advisor it started with, so only a start has this. -->
 <script lang="ts">
   import { ADVISOR_PICKS, type AdvisorPick } from './advisor.ts'
 
@@ -11,9 +9,7 @@
     style = '',
   }: {
     value?: AdvisorPick
-    /** The accessible name, which says what the session is for */
     label: string
-    /** What each option starts with, so a closed picker says what it picks; '' beside a caption that already does */
     prefix?: string
     disabled?: boolean
     style?: string
@@ -25,7 +21,6 @@
 </select>
 
 <style>
-  /* Tokens only, so the picker reads in every theme */
   .advisor-pick {
     font: inherit;
     font-size: 12px;

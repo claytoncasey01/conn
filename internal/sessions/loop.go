@@ -11,31 +11,24 @@ import (
 )
 
 const (
-	// tickEvery is how often the transcripts are tailed.
 	tickEvery = 600 * time.Millisecond
-	// pushGapMs is the least time between two pushes of a changed snapshot.
 	pushGapMs = 250
-	// pushEveryMs is how often the snapshot is pushed even when nothing changed: agent status
-	// moves with the clock, and the push is the stream's keepalive.
+	// Agent status moves with the clock, and the push is the stream's keepalive.
 	pushEveryMs = 5000
 )
 
 // ErrStopped is the answer to a request made after the loop has stopped.
 var ErrStopped = errors.New("the session list has stopped")
 
-// Loop owns the session list: one goroutine tails the transcripts every 600 ms, answers the
-// requests for the snapshot and agent pages, and pushes the snapshot to the pages listening.
+// Loop owns the session list: one goroutine tails transcripts and serves the pages.
 type Loop struct {
 	store    *store
 	bumps    atomic.Int64
 	requests chan func(*store)
 	hub      *Hub
 	done     chan struct{}
-	// live is the live sessions as the last tick left them, for readers that must not wait on
-	// the loop's goroutine (a hook runs on it).
-	live atomic.Pointer[[]LiveSession]
-	// ticked is closed once the first tick's live sessions are published.
-	ticked chan struct{}
+	live     atomic.Pointer[[]LiveSession]
+	ticked   chan struct{}
 }
 
 // NewLoop is a loop over the machine deps describe; it does nothing until Run.
@@ -84,8 +77,6 @@ func (l *Loop) Run(ctx context.Context) {
 			l.store.tick(ctx)
 			l.publish()
 
-			// The waiting sessions' screens are read in the background, only while a page is
-			// open: nothing else uses the asks.
 			if l.hub.Count() > 0 {
 				l.store.readAsks(ctx, l.store.now())
 			}
@@ -95,14 +86,11 @@ func (l *Loop) Run(ctx context.Context) {
 	}
 }
 
-// pusher decides when the snapshot goes out to the pages listening.
 type pusher struct {
 	lastSent   int64
 	lastSentAt float64
 }
 
-// push sends the snapshot when it changed (at most every 250 ms) or every 5 s, and only while a
-// page listens: the snapshot is built only when something reads it.
 func (p *pusher) push(ctx context.Context, state *store, hub *Hub) {
 	if hub.Count() == 0 {
 		return
@@ -132,8 +120,7 @@ func frame(snapshot []byte) []byte {
 	return append(append([]byte("data: "), snapshot...), '\n', '\n')
 }
 
-// Snapshot is the snapshot as JSON: the cached one while nothing changed and it is under 5 s
-// old, else a fresh one.
+// Snapshot is the snapshot as JSON: the cached one while unchanged and under 5 s old.
 func (l *Loop) Snapshot(ctx context.Context) ([]byte, error) {
 	var out []byte
 
@@ -174,9 +161,7 @@ func (l *Loop) LiveSessions(ctx context.Context) []LiveSession {
 	return out
 }
 
-// Live are the live sessions as the last tick left them, without waiting for the loop: the
-// one way to read them from a hook, or while holding a lock a hook takes. None before the first
-// tick.
+// Live is the last tick's live sessions, the one read safe from a hook or under its lock.
 func (l *Loop) Live() []LiveSession {
 	live := l.live.Load()
 	if live == nil {
@@ -186,17 +171,14 @@ func (l *Loop) Live() []LiveSession {
 	return slices.Clone(*live)
 }
 
-// Ticked is closed once Live holds what the first tick read: before it, Live is none, whatever
-// runs.
+// Ticked is closed once Live holds what the first tick read; before it Live is none.
 func (l *Loop) Ticked() <-chan struct{} { return l.ticked }
 
-// publish keeps the live sessions for Live. It runs on the loop's goroutine.
 func (l *Loop) publish() {
 	live := l.store.liveSessions()
 	l.live.Store(&live)
 }
 
-// do runs a request on the loop's goroutine and waits for it.
 func (l *Loop) do(ctx context.Context, request func(*store)) error {
 	finished := make(chan struct{})
 	wrapped := func(state *store) {
@@ -270,7 +252,6 @@ func (h *Hub) Closed() <-chan struct{} { return h.closed }
 // Close ends every stream.
 func (h *Hub) Close() { h.once.Do(func() { close(h.closed) }) }
 
-// send hands a frame to every page, replacing one it has not written yet.
 func (h *Hub) send(data []byte) {
 	h.mutex.Lock()
 	defer h.mutex.Unlock()

@@ -73,7 +73,6 @@ func exists(path string) bool {
 	return err == nil
 }
 
-// built runs the index into a fresh out folder and reads index.json back.
 func built(t *testing.T, src string) (ran, *js.Object, string) {
 	t.Helper()
 
@@ -141,7 +140,6 @@ func TestTwoThemesGiveTwoEntriesPinnedAndHashed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Compact JSON ending in one newline.
 	if strings.Count(string(data), "\n") != 1 {
 		t.Error("index.json is not one line")
 	}
@@ -149,8 +147,6 @@ func TestTwoThemesGiveTwoEntriesPinnedAndHashed(t *testing.T) {
 	expectLines(t, got.out[:1], "2 themes at "+commitA+" written to "+out)
 }
 
-// checkCopied: an entry is pinned at the commit, lists theme.json alone, and carries the hash
-// of the file, which the copy is byte for byte.
 func checkCopied(t *testing.T, src, out string, entry *js.Object) {
 	t.Helper()
 
@@ -468,8 +464,6 @@ func TestAnIndexOverTheCapIsRefusedWhole(t *testing.T) {
 	anyMatches(t, got.err, `^index\.json would be \d+ KB; the app reads at most 512 KB$`)
 }
 
-// rawHost serves an index directory the way raw.githubusercontent.com would: index.json on main
-// and each theme at its pin.
 type rawHost struct {
 	out   string
 	asked []string
@@ -520,8 +514,6 @@ func TestWhatTheIndexWritesSurvivesTheRealReaderAndInstalls(t *testing.T) {
 	src := t.TempDir()
 	put(t, src, "alpha")
 	put(t, src, "beta")
-	// A theme.json with a trailing newline, and one with CRLF line endings: nothing trims or
-	// normalizes, so each is hashed as it is and installs.
 	folder(t, src, "nl", js.StringifyIndent(themeOf(t, "nl"), "  ")+"\n\n")
 	crlf := strings.ReplaceAll(js.StringifyIndent(themeOf(t, "crlf"), "  "), "\n", "\r\n")
 	folder(t, src, "crlf", crlf+"\r\n")
@@ -596,7 +588,6 @@ func TestTheGallerySeedPassesBuildsAndInstalls(t *testing.T) {
 		}
 	}
 
-	// An index whose manifest is not its file is refused, and nothing is written.
 	index := parseFile(t, filepath.Join(out, "index.json"))
 	for _, entry := range indexThemes(index) {
 		if text(entry, "id") == "ember" {

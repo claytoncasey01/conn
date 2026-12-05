@@ -14,15 +14,11 @@ import (
 // MaxTextUnits is how much of a comment or thread text is kept, in UTF-16 units.
 const MaxTextUnits = 400
 
-// noCut is a cut that keeps the whole text.
 const noCut = -1
 
-// lineBreaks are tabs, line breaks and the Unicode line and paragraph separators.
 var lineBreaks = regexp.MustCompile("[\t\n\r\u2028\u2029]+")
 
-// Clean makes text from GitHub safe to show on one line: tabs, line breaks and U+2028/2029
-// become a space so words do not run together, every other control, bidi and zero-width
-// character is removed, and it is cut to maxUnits UTF-16 units (noCut keeps it whole).
+// Clean makes text from GitHub safe to show on one line, cut to maxUnits UTF-16 units.
 func Clean(text string, maxUnits int) string {
 	spaced := lineBreaks.ReplaceAllString(text, " ")
 	unsafe := reviews.UnsafeText.ReplaceAllString(spaced, "")

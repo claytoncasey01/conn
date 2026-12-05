@@ -1,8 +1,5 @@
 package myprs_test
 
-// The Greptile ask and the ready rule: when a round is over its push is asked for once, a round
-// that pushed nothing is disarmed, and a press waits for the poll that settles the last round.
-
 import (
 	"errors"
 	"strings"
@@ -11,22 +8,15 @@ import (
 	"github.com/claytoncasey01/conn/internal/myprs"
 )
 
-// bAskOwed is why a press waits for the last round to be settled.
 const bAskOwed = "the last round of this PR has not been settled yet: conn asks Greptile for " +
 	"its push (a failed ask is tried again, up to 3 tries) or sees it made none, on its polls. " +
 	"REFRESH starts one (a round that pushed nothing needs a minute after its session closed)"
 
 var (
-	// errBLost is a try whose answer gh lost (it gives up after 30 s): GitHub may still have
-	// taken it.
-	errBLost = errors.New("gh: timed out after 30000 ms")
-	// errBForbidden is an ask GitHub refused, with control and bidi characters and a long tail.
+	errBLost      = errors.New("gh: timed out after 30000 ms")
 	errBForbidden = errors.New("gh: \u001b[31mHTTP 403\u202e\n" + strings.Repeat("z", 500))
 )
 
-// bRoundOpts are a round's: the listed PR's changes (its head is "new"), the newest launch's
-// changes, the session of that launch ("" none), the mtime of its replies file (nil none), and
-// older launches before it.
 type bRoundOpts struct {
 	pull    func(p *myprs.PR)
 	launch  func(l *myprs.Launch)
@@ -35,7 +25,6 @@ type bRoundOpts struct {
 	extra   []func(l *myprs.Launch)
 }
 
-// bRun is a listed PR with recorded launches, and My PRs over it.
 type bRun struct {
 	t     *testing.T
 	world *World
@@ -43,12 +32,10 @@ type bRun struct {
 	file  string
 }
 
-// bHead is the PR the round lists: org/repo#7 at head "new", with changes.
 func bHead(changes ...func(p *myprs.PR)) *myprs.PR {
 	return pr(append([]func(p *myprs.PR){func(p *myprs.PR) { p.HeadSha = "new" }}, changes...)...)
 }
 
-// bRoundLaunch is a seeded launch of org/repo#7 in bAWT, armed, at head "old".
 func bRoundLaunch(at float64, name string, round float64, change func(l *myprs.Launch),
 ) *myprs.Launch {
 	launch := &myprs.Launch{
@@ -62,8 +49,6 @@ func bRoundLaunch(at float64, name string, round float64, change func(l *myprs.L
 	return launch
 }
 
-// bRound is one recorded launch (the newest, round 2) of a listed PR, not yet
-// polled.
 func bRound(t *testing.T, opts bRoundOpts) *bRun {
 	t.Helper()
 
@@ -95,34 +80,28 @@ func bRound(t *testing.T, opts bRoundOpts) *bRun {
 	return &bRun{t: t, world: world, tab: bNew(world.Deps(file)), file: file}
 }
 
-// poll moves the clock on by advance, presses REFRESH and polls.
 func (r *bRun) poll(advance float64) {
 	r.world.Advance(advance)
 	r.tab.Refresh()
 	tick(r.tab)
 }
 
-// list makes the list the round's PR with changes.
 func (r *bRun) list(changes ...func(p *myprs.PR)) { r.world.SetList(bHead(changes...)) }
 
-// saved are the saved launches.
 func (r *bRun) saved() []*myprs.Launch { return bLaunches(r.file, bRepo, 7) }
 
-// row is the PR's row.
 func (r *bRun) row() *myprs.Row {
 	r.t.Helper()
 
 	return bRow(r.t, r.tab)
 }
 
-// status is the PR's status.
 func (r *bRun) status() string {
 	r.t.Helper()
 
 	return r.row().Status
 }
 
-// asks are the Greptile asks made.
 func (r *bRun) asks() []Ask {
 	out := []Ask{}
 
@@ -131,10 +110,8 @@ func (r *bRun) asks() []Ask {
 	return out
 }
 
-// failAsks makes an ask fail with err (nil: succeed).
 func (r *bRun) failAsks(err error) { r.world.Change(func(w *World) { w.AskErr = err }) }
 
-// sessions makes the live sessions the round's own in these states.
 func (r *bRun) sessions(status string) {
 	if status == "" {
 		bSessions(r.world)
@@ -145,23 +122,18 @@ func (r *bRun) sessions(status string) {
 	bSessions(r.world, bLive("self-repo-7-2", bAWT, status))
 }
 
-// press presses SELF-REVIEW and answers the code.
 func (r *bRun) press() int {
 	r.t.Helper()
 
 	return bStart(r.t, r.tab, bRepo, 7, bSonnet).Code
 }
 
-// bAsked is the one ask of org/repo#7.
 func bAsked() []Ask { return []Ask{{Repo: bRepo, Number: 7}} }
 
-// An ask is made once the session is gone, and the launch records askedSha, askedAt and
-// is disarmed.
 func TestBAskOnceTheSessionIsGone(t *testing.T) {
 	t.Parallel()
 
 	run := bRound(t, bRoundOpts{})
-	// Past the wait for a session that never appeared.
 	run.world.Advance(6 * bMin)
 	run.poll(0)
 	bEqual(t, "asks", run.asks(), bAsked())
@@ -172,7 +144,6 @@ func TestBAskOnceTheSessionIsGone(t *testing.T) {
 	bEqual(t, "status", run.status(), "waiting")
 }
 
-// No second ask for the same sha across polls.
 func TestBNoSecondAskForTheSameSha(t *testing.T) {
 	t.Parallel()
 
@@ -184,8 +155,6 @@ func TestBNoSecondAskForTheSameSha(t *testing.T) {
 	bEqual(t, "asks", len(run.asks()), 1)
 }
 
-// A round whose session pushed nothing is never asked, and once its session is gone the
-// status is idle, not running.
 func TestBRoundThatPushedNothingIsNeverAsked(t *testing.T) {
 	t.Parallel()
 
@@ -201,7 +170,6 @@ func TestBRoundThatPushedNothingIsNeverAsked(t *testing.T) {
 	bEqual(t, "asks", run.asks(), []Ask{})
 }
 
-// A session that has not shown up yet is not gone until the wait for it is over.
 func TestBSessionNotShownUpYetIsNotGone(t *testing.T) {
 	t.Parallel()
 
@@ -212,13 +180,10 @@ func TestBSessionNotShownUpYetIsNotGone(t *testing.T) {
 	bEqual(t, "asks after", len(run.asks()), 1)
 }
 
-// A live session that is idle, quiet 60 s with replies.json newer than the launch is
-// asked; before 60 s it is not.
 func TestBIdleSessionQuietAMinuteIsAsked(t *testing.T) {
 	t.Parallel()
 
 	run := bRound(t, bRoundOpts{session: "idle", replies: new(float64(worldT0 - bMin))})
-	// The session is first seen idle here (the poll loads the file the ticker watches).
 	run.poll(0)
 	bEqual(t, "first", run.asks(), []Ask{})
 	run.world.Advance(59 * bSecond)
@@ -231,8 +196,6 @@ func TestBIdleSessionQuietAMinuteIsAsked(t *testing.T) {
 	bEqual(t, "60 s", len(run.asks()), 1)
 }
 
-// A session that stopped on a prompt (waiting) is not asked without replies.json, nor
-// while waiting.
 func TestBWaitingSessionIsNotAsked(t *testing.T) {
 	t.Parallel()
 
@@ -246,7 +209,6 @@ func TestBWaitingSessionIsNotAsked(t *testing.T) {
 	bEqual(t, "with replies", run.asks(), []Ask{})
 }
 
-// A session that is busy again resets the quiet time.
 func TestBBusyAgainResetsTheQuietTime(t *testing.T) {
 	t.Parallel()
 
@@ -262,7 +224,6 @@ func TestBBusyAgainResetsTheQuietTime(t *testing.T) {
 	bEqual(t, "asks", run.asks(), []Ask{})
 }
 
-// Replies.json older than the launch (a reused worktree) does not end the round.
 func TestBRepliesOlderThanTheLaunchDoNotEndTheRound(t *testing.T) {
 	t.Parallel()
 
@@ -273,7 +234,6 @@ func TestBRepliesOlderThanTheLaunchDoNotEndTheRound(t *testing.T) {
 	bEqual(t, "asks", run.asks(), []Ask{})
 }
 
-// RepliesAt is only asked about a worktree inside <dataDir>/myprs.
 func TestBRepliesAtOnlyInsideTheMyprsFolder(t *testing.T) {
 	t.Parallel()
 
@@ -312,7 +272,6 @@ func TestBRepliesAtOnlyInsideTheMyprsFolder(t *testing.T) {
 	})
 }
 
-// Only the newest launch decides the ask: an older armed launch is not used.
 func TestBOnlyTheNewestLaunchDecidesTheAsk(t *testing.T) {
 	t.Parallel()
 
@@ -327,13 +286,10 @@ func TestBOnlyTheNewestLaunchDecidesTheAsk(t *testing.T) {
 	bEqual(t, "armed", run.saved()[0].Armed, true)
 }
 
-// A press between a pushing round's close and the next poll is refused, so the push is
-// still asked for, and goes through once it was.
 func TestBPressBeforeThePollAfterAPushingRoundIsRefused(t *testing.T) {
 	t.Parallel()
 
 	run := bRound(t, bRoundOpts{session: "busy"})
-	// The session is seen at work.
 	run.poll(0)
 	run.sessions("")
 	run.world.Advance(20 * bSecond)
@@ -362,7 +318,6 @@ func TestBPressBeforeThePollAfterAPushingRoundIsRefused(t *testing.T) {
 	bEqual(t, "after", asked, [][]any{{2.0, false, "new"}, {2.0, true, nil}})
 }
 
-// bArmedRounds are the launches as their round and whether they are armed.
 func bArmedRounds(launches []*myprs.Launch) [][]any {
 	out := make([][]any, 0, len(launches))
 	for _, launch := range launches {
@@ -372,8 +327,6 @@ func bArmedRounds(launches []*myprs.Launch) [][]any {
 	return out
 }
 
-// A press after a round that pushed nothing waits for the poll too: the list can be
-// older than a push, and the poll disarms the round.
 func TestBPressAfterARoundThatPushedNothingWaitsForThePoll(t *testing.T) {
 	t.Parallel()
 
@@ -382,8 +335,6 @@ func TestBPressAfterARoundThatPushedNothingWaitsForThePoll(t *testing.T) {
 	run.sessions("")
 	run.world.Advance(20 * bSecond)
 	bEqual(t, "first press", run.press(), 409)
-	// A REFRESH 20 s after the session closed settles nothing: the list must be fetched a minute
-	// after it was last live.
 	run.poll(0)
 	bEqual(t, "after refresh", []any{run.saved()[0].Armed, run.row().CanStart, run.press()},
 		[]any{true, false, 409})
@@ -392,8 +343,6 @@ func TestBPressAfterARoundThatPushedNothingWaitsForThePoll(t *testing.T) {
 	bEqual(t, "press", run.press(), 200)
 }
 
-// The wait for the poll never holds a press for good: not on a draft PR, nor once the
-// three tries at the ask are used (the draft PR).
 func TestBWaitForThePollNeverHoldsADraftPR(t *testing.T) {
 	t.Parallel()
 
@@ -404,8 +353,6 @@ func TestBWaitForThePollNeverHoldsADraftPR(t *testing.T) {
 	bEqual(t, "draft", []any{run.row().CanStart, run.press()}, []any{true, 200})
 }
 
-// The wait for the poll never holds a press for good: not on a draft PR, nor once the
-// three tries at the ask are used (the tries).
 func TestBWaitForThePollEndsWhenTheTriesAreUsed(t *testing.T) {
 	t.Parallel()
 
@@ -416,7 +363,6 @@ func TestBWaitForThePollEndsWhenTheTriesAreUsed(t *testing.T) {
 	run.world.Advance(6 * bMin)
 	run.poll(0)
 	bEqual(t, "asks", len(run.asks()), 1)
-	// A try is still to come.
 	bEqual(t, "held", run.press(), 409)
 
 	for range 6 {
@@ -428,7 +374,6 @@ func TestBWaitForThePollEndsWhenTheTriesAreUsed(t *testing.T) {
 	bEqual(t, "free", []any{run.row().CanStart, run.press()}, []any{true, 200})
 }
 
-// bTries is the launch's tries at the ask, -1 with none.
 func bTries(launch *myprs.Launch) int {
 	if launch.AskTry == nil {
 		return -1
@@ -437,13 +382,9 @@ func bTries(launch *myprs.Launch) int {
 	return launch.AskTry.Tries
 }
 
-// A round to paste that was never pasted is armed for good but never waited for: only a
-// session that was seen is owed a settling.
 func TestBRoundNeverPastedIsNotWaitedFor(t *testing.T) {
 	t.Parallel()
 
-	// The head has not moved and the round is manual and unseen, so the poll leaves it armed:
-	// only the seen check lets the press through.
 	run := bRound(t, bRoundOpts{
 		pull: func(p *myprs.PR) { p.HeadSha = "old" },
 		launch: func(l *myprs.Launch) {
@@ -456,8 +397,6 @@ func TestBRoundNeverPastedIsNotWaitedFor(t *testing.T) {
 	bEqual(t, "press", run.press(), 200)
 }
 
-// A round whose session never appeared is settled by the poll, and no press is held for
-// it.
 func TestBRoundWhoseSessionNeverAppearedIsSettled(t *testing.T) {
 	t.Parallel()
 
@@ -467,7 +406,6 @@ func TestBRoundWhoseSessionNeverAppearedIsSettled(t *testing.T) {
 	bEqual(t, "press", run.press(), 200)
 }
 
-// A draft PR is never asked or ready.
 func TestBDraftPRIsNeverAskedOrReady(t *testing.T) {
 	t.Parallel()
 
@@ -484,8 +422,6 @@ func TestBDraftPRIsNeverAskedOrReady(t *testing.T) {
 	}
 }
 
-// A failed comment leaves state unchanged, shows the cleaned error on the row, and
-// retries no sooner than 60 s.
 func TestBFailedAskShowsTheCleanedErrorAndRetriesAfterAMinute(t *testing.T) {
 	t.Parallel()
 
@@ -499,7 +435,6 @@ func TestBFailedAskShowsTheCleanedErrorAndRetriesAfterAMinute(t *testing.T) {
 	bEqual(t, "launch", []any{bOpt(launch.AskedSha), launch.AskedAt, launch.Armed},
 		[]any{nil, (*float64)(nil), true})
 
-	// One whole sentence from the server: the row shows it as it is.
 	shown, _ := bOpt(run.row().Error).(string)
 	if !strings.HasPrefix(shown,
 		"Could not ask Greptile for a review, trying again: gh: [31mHTTP 403 ") {
@@ -523,9 +458,6 @@ func TestBFailedAskShowsTheCleanedErrorAndRetriesAfterAMinute(t *testing.T) {
 	bEqual(t, "armed", run.saved()[0].Armed, false)
 }
 
-// At a launch of Conn, a round whose session is not live yet may be one the launch resumes: it
-// is not gone, and not asked, until the launch has settled and the session has had the time to
-// appear.
 func TestBARoundIsNotGoneWhileTheLaunchResumesIt(t *testing.T) {
 	t.Parallel()
 
@@ -543,17 +475,13 @@ func TestBARoundIsNotGoneWhileTheLaunchResumesIt(t *testing.T) {
 	bEqual(t, "after it", run.asks(), bAsked())
 }
 
-// While a launch resumes a round it recorded, and until it has had the time to appear, a press
-// opens no second self-review beside it; a round the record did not name is not held.
 func TestBNoSecondRoundWhileTheLaunchMayResumeOne(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name     string
-		resuming bool
-		recorded bool
-		// manual is a round pasted into a terminal by hand, closed one closed before the
-		// launch: never one the launch resumes.
+		name           string
+		resuming       bool
+		recorded       bool
 		manual, closed bool
 		wantCode       int
 	}{
@@ -577,7 +505,6 @@ func TestBNoSecondRoundWhileTheLaunchMayResumeOne(t *testing.T) {
 					round.ClosedAt = &closedAt
 				}
 			}})
-			// The PR is listed by a poll made before the launch began resuming.
 			run.poll(0)
 			run.world.Change(func(w *World) {
 				w.Resuming = tt.resuming

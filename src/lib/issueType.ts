@@ -1,6 +1,3 @@
-// How a Jira issue type is coloured on a chip. Pure, so it runs under bun test.
-
-/** The theme token of each type, by lower-cased name. Anything else (a custom type) keeps the neutral chip. */
 const TYPE_TOKENS: Record<string, string> = {
   bug: 'k-bug',
   epic: 'k-epic',
@@ -10,7 +7,6 @@ const TYPE_TOKENS: Record<string, string> = {
   subtask: 'k-subtask',
 }
 
-/** The border, background and text colours of a type's chip, as a style fragment; the tints are the token over transparent. */
 export function typeChipStyle(type: string): string {
   const t = TYPE_TOKENS[String(type ?? '').trim().toLowerCase()]
   return t

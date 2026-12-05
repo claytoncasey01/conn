@@ -1,5 +1,3 @@
-// New session's markup, held as text like the other source tests: where the control sits, how it reaches the person
-// (44px targets, a labelled form, the error in an alert) and the Sessions page's empty state by where sessions open.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'

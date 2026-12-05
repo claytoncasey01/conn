@@ -13,10 +13,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/openwork"
 )
 
-// The real-git cases and what the Settings cards learn: the linked
-// worktree check, the cleanup guard, a repository whose only branch is main from START to the
-// PR, and what Open work tells the Settings cards.
-
 func TestLinkedWorktreeRepoFindsTheRepositoryOfALinkedWorktreeAndNothingElse(t *testing.T) {
 	t.Parallel()
 
@@ -43,8 +39,6 @@ func TestLinkedWorktreeRepoFindsTheRepositoryOfALinkedWorktreeAndNothingElse(t *
 		t.Fatal(err)
 	}
 
-	// The main checkout, a folder inside a worktree, a folder git does not list, one in no
-	// repository, a path that is not there.
 	for _, path := range []string{
 		main, filepath.Join(worktree, "sub"), plain, filepath.Join(base, "nope"),
 	} {
@@ -52,7 +46,6 @@ func TestLinkedWorktreeRepoFindsTheRepositoryOfALinkedWorktreeAndNothingElse(t *
 		same(t, path, found, false)
 	}
 
-	// Another repository's worktree folder, once git no longer lists it.
 	gitRun(t, main, "worktree", "remove", "--force", worktree)
 
 	err = os.MkdirAll(worktree, 0o755)
@@ -251,7 +244,6 @@ func TestARepositoryWithOnlyAMainBranchWorksFromStartToThePR(t *testing.T) {
 	})
 }
 
-// records are what Open work told the Settings cards, as `<module> ok|failing: <detail>`.
 func (w *world) records() []string {
 	out := []string{}
 

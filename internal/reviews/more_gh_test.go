@@ -15,10 +15,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// The GraphQL source: what the recorded calls do not hold (the chunking of a full allowlist,
-// the node limit, a fetch's gone and rate-free answers).
-
-// dNodeLimit is GitHub's limit on the nodes one GraphQL call may return.
 const dNodeLimit = 500_000
 
 var (
@@ -27,13 +23,11 @@ var (
 	errDBad         = errors.New("bad")
 )
 
-// dStep is one canned gh answer: its output, or a failure carrying that output.
 type dStep struct {
 	out    string
 	failed error
 }
 
-// dGh answers each call with the next step and keeps the calls.
 type dGh struct {
 	steps []dStep
 	calls [][]string
@@ -53,7 +47,6 @@ func (g *dGh) exec(_ context.Context, args []string) (string, error) {
 
 var errDNoAnswers = errors.New("no more answers")
 
-// dQueryOf is the query text of a call.
 func dQueryOf(args []string) string {
 	for index, arg := range args {
 		if index == 0 {
@@ -70,7 +63,6 @@ func dQueryOf(args []string) string {
 	return ""
 }
 
-// dNode is a PR node of acme/widgets as GitHub answers it, under repo's name.
 func dNode(number int, repo string) string {
 	return `{"number":` + strconv.Itoa(number) + `,"title":"T",` +
 		`"url":"https://github.com/acme/widgets/pull/` + strconv.Itoa(number) + `",` +
@@ -81,8 +73,6 @@ func dNode(number int, repo string) string {
 		`"latestReviews":{"nodes":[]},"commits":{"nodes":[]}}`
 }
 
-// TestDSearchCutsAFullAllowlistIntoChunks: 25 patterns with both searches on are 50 searches,
-// ceil(50/6) calls with at most six searches each.
 func TestDSearchCutsAFullAllowlistIntoChunks(t *testing.T) {
 	t.Parallel()
 
@@ -120,8 +110,6 @@ func TestDSearchCutsAFullAllowlistIntoChunks(t *testing.T) {
 	}
 }
 
-// dNodesPerPR walks the fragment's own text: every connection's first or last, times its
-// parent's count, plus the PR.
 func dNodesPerPR(t *testing.T) int {
 	t.Helper()
 
@@ -159,8 +147,6 @@ func dNodesPerPR(t *testing.T) int {
 	return total
 }
 
-// TestDNoQueryNearsTheNodeLimit: a full chunk of first-page searches, and a full batch of reads
-// by number, each return under a fifth of GitHub's limit.
 func TestDNoQueryNearsTheNodeLimit(t *testing.T) {
 	t.Parallel()
 
@@ -175,8 +161,6 @@ func TestDNoQueryNearsTheNodeLimit(t *testing.T) {
 	}
 }
 
-// TestDFetchTellsTheCostOnlyWhenTheAnswerHasIt: an answer with no rateLimit tells nothing, and a
-// caller that asks for nothing is not troubled.
 func TestDFetchTellsTheCostOnlyWhenTheAnswerHasIt(t *testing.T) {
 	t.Parallel()
 
@@ -205,8 +189,6 @@ func TestDFetchTellsTheCostOnlyWhenTheAnswerHasIt(t *testing.T) {
 	}
 }
 
-// TestDFetchGoneAndForbidden: gone is a NOT_FOUND or a repo answered under another name; any
-// other error leaves the PR out; gh failing with the answer on stdout still answers.
 func TestDFetchGoneAndForbidden(t *testing.T) {
 	t.Parallel()
 
@@ -251,7 +233,6 @@ func TestDFetchGoneAndForbidden(t *testing.T) {
 	}
 }
 
-// TestDFetchFailuresAndNothingToRead: gh failing with no answer is its error; no PRs is no call.
 func TestDFetchFailuresAndNothingToRead(t *testing.T) {
 	t.Parallel()
 
@@ -281,8 +262,6 @@ func TestDFetchFailuresAndNothingToRead(t *testing.T) {
 	}
 }
 
-// TestDSearchCallFailingFailsOnlyItsChunk: the first chunk's call fails outright; its six
-// searches carry the error and the seventh, in the next call, still counts.
 func TestDSearchCallFailingFailsOnlyItsChunk(t *testing.T) {
 	t.Parallel()
 
@@ -322,8 +301,6 @@ func TestDSearchCallFailingFailsOnlyItsChunk(t *testing.T) {
 	}
 }
 
-// TestDSearchFailingWholeIsAnError: a search GitHub could not run alone, and gh failing with
-// output that is not JSON, are errors.
 func TestDSearchFailingWholeIsAnError(t *testing.T) {
 	t.Parallel()
 

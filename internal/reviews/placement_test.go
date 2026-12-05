@@ -10,7 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// readDiff is the fixture testdata/diffs/name.
 func readDiff(t *testing.T, name string) string {
 	t.Helper()
 
@@ -22,7 +21,6 @@ func readDiff(t *testing.T, name string) string {
 	return string(diff)
 }
 
-// at is a position in the shortest spelling a table row can use.
 func at(path string, line int64, side string) reviews.Position {
 	return reviews.Position{Path: path, Line: line, Side: side}
 }
@@ -150,8 +148,6 @@ func TestPositionsOfNothing(t *testing.T) {
 	}
 }
 
-// TestPositionsStopAtTheDiffLimit: a diff past MaxDiffBytes is read only up to it, so the lines
-// after the limit cannot be commented on.
 func TestPositionsStopAtTheDiffLimit(t *testing.T) {
 	t.Parallel()
 
@@ -206,7 +202,6 @@ func TestInlineOfNothing(t *testing.T) {
 	}
 }
 
-// goldenText checks got against testdata/name; CONN_UPDATE_GOLDEN=1 rewrites it.
 func goldenText(t *testing.T, name, got string) {
 	t.Helper()
 

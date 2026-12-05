@@ -58,7 +58,6 @@ func defaultObject(t *testing.T) *js.Object {
 	return object
 }
 
-// manifest is Default with another id and name, and any fields replaced.
 func manifest(t *testing.T, themeID string, fields ...any) *js.Object {
 	t.Helper()
 
@@ -80,7 +79,6 @@ func themeText(t *testing.T, themeID string, fields ...any) string {
 	return js.Stringify(manifest(t, themeID, fields...))
 }
 
-// entry is an index entry for themeID; fields replace or (with a nil value) remove its keys.
 func entry(t *testing.T, themeID string, fields ...any) *js.Object {
 	t.Helper()
 
@@ -124,7 +122,6 @@ func sha(text string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// served is an entry whose theme text is served and hashed, its manifest the text's own.
 func served(t *testing.T, text string, fields ...any) *js.Object {
 	t.Helper()
 
@@ -132,7 +129,6 @@ func served(t *testing.T, text string, fields ...any) *js.Object {
 		append([]any{"sha256", sha(text), "manifest", parsedText(text)}, fields...)...)
 }
 
-// parsedText is theme text parsed, or nil when it is not JSON.
 func parsedText(text string) any {
 	parsed, err := js.Parse([]byte(text))
 	if err != nil {
@@ -142,7 +138,6 @@ func parsedText(text string) any {
 	return parsed
 }
 
-// idOf is the id theme text gives itself.
 func idOf(text string) string {
 	object, _ := parsedText(text).(*js.Object)
 	themeID, _ := object.Get("id")
@@ -151,7 +146,6 @@ func idOf(text string) string {
 	return name
 }
 
-// answer is what the fake host does with one request.
 type answer func(request *http.Request) (*http.Response, error)
 
 func reply(status int, body string) answer {
@@ -172,15 +166,12 @@ func respond(request *http.Request, status int, body io.ReadCloser, length int64
 
 func offline(*http.Request) (*http.Response, error) { return nil, errOffline }
 
-// hang never answers; the request's context ending is the only way out.
 func hang(request *http.Request) (*http.Response, error) {
 	<-request.Context().Done()
 
 	return nil, fmt.Errorf("no answer: %w", context.Cause(request.Context()))
 }
 
-// host is a fake raw.githubusercontent.com: the index, each theme by id at any commit, and the
-// URLs asked for.
 type host struct {
 	guard   sync.Mutex
 	index   answer
@@ -233,7 +224,6 @@ func (h *host) urls() []string {
 	return slices.Clone(h.asked)
 }
 
-// serve answers url with with, whatever else the host would do.
 func (h *host) serve(url string, with answer) {
 	h.guard.Lock()
 	defer h.guard.Unlock()
@@ -249,7 +239,6 @@ func (h *host) put(text string, entries ...any) {
 	h.index = reply(http.StatusOK, indexText(entries...))
 }
 
-// world is a user theme folder in a temp dir and a fake host serving the index and themes.
 type world struct {
 	root, user string
 	host       *host
@@ -353,8 +342,6 @@ func matches(t *testing.T, text, pattern string) {
 	}
 }
 
-// failing is the disk with the after-th call (from 0) to one method failing, or with every
-// call from the after-th on failing (onward), or with an lstat of a path ending in denied failing.
 type failing struct {
 	gallery.DiskFiles
 

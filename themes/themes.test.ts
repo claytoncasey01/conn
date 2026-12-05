@@ -1,4 +1,3 @@
-// Every built-in theme folder under themes/ is held to the same bar the server will hold it to.
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -74,9 +73,7 @@ test('Neon keeps the colors the code uses today, and its core contrast', () => {
   assert.equal(ratio('onac', 'ac'), '10.7')
 })
 
-// Every rule outside @keyframes and @property must be scoped to its own theme: a theme.css is global once linked
 function selectorsOf(text: string): string[] {
-  // Drop comments and the global at-rule bodies, then unwrap @media (its rules are checked like the rest)
   let css = text.replace(/\/\*[\s\S]*?\*\//g, '')
   css = css.replace(/@property[^{]*\{[^}]*\}/g, '').replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '')
   css = css.replace(/@media[^{]*\{/g, '')
@@ -89,7 +86,6 @@ for (const id of folders.filter((f) => existsSync(`${root}${f}/theme.css`))) {
     assert.ok(Buffer.byteLength(text) < LIMITS.cssBytes, 'under the theme.css cap')
     const selectors = selectorsOf(text)
     assert.ok(selectors.length > 0, 'found selectors')
-    // its own theme, optionally narrowed by more root attributes (data-fx: motion only while Effects are on)
     const own = new RegExp(`^(?:\\[data-theme="${id}"\\]|:where\\(\\[data-theme="${id}"\\](?:\\[data-[a-z]+="[a-z]+"\\])*\\))`)
     const loose = selectors.filter((s) => !own.test(s))
     assert.deepEqual(loose, [])
@@ -98,8 +94,6 @@ for (const id of folders.filter((f) => existsSync(`${root}${f}/theme.css`))) {
 
 test('Neon\'s theme.css has its own classes and keyframes, and its motion runs only behind the Effects and reduced-motion gate', () => {
   const text = readFileSync(`${root}neon/theme.css`, 'utf8')
-  // every rule runs an animation, or holds the still frame of an element the file animates (the ring's border, the beam's place,
-  // the orbits' origin): what stands still on its own is tokens
   const rules = [...text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@property[^{]*\{[^}]*\}/g, '').replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '').replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
   assert.ok(rules.length >= 6, 'Neon\'s motion is there (its ring, live pulse, beam and glint, with their still frames)')
   const element = (sel: string) => /(\.[\w-]+)$/.exec(sel.trim())?.[1] ?? sel.trim()
@@ -107,10 +101,7 @@ test('Neon\'s theme.css has its own classes and keyframes, and its motion runs o
   const still = rules.filter((m) => !/animation/.test(m[2])).flatMap((m) => m[1].split(/,(?![^(]*\))/).map(element))
   assert.deepEqual(still.filter((e) => !moving.has(e)), [], 'a rule that only stands still belongs in tokens')
   for (const k of ['ring', 'beam', 'glint', 'live']) assert.ok(text.includes(`.${k}`), `.${k} is Neon's`)
-  // the static look is tokens now (theme.json): the backdrop, the surfaces, the stripe, the brackets, the stage, the mono body
-  // read as selectors and declarations, so spacing cannot hide one ('.page {' is '.page{')
   const sels = selectorsOf(text)
-  // the tree's dashes, orbits and node beat are the wire tokens', so a tokens-only theme has them too
   for (const cls of ['page', 'page-scan', 'page-head', 'surf', 'stripe', 'brk', 'stage', 'seg', 'cursor', 'wire', 'comet', 'flow', 'flowr', 'orbit', 'orbit2', 'node', 'pk']) {
     const hit = sels.filter((s) => new RegExp(`\\.${cls}(?![\\w-])`).test(s))
     assert.deepEqual(hit, [], `.${cls} is drawn from Neon's tokens, not its CSS`)

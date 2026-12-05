@@ -23,7 +23,6 @@ const (
 	workspace = "workspace"
 )
 
-// textNotTypable is why a command was not handed to cmux.
 const textNotTypable = "the command (the program and its arguments, the session's name " +
 	"among them) holds a character other than printable ASCII, which cmux would type into a " +
 	"shell: open sessions inside Conn instead"
@@ -33,8 +32,7 @@ func Open(bin string) termapp.Opener {
 	return func(ctx context.Context, name, cwd string, args []string) termapp.Opened {
 		command := argv.ShellLine(args)
 
-		// cmux types the command into a shell in the new workspace, where a line editor acts on
-		// a byte other than printable ASCII before any quote is read: it is not handed over.
+		// cmux types the command into a shell whose line editor acts on non-ASCII bytes first.
 		if !argv.PastableLine(command) {
 			return termapp.Opened{OK: false, Error: textNotTypable, ManualCommand: "", Note: ""}
 		}
@@ -61,7 +59,6 @@ func failedOpen(result run.Result, cwd, command string) termapp.Opened {
 
 	line := argv.ShellLine([]string{"cd", cwd}) + " && " + command
 
-	// A byte beyond printable ASCII would reach a line editor before any quote is read.
 	if !argv.PastableLine(line) {
 		return termapp.Opened{
 			OK: false, Error: why + "; the folder or the command holds a character other " +

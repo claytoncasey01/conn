@@ -13,15 +13,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// The scope as My PRs reads it, through the real settings holder
-// over a temp data folder, and the hook that reaches SettingsChanged (the holder's OnChange,
-// which internal/app/wiring.go hands MyPrs.SettingsChanged). The recorded answers (section scope)
-// cover ScopeOf over plain settings. The clone lookup is internal/origin's Reader.CloneFor,
-// tested there (TestCloneFor*: a wrong origin, a bad name). The wiring is internal/app/wiring.go,
-// which compiles or not, so no test reads its source.
-
-// eStore is a settings holder over a fresh data folder holding file as settings.json ("" for
-// no file), and that folder.
 func eStore(t *testing.T, file string) (*settings.Store, string) {
 	t.Helper()
 
@@ -180,7 +171,6 @@ func TestEScopeFollowsASave(t *testing.T) {
 	}
 }
 
-// eCheckSaved fails unless settings.json in dir holds allow.
 func eCheckSaved(t *testing.T, dir string, allow []string) {
 	t.Helper()
 

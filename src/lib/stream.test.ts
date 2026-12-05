@@ -40,7 +40,6 @@ test('a frame larger than the limit is an overflow, not a buffer that grows', ()
   assert.equal(p.buffer.length, 0)
 })
 
-// A fake server: each call answers the next of `bodies` (a list of chunks, or a status), and then never again.
 function server(bodies: (string[] | number)[]) {
   const calls: { path: string; headers: Record<string, string> }[] = []
   const fetcher = async (path: string, init: { headers?: Record<string, string>; signal?: AbortSignal }) => {

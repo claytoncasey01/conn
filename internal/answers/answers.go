@@ -1,6 +1,4 @@
-// Package answers reads testdata/answers/: recorded calls and what the server answered, shared
-// with the UI's tests, so the page and the server agree on every case. A test runs each case
-// through the Go code and compares the JSON of the result.
+// Package answers reads testdata/answers/: recorded calls and what the server answered.
 package answers
 
 import (
@@ -12,8 +10,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// Case is one recorded call: its arguments and the answer, as decoded JSON (objects as
-// *js.Object).
+// Case is one recorded call: its arguments and the answer, as decoded JSON (objects as *js.Object).
 type Case struct {
 	Args []any
 	Out  any

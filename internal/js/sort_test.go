@@ -51,7 +51,6 @@ func listAt(object *js.Object, key string) []any {
 	return list
 }
 
-// sortedIndexes sorts the values (null standing for NaN) and gives their first places in order.
 func sortedIndexes(values []any) []float64 {
 	items := make([]sortItem, 0, len(values))
 
@@ -74,9 +73,6 @@ func sortedIndexes(values []any) []float64 {
 	return order
 }
 
-// TestSortMatchesTheRecording holds Sort to the recorded orders JavaScript's sort gave seeded
-// lists, some of whose items compare as NaN (null in the file): the order then depends on the
-// algorithm, not the values.
 func TestSortMatchesTheRecording(t *testing.T) {
 	t.Parallel()
 

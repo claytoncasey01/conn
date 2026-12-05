@@ -31,14 +31,11 @@
     wrotePatterns,
   } from '../lib/settingsModel.ts'
 
-  // What the server has, and the drafts the person is editing. A save is explicit and writes only its own block.
   let view = $state<SettingsView | null>(null)
   let loadError = $state<string | null>(null)
 
-  // Setup is what the answer says; until it comes, what the snapshot says
   const setup = $derived(view ? view.setup : live.snap?.setup === true)
 
-  // ---- Repositories ----
   const saved = $derived(view?.settings.repos.allow ?? [])
   let draftAllow = $state<string[]>([])
   let addText = $state('')
@@ -49,7 +46,6 @@
   let patSaving = $state(false)
   let patError = $state<string | null>(null)
   let patWrote = $state<string | null>(null)
-  // The add box shows what is wrong with its text once the person leaves it or presses Enter, not from the first keystroke
   let touched = $state(false)
 
   const check = $derived(addCheck(addText, draftAllow))
@@ -63,7 +59,6 @@
     if (!addText.trim()) touched = false
   })
 
-  // Any edit to the list ends the last save's message: it was about a list that is no longer on screen
   function edited() {
     patError = null
     patWrote = null
@@ -78,7 +73,6 @@
     } else if (!fromBox) addMsg = r.reason
     return r.ok
   }
-  // A chip that was pressed is gone: focus the chip that took its place, else the add box
   async function addChip(repo: string, at: number) {
     if (!add(repo, false)) return
     await tick()
@@ -97,7 +91,7 @@
     if (k < 0) addInput?.focus()
     else (left[k] as HTMLElement).focus()
   }
-  // A button a repo was already added by stays focusable (aria-disabled), so pressing it does not lose the person's place
+  // A repo already added stays focusable (aria-disabled), so pressing it keeps the person's place
   function addFromBrowse(repo: string) {
     if (!covered(repo, draftAllow)) add(repo, false)
   }
@@ -115,16 +109,13 @@
     const body = savePatterns(view.settings.repos, sent)
     const r = await putSection('repos', body)
     patSaving = false
-    // a refusal keeps the draft and shows the server's words
     if (!r.ok) return void (patError = r.error)
-    // The server has it. Show what was sent as saved, whether or not the read-back that follows works or is overtaken.
     if (view) view = withSavedRepos(view, body)
     draftAllow = sent
     patWrote = wrotePatterns(sent)
     await load('patterns')
   }
 
-  // ---- BROWSE GITHUB: the one GitHub call this page can make, and only when pressed ----
   let browse = $state<{ state: 'idle' | 'loading' | 'done' | 'error'; owners: Owner[]; failed: string[]; error: string }>({ state: 'idle', owners: [], failed: [], error: '' })
   let expanded = $state<Record<string, boolean>>({})
   async function browseNow() {
@@ -134,7 +125,6 @@
     browse = r.ok ? { state: 'done', owners: r.owners, failed: r.failed, error: '' } : { state: 'error', owners: [], failed: [], error: r.error }
   }
 
-  // ---- Local clones ----
   let cloneDraft = $state<Record<string, string>>({})
   let rootDraft = $state<string | null>(null)
   let cloneSaving = $state(false)
@@ -159,7 +149,6 @@
     const r = await putSection('repos', body)
     cloneSaving = false
     if (!r.ok) return void (cloneError = r.error)
-    // as for the patterns: what was sent is what was saved, and the drafts start over from it
     if (view) view = withSavedRepos(view, body)
     cloneDraft = {}
     rootDraft = null
@@ -171,18 +160,14 @@
     cloneWrote = null
   }
 
-  // ---- Loading ----
   let focused = false
   let syncedTo: boolean | null = null
-  // `reset` says which drafts start over from what the server now holds; an unsaved edit in the other block stays
   let latest = 0
   async function load(reset: 'all' | 'patterns' | 'clones' | 'none') {
     const mine = ++latest
     const r = await getSettings()
-    // an older answer that lands after a newer request would put an old view back
     if (mine !== latest) return
     if (!r.ok) {
-      // a failed background read leaves the page as it is
       if (!view || reset === 'all') loadError = r.error
       return
     }
@@ -194,7 +179,7 @@
       cloneDraft = {}
       rootDraft = null
     }
-    // first run puts the keyboard at the first step (Services) where there is a keyboard to type with; a phone would open its keyboard over the page
+    // First run focuses the first step only with a keyboard: a phone would open one over the page.
     if (reset === 'all' && r.view.setup && !focused) {
       focused = true
       if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
@@ -205,7 +190,6 @@
   }
   void load('all')
 
-  // Setup changed under this page (the file was edited or deleted, or saved in another tab): read it again, keeping the drafts
   $effect(() => {
     const s = live.snap?.setup
     if (view && typeof s === 'boolean' && s !== view.setup && s !== syncedTo && !patSaving && !cloneSaving) {
@@ -214,7 +198,6 @@
     }
   })
 
-  // A session started or ended: the repos conn has seen, and their clones, may have changed. Read them again, keeping the drafts
   let sessionCount: number | undefined
   $effect(() => {
     const n = live.snap?.sessions.length
@@ -281,7 +264,7 @@
         </section>
       {/if}
 
-      <!-- One place for the Services block, whatever setup says: ending setup moves it (CSS order) and never rebuilds it, so a draft in it survives -->
+      <!-- Services keeps one place in the markup: ending setup moves it by CSS order -->
       <div class="svc" class:later={!setup}>
         <SettingsServices {view} {setup} apply={(v) => (view = v)} reload={() => load('none')} />
       </div>
@@ -369,11 +352,9 @@
         </div>
       </section>
 
-      <!-- Shown at first launch too, so turning alerts on is offered from the start -->
       <SettingsAlerts />
 
       {#if !setup}
-        <!-- Inside Conn.app only: the component shows nothing in a browser -->
         <SettingsAppIcon />
 
         <section class="surf card clones" aria-labelledby="clones-h" style="--rim: color-mix(in oklch, var(--edge) 18%, transparent); --r: calc(var(--radius) * 1.5); --wash: linear-gradient(170deg, color-mix(in oklch, var(--edge) 6%, transparent), color-mix(in oklch, var(--panel) 92%, transparent) 55%)">
@@ -424,7 +405,6 @@
 </div>
 
 <style>
-  /* Tokens only, so the page reads in every theme */
   .settings {
     position: relative;
     z-index: 6; /* above the faint scanline layer */
@@ -466,7 +446,6 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  /* Services sits above Repositories on first run and below it after: one element, moved by order */
   .svc {
     display: flex;
     flex-direction: column;
@@ -586,7 +565,7 @@
     font-family: var(--font-mono), monospace;
     font-size: 13px;
   }
-  /* in a column the 200px flex basis would be a height */
+  /* In a column the 200px flex basis would be a height */
   .clone .fld {
     flex: none;
     width: 100%;

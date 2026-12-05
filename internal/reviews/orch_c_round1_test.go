@@ -1,8 +1,5 @@
 package reviews_test
 
-// Fix round 1: failures that stay local, cost, and settings that change under a running poll or
-// scan, to the rate limit's pause.
-
 import (
 	"slices"
 	"strings"
@@ -14,7 +11,6 @@ import (
 
 const cSAML = "Resource protected by organization SAML enforcement"
 
-// cFailsFor is a search error for every query that ends with suffix.
 func cFailsFor(suffix, why string) func(query string) string {
 	return func(query string) string {
 		if strings.HasSuffix(query, suffix) {
@@ -36,7 +32,6 @@ func TestOrchCPatternGitHubCannotSearchLeavesItsReposStale(t *testing.T) {
 	tickAndSettle(tab)
 	cSame(t, "rows", cKeysSorted(cRowKeys(t, tab)), []string{keyOf(7), keyOf(3, cJaneTools)})
 
-	// jane/tools cannot be searched now (an org's SAML rule, say); acme/widgets#7 changes title.
 	fakes.with(func(state *world) {
 		state.searchError = cFailsFor("repo:jane/tools", cSAML)
 		retitled := cRequested(func(pr *reviews.PR) { pr.Title = "New title" })
@@ -69,7 +64,6 @@ func TestOrchCPatternGitHubCannotSearchLeavesItsReposStale(t *testing.T) {
 	cIs(t, "REVIEW of a stale row", cStart(t, tab, cJaneTools, "3").Code, 409)
 	cIs(t, "REVIEW of a fresh row", cStart(t, tab, worldRepo, "7").Code, 200)
 
-	// Weeks of failing: the stale record is never pruned.
 	for range 3 {
 		fakes.advance(7 * cDayMs)
 		tickAndSettle(tab)
@@ -77,7 +71,6 @@ func TestOrchCPatternGitHubCannotSearchLeavesItsReposStale(t *testing.T) {
 
 	cIs(t, "the stale record is kept", cHas(fakes.file, keyOf(3, cJaneTools)), true)
 
-	// Every search failing is an error of the poll, and the rows stay.
 	fakes.with(func(state *world) { state.searchError = func(string) string { return "nope" } })
 	fakes.advance(pollMs)
 	tickAndSettle(tab)
@@ -85,7 +78,6 @@ func TestOrchCPatternGitHubCannotSearchLeavesItsReposStale(t *testing.T) {
 	cIs(t, "rows", len(view(t, tab).Rows), 2)
 }
 
-// cRateLimitedSearch is a search that counts itself and finds the rate limit used up.
 func cRateLimitedSearch(fakes *world, resetAt float64) cGh {
 	return cGh{
 		w: fakes, fetch: nil,
@@ -133,12 +125,10 @@ func TestOrchCRateLimitUsedUpPausesGitHubUntilItResets(t *testing.T) {
 	cIs(t, "pausedUntil", cNum(view(t, tab).PausedUntil), "<null>")
 }
 
-// cGone makes nothing GitHub has a folder of on disk.
 func cGone(fakes *world) {
 	fakes.with(func(state *world) { state.exists = func(string) bool { return false } })
 }
 
-// cEndsAs makes a PR read by number after it left read as ended how, at.
 func cEndsAs(fakes *world, how string, at float64) {
 	fakes.with(func(state *world) {
 		state.endedAs = &how
@@ -146,7 +136,6 @@ func cEndsAs(fakes *world, how string, at float64) {
 	})
 }
 
-// cKnown makes GitHub know PR number of acme/widgets (read by number once it has ended).
 func cKnown(fakes *world, number int64) {
 	fakes.with(func(state *world) { state.known[keyOf(number)] = cPR(number, worldRepo) })
 }
@@ -197,7 +186,6 @@ func TestOrchCPollAcrossASettingsChangeReadsPrunesAndSweepsNothing(t *testing.T)
 	fakes.with(func(state *world) { state.listGate = searches })
 	tab.Tick()
 	searches.reached(t)
-	// The repo leaves the list while the search is out.
 	fakes.setSettings(settingsOf(settingsOpts{allow: []string{"jane/*"}}))
 	searches.open()
 	tab.Settle()
@@ -205,8 +193,6 @@ func TestOrchCPollAcrossASettingsChangeReadsPrunesAndSweepsNothing(t *testing.T)
 	cIs(t, "kept", cHas(fakes.file, keyOf(23)), true)
 	cIs(t, "git calls", len(cGitCalls(fakes)), 0)
 
-	// A change while the reads are out: the answer is kept, but nothing is pruned or swept with
-	// the old list.
 	fakes.setSettings(settingsOf(settingsOpts{}))
 
 	reads := cGated(t)
@@ -223,7 +209,6 @@ func TestOrchCPollAcrossASettingsChangeReadsPrunesAndSweepsNothing(t *testing.T)
 		cHas(fakes.file, keyOf(23)), true)
 }
 
-// cEndedLaunch is reviews.json holding PR 9's closed launch, the PR merged a second ago.
 func cEndedLaunch(t *testing.T, fakes *world) {
 	t.Helper()
 
@@ -241,8 +226,6 @@ func TestOrchCStaleReposEndedPRKeepsItsWorktree(t *testing.T) {
 		open: []*reviews.PR{}, settings: cSettings(settingsOpts{allow: []string{"acme/*"}}),
 	})
 	cEndedLaunch(t, fakes)
-	// acme/* cannot be searched; a second pattern can (with every search failing, the poll
-	// fails and sweeps nothing anyway).
 	fakes.setSettings(settingsOf(settingsOpts{allow: []string{"acme/*", cJaneTools}}))
 	fakes.with(func(state *world) { state.searchError = cFailsFor("user:acme", "cannot search") })
 	tickAndSettle(tab)
@@ -277,7 +260,6 @@ func TestOrchCEveryPRASearchReturnsIsCheckedAgainstTheList(t *testing.T) {
 	cSame(t, "records", reviews.LoadFile(fakes.file).PRs.Keys(), []string{keyOf(7)})
 }
 
-// cResults are searches that answer nothing, each capped or not.
 func cResults(capped ...bool) func([]reviews.Query) (
 	[]reviews.SearchResult, *ghbudget.RateInfo, error,
 ) {
@@ -311,7 +293,6 @@ func TestOrchCSettingsDuringSetupMigrateNothingAndCappedIsTheOpenSearch(t *testi
 		"is:pr is:open archived:false user-review-requested:@me repo:jane/tools",
 	})
 
-	// A capped "Requests me" search is no notice: that notice is about the every-open list.
 	fakes.setSettings(settingsOf(settingsOpts{allow: allow, allOpen: true}))
 	cSwapGh(tab, cGh{
 		w: fakes, fetch: nil,
@@ -322,7 +303,6 @@ func TestOrchCSettingsDuringSetupMigrateNothingAndCappedIsTheOpenSearch(t *testi
 	cSame(t, "capped", view(t, tab).Capped, []string{cJaneTools})
 }
 
-// cPostOf is a post kept on a record, from before channels were chosen.
 func cPostOf() *reviews.SlackPost {
 	return &reviews.SlackPost{
 		TS: "1700000000.000100", Permalink: "https://acme.slack.com/archives/C1/p1",
@@ -387,8 +367,6 @@ func TestOrchCLeadIsReadWithTheSettingsOfTheMoment(t *testing.T) {
 			held.open()
 			tab.Settle()
 			cIs(t, "reads", len(fakes.snapshotCalls().fetch), reads)
-			// A repo off the list: the lead waits, for when it is allowed again; GitHub or Slack
-			// off: the scan's result is dropped whole.
 			cIs(t, "the lead waits", reviews.LoadFile(fakes.file).Found.Has(keyOf(8)), tt.scanOn)
 		})
 	}

@@ -9,7 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// base is the command line every run starts with, before its tool lists.
 func base(budget string) []string {
 	return []string{
 		"-p", "--model", "haiku", "--name", "conn:parity", "--output-format", "stream-json",

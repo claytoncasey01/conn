@@ -7,8 +7,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/transcript"
 )
 
-// reply is an assistant line whose message is messageID: its own advisorModel key when advisor
-// is not "", and an advisor call on the model called when called is not "".
 func reply(messageID, advisor, called string) string {
 	iterations := `[]`
 	if called != "" {

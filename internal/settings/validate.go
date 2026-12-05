@@ -10,16 +10,13 @@ import (
 
 // Section names: the sections a PUT may replace.
 const (
-	// SectionRepos is the allowlist and the clones.
 	SectionRepos     = "repos"
 	sectionGitHub    = "github"
 	sectionSlack     = "slack"
 	sectionAtlassian = "atlassian"
-	// SectionReviews is the review sources.
-	SectionReviews = "reviews"
+	SectionReviews   = "reviews"
 )
 
-// maxProblemsShown is how many problems a refusal names before it counts the rest.
 const maxProblemsShown = 5
 
 // Checked is a section as a PUT sent it: the normalised value, or why it is refused.
@@ -39,11 +36,7 @@ func Sections() []string {
 	}
 }
 
-// ValidateSection checks one section as a PUT sends it, replacing the whole section. Stricter
-// than reading the file: a bad entry is refused by name (the first few, all of them in one
-// message) rather than dropped, a switch must be a boolean, and the allowlist must hold between
-// one and 25 valid patterns. The value is normalised (lowercase, repeats once, defaults filled
-// in).
+// ValidateSection checks one section as a PUT sends it, replacing the whole section.
 func ValidateSection(name, body any) Checked {
 	sectionName, isString := name.(string)
 	if !isString {
@@ -73,7 +66,6 @@ func ValidateSection(name, body any) Checked {
 	return Checked{OK: true, Value: value, Error: ""}
 }
 
-// validate reads one section strictly: its value, or a refusal. What it would drop goes to found.
 func validate(name string, object *js.Object, found *problems) (any, string) {
 	switch name {
 	case SectionRepos:
@@ -144,7 +136,6 @@ func validateReviews(object *js.Object) (any, string) {
 	return Reviews{Requested: requested, AllOpen: allOpen}, ""
 }
 
-// boolAt is object's key when it holds a boolean.
 func boolAt(object *js.Object, key string) (bool, bool) {
 	value, _ := object.Get(key)
 	typed, isBool := value.(bool)
@@ -152,7 +143,6 @@ func boolAt(object *js.Object, key string) (bool, bool) {
 	return typed, isBool
 }
 
-// listAt is object's key when it holds a list.
 func listAt(object *js.Object, key string) ([]any, bool) {
 	value, _ := object.Get(key)
 	typed, isList := value.([]any)
@@ -160,7 +150,6 @@ func listAt(object *js.Object, key string) ([]any, bool) {
 	return typed, isList
 }
 
-// objectAt is object's key when it holds an object.
 func objectAt(object *js.Object, key string) (*js.Object, bool) {
 	value, _ := object.Get(key)
 	typed, isObject := value.(*js.Object)
@@ -168,7 +157,6 @@ func objectAt(object *js.Object, key string) (*js.Object, bool) {
 	return typed, isObject
 }
 
-// summary is the first few problems, and how many more there are.
 func summary(list []string) string {
 	text := strings.Join(list[:min(maxProblemsShown, len(list))], "; ")
 	if len(list) > maxProblemsShown {

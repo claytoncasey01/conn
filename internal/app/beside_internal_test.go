@@ -9,8 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
-// A launch resumes no review beside a session of its name in any folder, or one in its worktree:
-// the person's own claude, or one this launch has started already.
 func TestBesideIn(t *testing.T) {
 	t.Parallel()
 
@@ -33,7 +31,6 @@ func TestBesideIn(t *testing.T) {
 	}
 }
 
-// besideRow is one case of besideIn: what runs, what this launch started, and the answer.
 type besideRow struct {
 	name    string
 	live    []sessions.LiveSession
@@ -80,8 +77,6 @@ func besideRows(name, worktree string) []besideRow {
 	}
 }
 
-// A data folder under a link: claude's working folder is the physical one, the record's the
-// linked one. Both are resolved before they are compared, so the person's claude is seen.
 func TestBesideInResolvesLinks(t *testing.T) {
 	t.Parallel()
 

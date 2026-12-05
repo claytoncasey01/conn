@@ -20,15 +20,11 @@ const (
 	otherClaude  = "7a1e9c2b-5f3d-4e6a-8b7c-998877665544"
 	privateMode  = 0o600
 	recordsTried = 500
-	// claudeIDTail is claudeID's last group, as a number.
 	claudeIDTail = 0x112233445566
 )
 
-// hostID is a host-issued id for the index-th session.
 func hostID(index int) string { return fmt.Sprintf("%032x", index+1) }
 
-// record is the index-th session's record: the first's Claude session is claudeID, and each other
-// has one of its own.
 func record(index int) hosted.Record {
 	return hosted.Record{
 		ID: hostID(index), Owner: hosted.OwnerOpenWork, Name: "KEY-" + strconv.Itoa(index+1),
@@ -146,8 +142,6 @@ func TestWriteRefusesWhatItWouldNotRead(t *testing.T) {
 
 	relative, invalid := record(0), record(0)
 	relative.Dir = "runs/KEY-1"
-	// Each byte that is not UTF-8 is written as U+FFFD, three bytes, so the name read back is
-	// over its bound.
 	invalid.Name = strings.Repeat("\xff", hosted.MaxNameBytes)
 
 	tests := []struct {
@@ -179,8 +173,6 @@ func TestWriteRefusesWhatItWouldNotRead(t *testing.T) {
 	}
 }
 
-// longestRecords are MaxRecords records at their bounds, every byte of their names and folders
-// one JSON writes as six.
 func longestRecords() []hosted.Record {
 	records := make([]hosted.Record, 0, hosted.MaxRecords())
 	for index := range hosted.MaxRecords() {
@@ -193,8 +185,6 @@ func longestRecords() []hosted.Record {
 	return records
 }
 
-// What Write writes is what Read reads: the same records come back, the longest a full host
-// records among them.
 func TestWhatWriteWritesReadsBack(t *testing.T) {
 	t.Parallel()
 
@@ -245,7 +235,6 @@ func TestReadNoFile(t *testing.T) {
 	}
 }
 
-// fileOf is the record file's text with sessions.
 func fileOf(t *testing.T, sessions any) string {
 	t.Helper()
 
@@ -257,7 +246,6 @@ func fileOf(t *testing.T, sessions any) string {
 	return string(text)
 }
 
-// tamperedTexts are record files Conn never writes, each refused whole.
 func tamperedTexts(t *testing.T) []struct {
 	name, text string
 	wantErr    error
@@ -298,9 +286,7 @@ func tamperedTexts(t *testing.T) []struct {
 			"an owner that is no module", fileOf(t, []hosted.Record{unknownOwner}),
 			hosted.ErrBadRecord,
 		},
-		// As Write writes it, but for the version: only the version check refuses it.
 		{"another version", `{"version":2,"sessions":[]}` + "\n", hosted.ErrBadFile},
-		// encoding/json matches keys whatever their case, and the last of two wins.
 		{"a key in another case", `{"VERSION":1,"sessions":[]}` + "\n", hosted.ErrBadFile},
 		{
 			"a key twice", `{"version":1,"sessions":[],"sessions":[]}` + "\n",
@@ -341,7 +327,6 @@ func TestReadRefusesALinkAsTheFile(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	// The link's target is a record Write wrote: only the link refuses it.
 	elsewhere := t.TempDir()
 
 	err := hosted.Write(elsewhere, []hosted.Record{record(0)})
@@ -382,7 +367,6 @@ func TestReadRefusesAFifoWithoutWaiting(t *testing.T) {
 	}
 }
 
-// A record another user owns is never read: only the person running Conn writes it.
 func TestReadRefusesAnotherUsersFile(t *testing.T) {
 	t.Parallel()
 
@@ -414,8 +398,6 @@ func TestReadRefusesAnotherUsersFile(t *testing.T) {
 	}
 }
 
-// The record is readable by its owner only, as Write makes it: a file anyone else may read or
-// write is not one Conn wrote.
 func TestReadRefusesAFileOfAnotherMode(t *testing.T) {
 	t.Parallel()
 
@@ -454,7 +436,6 @@ func TestReadRefusesAFileOfAnotherMode(t *testing.T) {
 	}
 }
 
-// A write a crash cut short leaves its temporary file; the next launch removes it, and only it.
 func TestRemoveTemporaries(t *testing.T) {
 	t.Parallel()
 
@@ -498,7 +479,6 @@ func TestRemoveTemporaries(t *testing.T) {
 	}
 }
 
-// A record file Read refused is moved aside, not written over: a person can still recover it.
 func TestSetAside(t *testing.T) {
 	t.Parallel()
 
@@ -554,8 +534,6 @@ func TestSetAside(t *testing.T) {
 	}
 }
 
-// writtenText is the text Write writes for records, whatever their size: Write itself refuses
-// a file over the bound.
 func writtenText(t *testing.T, records []hosted.Record) string {
 	t.Helper()
 
@@ -570,8 +548,6 @@ func writtenText(t *testing.T, records []hosted.Record) string {
 	return string(text) + "\n"
 }
 
-// A record file is read only up to its bound. Write never writes one that long (MaxRecords of
-// the longest records fit), so a file over it is not one Conn wrote.
 func TestReadRefusesAFileOverItsSize(t *testing.T) {
 	t.Parallel()
 
@@ -581,7 +557,6 @@ func TestReadRefusesAFileOverItsSize(t *testing.T) {
 			hosted.MaxFileBytes())
 	}
 
-	// The same records, with spaces up to a byte over the bound before the closing brace.
 	padded := written[:len(written)-2] +
 		strings.Repeat(" ", hosted.MaxFileBytes()+1-len(written)) + "}\n"
 

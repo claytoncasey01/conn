@@ -1,7 +1,7 @@
-// Matrix's own rules: the values the spec's appendix settled, and the contrast of text on glass over the brightest rain.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { ALPHA, HEAD } from '../src/effects/rain.ts'
 import { composite, contrast, parseColor, type Rgba } from '../src/lib/theme/color.ts'
 import { parseManifest } from '../src/lib/theme/validate.ts'
 import type { ThemeManifest } from '../src/lib/theme/types.ts'
@@ -21,7 +21,6 @@ const color = (slot: string): Rgba => {
   assert.ok(c, `${slot} is a color`)
   return c
 }
-// the surface the page paints: bg, then the glass panel over it
 const bg = () => composite(color('bg'), { r: 0, g: 0, b: 0, a: 1 })
 const panel = (under: Rgba) => composite(color('panel'), under)
 
@@ -53,23 +52,18 @@ test('Matrix keeps the spec\'s contrast: tx on bg, onac on ac, mu on bg', () => 
   assert.ok(ratio('mu', bg()) >= 8.2, `mu on bg ${ratio('mu', bg()).toFixed(2)}`)
 })
 
-// rain.ts does not export its HEAD color or ALPHA, so these are copied from it: HEAD = rgb(220 255 230), ALPHA = { far: .5, near: .9 }.
-// Keep them in step with src/effects/rain.ts.
-const RAIN_HEAD = { r: 220, g: 255, b: 230 }
-const RAIN_TRAIL = { r: 0, g: 255, b: 65 } // #00ff41, the `ac` the trails use
+const RAIN_HEAD = parseColor(HEAD)
+assert.ok(RAIN_HEAD, 'rain.ts names its head colour')
+const RAIN_TRAIL = { r: 0, g: 255, b: 65 }
 
 test('text on the glass panel stays readable over the far-depth rain trail (#00ff41 at alpha .5 over bg, the brief\'s case)', () => {
-  const glass = panel(composite({ ...RAIN_TRAIL, a: 0.5 }, bg()))
-  // body text and the muted blue are held to 4.5; the colored status words to 3 (the brief's 3:1 for status and category colors on the panel; the gate does not check them)
+  const glass = panel(composite({ ...RAIN_TRAIL, a: ALPHA[0] }, bg()))
   for (const [slot, min] of [['tx', 4.5], ['mu', 4.5], ['ok', 3], ['warn', 3], ['bad', 3], ['info', 3]] as const) {
     const ratio = contrast(color(slot), glass)
     assert.ok(ratio >= min, `${slot} on the panel over the far-depth trail is ${ratio.toFixed(2)}:1, needs ${min}`)
   }
 })
 
-// The worst the rain can paint is the head at full alpha (the near depth draws at .9, and a cell drawn again before it fades stacks toward 1.0, so 1.0 is the bound).
-// `bad` and `idle` fall below 3:1 under dense near rain (bad 2.55:1 under the head, 3.16 under the near trail at .9): known, they are
-// the brief's values, and the 5px backdrop blur softens a single glyph cell, so it is accepted and not asserted.
 test('tx and mu stay readable on the glass panel under a rain head at full alpha (rgb(220 255 230) over bg)', () => {
   const glass = panel(composite({ ...RAIN_HEAD, a: 1 }, bg()))
   for (const [slot, min] of [['tx', 4.5], ['mu', 3]] as const) {

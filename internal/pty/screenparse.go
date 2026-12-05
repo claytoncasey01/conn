@@ -2,25 +2,14 @@ package pty
 
 import "unicode/utf8"
 
-// The parser follows the DEC VT500 state machine that xterm and xterm.js follow, with every part
-// of a sequence it keeps bounded: at most maxParameters parameters, each at most
-// maxParameterValue, maxIntermediates intermediates, and the first maxOSCBytes bytes of an
-// operating system command, which is all that telling a query apart needs. Anything past a bound
-// is dropped or makes the sequence one that is skipped; nothing grows with the input.
 const (
 	maxParameters     = 16
 	maxParameterValue = 65535
 	maxIntermediates  = 2
 	maxOSCBytes       = 16
-	// decimalBase is what each digit of a parameter multiplies the ones before it by.
-	decimalBase = 10
+	decimalBase       = 10
 )
 
-// The UTF-8 bytes that start or continue a character: continuation bytes are below
-// continuationEnd, and a character of more than one byte starts with leadingFirst to leadingLast.
-//
-// c1Finals are the bytes that follow ESC in the 7-bit form of each C1 control, U+0080 on, and
-// oscOtherByte stands in an OSC for a character beyond ASCII, which no query has.
 const (
 	c1Finals        = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_"
 	oscOtherByte    = 0xff
@@ -29,7 +18,6 @@ const (
 	leadingLast     = 0xf4
 )
 
-// The C0 controls the screen acts on.
 const (
 	controlBell           = 0x07
 	controlBackspace      = 0x08
@@ -45,7 +33,6 @@ const (
 	controlEscape         = 0x1b
 )
 
-// parseState is where the parser is in a sequence.
 type parseState int
 
 const (
@@ -54,39 +41,28 @@ const (
 	stateEscapeIntermediate
 	stateCSI
 	stateOSC
-	// stateString is a device control, start-of-string, privacy or application string: all
-	// consumed, none acted on.
 	stateString
 )
 
-// parser is what the parser holds between bytes, so a sequence or a character may be split
-// across Feeds anywhere.
 type parser struct {
-	state parseState
-	// utf8 holds the first bytes of a character still arriving.
-	utf8      [utf8.UTFMax]byte
-	utf8Count int
-	// A control sequence's private marker (< = > ?), intermediates and parameters. A parameter
-	// with sub-parameters (38:5:1) keeps its first part; subparameters says one was seen.
-	marker            byte
-	intermediates     [maxIntermediates]byte
-	intermediateCount int
-	parameters        [maxParameters]int
-	parameterCount    int
-	inSubparameter    bool
-	subparameters     bool
-	// ignoring is a sequence past a bound or malformed: it is consumed and not acted on.
-	ignoring bool
-	// escapeIntermediate is the intermediate of an escape sequence (the ( of ESC ( 0).
+	state              parseState
+	utf8               [utf8.UTFMax]byte
+	utf8Count          int
+	marker             byte
+	intermediates      [maxIntermediates]byte
+	intermediateCount  int
+	parameters         [maxParameters]int
+	parameterCount     int
+	inSubparameter     bool
+	subparameters      bool
+	ignoring           bool
 	escapeIntermediate byte
-	// osc is the start of an operating system command; oscOverflow says there was more.
-	osc         [maxOSCBytes]byte
-	oscCount    int
-	oscOverflow bool
+	osc                [maxOSCBytes]byte
+	oscCount           int
+	oscOverflow        bool
 }
 
-// Feed reads the program's output. It never fails, never allocates and never writes anything
-// back: bytes it does not understand are skipped.
+// Feed reads the program's output; it never fails and never writes anything back.
 func (s *Screen) Feed(data []byte) {
 	s.changed = false
 
@@ -101,8 +77,6 @@ func (s *Screen) Feed(data []byte) {
 	}
 }
 
-// decode reads one byte of UTF-8, stepping the parser by each whole character. A character cut
-// short, or a byte that starts none, is a replacement character.
 func (s *Screen) decode(current byte) {
 	if s.parser.utf8Count > 0 {
 		if continuation(current) {
@@ -126,8 +100,7 @@ func (s *Screen) decode(current byte) {
 	}
 }
 
-// step reads one character beyond ASCII. A C1 control (U+0080 to U+009F) acts as ESC and the
-// byte 0x40 below it, as xterm.js has it: U+009B is CSI, U+009D OSC, U+009C ST.
+// step reads a character beyond ASCII; a C1 control acts as ESC and the byte 0x40 below it.
 func (s *Screen) step(char rune) {
 	if char < c1End {
 		s.stepASCII(controlEscape)
@@ -149,7 +122,6 @@ func (s *Screen) step(char rune) {
 	}
 }
 
-// stepASCII reads one ASCII byte.
 func (s *Screen) stepASCII(current byte) {
 	switch s.parser.state {
 	case stateGround:
@@ -167,7 +139,6 @@ func (s *Screen) stepASCII(current byte) {
 	}
 }
 
-// ground reads ASCII text and C0 controls.
 func (s *Screen) ground(current byte) {
 	switch {
 	case current < ' ':
@@ -177,7 +148,6 @@ func (s *Screen) ground(current byte) {
 	}
 }
 
-// continueCharacter adds a continuation byte to the character arriving, printing it once whole.
 func (s *Screen) continueCharacter(current byte) {
 	s.parser.utf8[s.parser.utf8Count] = current
 	s.parser.utf8Count++
@@ -192,7 +162,6 @@ func (s *Screen) continueCharacter(current byte) {
 	s.step(char)
 }
 
-// continuation says whether a byte continues a UTF-8 character.
 func continuation(current byte) bool {
 	if current < utf8.RuneSelf {
 		return false
@@ -201,7 +170,6 @@ func continuation(current byte) bool {
 	return current < continuationEnd
 }
 
-// leading says whether a byte starts a UTF-8 character of more than one byte.
 func leading(current byte) bool {
 	if current < leadingFirst {
 		return false
@@ -210,7 +178,6 @@ func leading(current byte) bool {
 	return current <= leadingLast
 }
 
-// execute acts on a C0 control, in any state but a string.
 func (s *Screen) execute(control byte) {
 	switch control {
 	case controlBackspace:
@@ -234,13 +201,11 @@ func (s *Screen) execute(control byte) {
 	}
 }
 
-// beginEscape starts an escape sequence, abandoning any sequence in progress.
 func (s *Screen) beginEscape() {
 	s.parser.state = stateEscape
 	s.parser.escapeIntermediate = 0
 }
 
-// escape reads the byte after ESC.
 func (s *Screen) escape(current byte) {
 	switch {
 	case current < ' ':
@@ -264,13 +229,11 @@ func (s *Screen) escape(current byte) {
 	}
 }
 
-// escapeIntermediate reads the byte after an escape sequence's intermediate.
 func (s *Screen) escapeIntermediate(current byte) {
 	switch {
 	case current < ' ':
 		s.execute(current)
 	case current < '0':
-		// A second intermediate: no sequence the screen knows has one.
 		s.parser.escapeIntermediate = 0
 	case current < asciiDelete:
 		s.parser.state = stateGround
@@ -280,7 +243,6 @@ func (s *Screen) escapeIntermediate(current byte) {
 	}
 }
 
-// designate is ESC ( and ESC ): which set G0 or G1 is, line drawing (0) or not.
 func (s *Screen) designate(intermediate, final byte) {
 	switch intermediate {
 	case '(':
@@ -290,7 +252,6 @@ func (s *Screen) designate(intermediate, final byte) {
 	}
 }
 
-// escapeDispatch acts on a whole escape sequence without an intermediate.
 func (s *Screen) escapeDispatch(final byte) {
 	switch final {
 	case '7':
@@ -313,7 +274,6 @@ func (s *Screen) escapeDispatch(final byte) {
 	}
 }
 
-// beginControlSequence starts a control sequence (CSI) with nothing collected.
 func (s *Screen) beginControlSequence() {
 	s.parser.state = stateCSI
 	s.parser.marker = 0
@@ -325,7 +285,6 @@ func (s *Screen) beginControlSequence() {
 	s.parser.ignoring = false
 }
 
-// controlSequence reads a byte of a control sequence.
 func (s *Screen) controlSequence(current byte) {
 	switch {
 	case current < ' ':
@@ -384,7 +343,6 @@ func (s *Screen) collectDigit(current byte) {
 	s.parser.parameters[index] = min(value, maxParameterValue)
 }
 
-// separate reads : (a sub-parameter follows) or ; (the next parameter follows).
 func (s *Screen) separate(current byte) {
 	if current == ':' {
 		s.parser.inSubparameter = true
@@ -435,14 +393,12 @@ func (s *Screen) collectMarker(current byte) {
 	s.parser.marker = current
 }
 
-// operatingSystemCommand reads a byte of an OSC, keeping only its start.
 func (s *Screen) operatingSystemCommand(current byte) {
 	switch current {
 	case controlBell:
 		s.parser.state = stateGround
 		s.oscDispatch()
 	case controlEscape:
-		// ESC ends the command; with \ after it, that is its terminator (ST).
 		s.oscDispatch()
 		s.beginEscape()
 	case controlCancel, controlSubstitute:
@@ -452,7 +408,6 @@ func (s *Screen) operatingSystemCommand(current byte) {
 	}
 }
 
-// collectOSC keeps a byte of an OSC, up to maxOSCBytes.
 func (s *Screen) collectOSC(current byte) {
 	if s.parser.oscCount == maxOSCBytes {
 		s.parser.oscOverflow = true
@@ -464,7 +419,6 @@ func (s *Screen) collectOSC(current byte) {
 	s.parser.oscCount++
 }
 
-// ignoredString consumes a string sequence up to its end: ST, BEL, CAN or SUB.
 func (s *Screen) ignoredString(current byte) {
 	switch current {
 	case controlBell, controlCancel, controlSubstitute:

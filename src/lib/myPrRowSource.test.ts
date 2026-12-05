@@ -1,5 +1,3 @@
-// The tests run without a browser, so MyPrRow's DOM is not mounted here. Its decision is a pure helper in myPrsStarted.ts, tested
-// there; these checks pin the wiring and the styles as text.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -16,12 +14,10 @@ test('the status tag wraps, so a long repo name in NO LOCAL CLONE OF <repo> neve
 test('the "Started" note is shown only while the row still looks as it did at the press', () => {
   assert.match(src, /\{#if startedShows\(started, row\)\}/)
   const start = src.slice(src.indexOf('async function start('), src.indexOf('let cmd'))
-  // what the row looked like is taken before the request, not after it
   assert.ok(start.indexOf('const at = { status: row.status, round: row.round }') < start.indexOf('await startSelf('), start)
   assert.match(start, /if \(r\.ok\) \{\s*started = at/)
   assert.match(start, /startedNote = r\.note \?\? ''/)
   assert.match(src, /\{#if startedNote\}<div data-content style="[^"]*color: var\(--mu\)[^"]*">\{startedNote\}<\/div>\{\/if\}/)
-  // the status the row shows once the press's own round is on it is taken as it comes
   assert.match(src, /\$effect\(\(\) => \{\s*if \(started\) \{\s*const next = settleStarted\(started, row\)\s*if \(next !== started\) started = next/)
 })
 
@@ -33,7 +29,6 @@ test('the Greptile ask error is the server\'s whole sentence, shown as it is (th
 test('the Slack draft lines come from draftView: a retry time instead of "post this yourself" while conn will try again, and out of date once the row is not ready', () => {
   assert.match(src, /const dv = \$derived\(draftView\(row\)\)/)
   assert.match(src, /const statusLine = \$derived\(statusText\(row\)\)/)
-  // "Post this yourself instead" only for a draft no retry will save
   const hand = src.indexOf('Post this yourself instead:')
   assert.ok(hand > 0)
   assert.match(src.slice(src.lastIndexOf('{#if', hand), hand), /dv\.byHand/)
@@ -49,7 +44,6 @@ test('the round summary is a collapsed block of plain text with its line breaks 
   assert.match(block, /aria-expanded=\{summaryOpen\}/)
   assert.match(block, /aria-controls="\{uid\}-summary"/)
   assert.match(block, /What round \{row\.roundSummary\.round\} fixed/)
-  // model text: only ever text, in a data-content element so a theme's case does not rewrite it, with its lines kept
   assert.match(block, /<div [^>]*data-content [^>]*white-space: pre-wrap[^>]*>\{row\.roundSummary\.text\}<\/div>/)
   assert.doesNotMatch(block, /postReply|startSelf|POST/)
 })

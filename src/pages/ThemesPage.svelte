@@ -15,15 +15,12 @@
   import type { ThemeManifest } from '../lib/theme/types.ts'
   import type { GalleryAnswer } from '../lib/theme/galleryTypes.ts'
 
-  // The compiled-in Default: what a preview falls back to for any token a theme leaves out
   const FALLBACK = defaultTheme as unknown as ThemeManifest
 
-  // null until the first read; the installed themes show meanwhile, since they come from the theme store
   let answer = $state<GalleryAnswer | null>(null)
   let checking = $state(false)
   let query = $state('')
   let filter = $state<CardFilter>('all')
-  // A card is keyed by source and id: installed ids are not de-duplicated, so an id alone can repeat
   const keyOf = (c: Card) => `${c.source}:${c.id}`
   let search = $state<HTMLInputElement>()
   let grid = $state<HTMLUListElement>()
@@ -32,7 +29,6 @@
 
   const index = $derived(answer?.themes ?? [])
   const cards = $derived(cardsModel(index, theme.list, filter, query))
-  // The filter labels count what each would show before the search narrows it
   const counts = $derived({
     all: cardsModel(index, theme.list, 'all', '').length,
     installed: cardsModel(index, theme.list, 'installed', '').length,
@@ -43,13 +39,11 @@
     { id: 'installed', label: 'Installed' },
     { id: 'community', label: 'Community' },
   ]
-  // With the gallery off the server has no install or uninstall route, so no card offers one
   const canChange = $derived(answer?.enabled !== false)
   const why = $derived(notice(answer))
   const line = $derived(indexLine(answer, live.now))
 
-  // Buttons that are busy or have nothing to do use aria-disabled and a guard, not `disabled`: a disabled button drops
-  // keyboard focus to the page, and the person pressing Enter on it is left nowhere
+  // A busy button uses aria-disabled and a guard, not `disabled`, which drops keyboard focus.
   async function check() {
     if (checking) return
     checking = true
@@ -57,8 +51,7 @@
     checking = false
   }
 
-  // Conn.app marks the page while the Mac's Reduce transparency is on, and changes the mark when the setting changes; the
-  // previews run no script, so they are drawn with the page's mark
+  // Conn.app marks the page while Reduce transparency is on; previews run no script, so use it.
   const reducedNow = () => document.documentElement.getAttribute('data-transparency') === 'reduce'
   let reduced = $state(reducedNow())
 
@@ -70,8 +63,6 @@
     return () => watch.disconnect()
   })
 
-  // A press that removes or re-keys the control that had focus (an install turns a community card into an installed one,
-  // which is a new element) would drop focus to the page: put it on the card's new main button, or the search box
   async function refocus(key: string) {
     await tick()
     const a = document.activeElement
@@ -100,17 +91,15 @@
   function use(c: Card) {
     const k = keyOf(c)
     delete failures[k]
-    // a user theme with custom CSS is reviewed in the menu first; selecting it here would do nothing
+    // A user theme with custom CSS is reviewed in the menu first; selecting it here does nothing
     if (c.source === 'user' && needsCssConsent(c.id)) failures[k] = 'This theme has custom CSS. Pick it in the Theme menu to review it first.'
     else selectTheme(c.id)
   }
 
-  // Uninstalling the theme on screen falls back to Default when the refreshed list no longer has it
   async function uninstall(c: Card): Promise<ActionResult> {
     const r = await uninstallTheme(c.id)
     if (r.ok) {
       await refreshThemes()
-      // the card turns back into an Install card when the index still lists it, else it is gone
       void refocus(`community:${c.id}`)
     }
     return r
@@ -231,7 +220,7 @@
                   {#if c.action === 'Install' || c.action === 'Update'}
                     <button type="button" class="btn primary" aria-disabled={working[k]} aria-busy={working[k]} onclick={() => install(c)}>{working[k] ? (c.action === 'Update' ? 'Updating…' : 'Installing…') : c.action}</button>
                   {:else}
-                    <!-- one element for Use and In use, so pressing Use keeps focus on the button that turns into In use -->
+                    <!-- One element for Use and In use, so pressing Use keeps focus -->
                     <button type="button" class="btn" class:primary={!current} aria-disabled={current} onclick={() => !current && use(c)}>{current ? 'In use' : 'Use'}</button>
                   {/if}
                   {#if c.source === 'gallery' && canChange}
@@ -249,10 +238,9 @@
 </div>
 
 <style>
-  /* Tokens only, so the page reads in every theme; the previews are the one place a theme's own look shows */
   .themes {
     position: relative;
-    z-index: 6; /* above the faint scanline layer, so a preview is not tinted by the page's own look */
+    z-index: 6; /* above the faint scanline layer */
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -441,7 +429,7 @@
     border-style: dashed;
     border-color: var(--bad);
   }
-  /* a preview is a whole document with a fixed 252px body: the sample inside is 245px tall at 280px wide */
+  /* A preview is a whole document with a fixed 252px body: its sample is 245px tall at 280px */
   .pv {
     display: block;
     width: 100%;
@@ -469,7 +457,6 @@
     justify-content: space-between;
     gap: 10px;
   }
-  /* a long name or version wraps inside the row instead of widening the card */
   .head > * {
     min-width: 0;
   }
@@ -556,7 +543,6 @@
   }
 
   @media (max-width: 600px) {
-    /* the three filters and their counts fit one row of a 320px screen */
     .filters {
       width: 100%;
       box-sizing: border-box;

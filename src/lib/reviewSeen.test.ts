@@ -12,7 +12,6 @@ test('a waiting PR counts until it has been on the Reviews page, then the badge 
   assert.equal(badgeCount(view(rows), {}), 2)
   const seen = markSeen({}, rows)
   assert.equal(badgeCount(view(rows), seen), 0)
-  // only rows that wait on me are recorded
   assert.deepEqual(seen, { 'acme/widgets#1': 'new:', 'acme/widgets#2': 'rereview:github' })
 })
 
@@ -22,7 +21,6 @@ test('a review that became ready counts until it has been on the page, and again
   const seen = markSeen({}, rows)
   assert.deepEqual(seen, { 'acme/widgets#1': 'ready:' })
   assert.equal(badgeCount(view(rows), seen), 0)
-  // Posted and reviewed, it stops waiting: the next ready round raises the badge again.
   const pruned = pruneSeen(seen, [row(1, 'waiting')])
   assert.equal(badgeCount(view([row(1, 'ready')]), pruned), 1)
 })
@@ -31,7 +29,6 @@ test('the same number in two repos is two PRs: seeing one does not clear the oth
   const rows = [row(7, 'new'), row(7, 'new', null, 'acme/gadgets')]
   const seen = markSeen({}, [rows[0]])
   assert.deepEqual(unseenWaiting(rows, seen).map((r) => r.key), ['acme/gadgets#7'])
-  // marks kept by an older build under a bare number match nothing, and are dropped as soon as the page prunes
   assert.deepEqual(pruneSeen({ '7': 'new:' }, rows), {})
 })
 
@@ -51,7 +48,6 @@ test('a seen PR raises the badge again when it changes to a state that waits on 
 
 test('pruneSeen forgets PRs that stopped waiting, so a second round of the same state is a new notification', () => {
   const seen = markSeen({}, [row(1, 'rereview', 'github'), row(2, 'new')])
-  // PR 1 was reviewed (waiting), PR 2 left the list
   const pruned = pruneSeen(seen, [row(1, 'waiting')])
   assert.deepEqual(pruned, {})
   assert.equal(badgeCount(view([row(1, 'rereview', 'github')]), pruned), 1)

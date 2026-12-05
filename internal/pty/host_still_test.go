@@ -11,11 +11,9 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// settleWait is longer than the host's settle window for input (250 ms), so input written this
-// long before a screen read counts as drawn.
+// settleWait is longer than the host's settle window of 250 ms.
 const settleWait = 400 * time.Millisecond
 
-// stillStep is something the program or a viewer does before or after the screen read.
 type stillStep func(t *testing.T, host *pty.Host, sessionID pty.ID, process *fakeProcess)
 
 func viewerKey(t *testing.T, host *pty.Host, sessionID pty.ID, _ *fakeProcess) {
@@ -27,8 +25,6 @@ func viewerKey(t *testing.T, host *pty.Host, sessionID pty.ID, _ *fakeProcess) {
 	}
 }
 
-// lateViewerKey waits until the session is older than the settle window, then types a viewer's
-// key: the window is counted from the key, not from the session's start.
 func lateViewerKey(t *testing.T, host *pty.Host, sessionID pty.ID, process *fakeProcess) {
 	t.Helper()
 
@@ -76,8 +72,6 @@ func lineMode(_ *testing.T, _ *pty.Host, _ pty.ID, process *fakeProcess) {
 	process.lineMode.Store(true)
 }
 
-// viewerWrites is a step where a viewer writes data, the program having first asked for focus
-// reports when askedForFocus.
 func viewerWrites(data string, askedForFocus bool) stillStep {
 	return func(t *testing.T, host *pty.Host, sessionID pty.ID, process *fakeProcess) {
 		t.Helper()
@@ -94,8 +88,6 @@ func viewerWrites(data string, askedForFocus bool) stillStep {
 	}
 }
 
-// waitFocusReports waits until the session's screen has taken the program's asking for focus
-// reports.
 func waitFocusReports(t *testing.T, host *pty.Host, sessionID pty.ID) {
 	t.Helper()
 
@@ -116,11 +108,6 @@ func waitFocusReports(t *testing.T, host *pty.Host, sessionID pty.ID) {
 	t.Fatal("the screen never took the program's asking for focus reports")
 }
 
-// WriteIfStill types only while what the caller read still stands once the write's turn comes:
-// the screen still passes the caller's check (a change it does not care about is fine), no
-// other input reached the program since the read or just before it (the program may not have
-// drawn it: a key that is never echoed still refuses), the program still has the terminal, and
-// the session still runs. An answer to the program's own query is not input.
 func TestWriteIfStillTypesOnlyWhileTheReadStands(t *testing.T) {
 	t.Parallel()
 
@@ -191,7 +178,6 @@ func TestWriteIfStillTypesOnlyWhileTheReadStands(t *testing.T) {
 
 func promptShown(lines []string) bool { return slices.Contains(lines, "a prompt") }
 
-// promptSession is a host with one session whose screen shows "a prompt".
 func promptSession(t *testing.T) (*pty.Host, pty.ID, *fakeProcess) {
 	t.Helper()
 
@@ -215,7 +201,6 @@ func promptSession(t *testing.T) (*pty.Host, pty.ID, *fakeProcess) {
 	return host, sessionID, process
 }
 
-// A screen read says whether the program asks for bracketed pastes.
 func TestScreenLinesSayWhetherPastesAreBracketed(t *testing.T) {
 	t.Parallel()
 
@@ -243,7 +228,6 @@ func TestScreenLinesSayWhetherPastesAreBracketed(t *testing.T) {
 	}
 }
 
-// TurnWaited is told when a write waits behind another.
 func TestTurnWaitedIsToldOfAParkedWrite(t *testing.T) {
 	t.Parallel()
 
@@ -290,7 +274,6 @@ func TestTurnWaitedIsToldOfAParkedWrite(t *testing.T) {
 	}
 }
 
-// waitChanged waits until the screen shows more than the first prompt alone.
 func waitChanged(t *testing.T, host *pty.Host, sessionID pty.ID) {
 	t.Helper()
 
@@ -310,8 +293,6 @@ func waitChanged(t *testing.T, host *pty.Host, sessionID pty.ID) {
 	t.Fatal("the screen never changed")
 }
 
-// WriteIfStill refuses an unknown session and too much input, as Write does, before it reads
-// any screen.
 func TestWriteIfStillRefusesAsWriteDoes(t *testing.T) {
 	t.Parallel()
 
@@ -331,8 +312,6 @@ func TestWriteIfStillRefusesAsWriteDoes(t *testing.T) {
 	}
 }
 
-// A viewer's write still being taken by the terminal (a full input queue) makes a read not
-// settled, however long it has been held: the program has not even got the input yet.
 func TestAReadWhileInputIsBeingWrittenIsNotSettled(t *testing.T) {
 	t.Parallel()
 
@@ -392,8 +371,6 @@ func TestAReadWhileInputIsBeingWrittenIsNotSettled(t *testing.T) {
 	}
 }
 
-// The mark a WriteIfStill returns stands for its own input: a write checked against it types at
-// once, with no settle wait, unless other input came after it.
 func TestAWriteMarkCoversOnlyItsOwnInput(t *testing.T) {
 	t.Parallel()
 
@@ -440,7 +417,6 @@ func TestAWriteMarkCoversOnlyItsOwnInput(t *testing.T) {
 	}
 }
 
-// A terminal that cannot be looked at because it has closed is the session ending.
 func TestAClosedTerminalIsTheSessionEnding(t *testing.T) {
 	t.Parallel()
 
@@ -458,8 +434,6 @@ func TestAClosedTerminalIsTheSessionEnding(t *testing.T) {
 	}
 }
 
-// WaitScreen returns as soon as the program draws what is waited for, and ends with the wait's
-// context or the session.
 func TestWaitScreenWakesWhenTheProgramDraws(t *testing.T) {
 	t.Parallel()
 
@@ -476,7 +450,6 @@ func TestWaitScreenWakesWhenTheProgramDraws(t *testing.T) {
 		waited <- err
 	}()
 
-	// The wait has looked once, and waits for a redraw, by the time this is drawn.
 	time.Sleep(settleWait)
 	process.feed(t, []byte("\r\ndrawn"))
 
@@ -512,7 +485,6 @@ func TestWaitScreenWakesWhenTheProgramDraws(t *testing.T) {
 	}
 }
 
-// A wait with no deadline is a mistake in the code.
 func TestWaitScreenNeedsADeadline(t *testing.T) {
 	t.Parallel()
 
@@ -528,9 +500,6 @@ func TestWaitScreenNeedsADeadline(t *testing.T) {
 		func([]string) bool { return true })
 }
 
-// Input the terminal took late counts as settled only foreignWriteSettle after it was taken,
-// not after its turn began: a read right after a key that was held 400 ms is not settled, and a
-// write checked against it is refused.
 func TestAKeyTakenLateIsNotSettledAtOnce(t *testing.T) {
 	t.Parallel()
 

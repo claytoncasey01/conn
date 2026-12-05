@@ -18,8 +18,6 @@ const (
 	aOKName2 = `{"ok":true,"name":"` + aName7b + `"}`
 )
 
-// aReady is Reviews with one listed PR (7, unless opts say otherwise) whose rows are built, and no
-// live session.
 func aReady(t *testing.T, opts setupOpts) (*reviews.Reviews, *world) {
 	t.Helper()
 
@@ -29,7 +27,6 @@ func aReady(t *testing.T, opts setupOpts) (*reviews.Reviews, *world) {
 	return tab, fakes
 }
 
-// aLaunches are the saved launches of PR 7.
 func aLaunches(t *testing.T, fakes *world) []*reviews.Launch {
 	t.Helper()
 
@@ -41,7 +38,6 @@ func aLaunches(t *testing.T, fakes *world) []*reviews.Launch {
 	return entry.Launches
 }
 
-// aLaunchCount is how many launches the fake was asked for.
 func aLaunchCount(fakes *world) int {
 	count := 0
 
@@ -50,8 +46,6 @@ func aLaunchCount(fakes *world) int {
 	return count
 }
 
-// Start refuses a bad number, a bad model, a disabled tab and a PR that is not listed and
-// open, before any launch (the numbers).
 func TestStartRefusesABadNumber(t *testing.T) {
 	t.Parallel()
 
@@ -81,8 +75,6 @@ func TestStartRefusesABadNumber(t *testing.T) {
 	}
 }
 
-// Start refuses a bad number, a bad model, a disabled tab and a PR that is not listed and
-// open, before any launch (the models, the rule order, a PR not listed).
 func TestStartRefusesABadModelAndAnUnlistedPR(t *testing.T) {
 	t.Parallel()
 
@@ -105,7 +97,6 @@ func TestStartRefusesABadModelAndAnUnlistedPR(t *testing.T) {
 		t.Parallel()
 
 		tab, fakes := aReady(t, setupOpts{})
-		// Rule order: the number is checked before the model.
 		aEqual(t, "number first", aStart(t, tab, worldRepo, "0", "haiku").Code, 400)
 		aEqual(t, "not listed", aStart(t, tab, worldRepo, "8", aSonnet).Code, 404)
 		aEqual(t, "not listed, a number", aStart(t, tab, worldRepo, float64(8), aSonnet).Code,
@@ -114,8 +105,6 @@ func TestStartRefusesABadModelAndAnUnlistedPR(t *testing.T) {
 	})
 }
 
-// Start is refused while the tab is off, with the reason, and a draft, an own PR or an
-// ended PR is not there to start.
 func TestStartRefusedWhileOffAndForDraftOwnOrEnded(t *testing.T) {
 	t.Parallel()
 
@@ -158,15 +147,12 @@ func TestStartRefusedWhileOffAndForDraftOwnOrEnded(t *testing.T) {
 	})
 }
 
-// A tab still showing a PR whose repository has just left the list cannot start it: 404,
-// and no git, launch or cmux, before any poll.
 func TestStartRefusedForRepoJustOffTheList(t *testing.T) {
 	t.Parallel()
 
 	tab, fakes := aReady(t, setupOpts{})
 	aEqual(t, "rows", aNumbers(view(t, tab).Rows), []int64{7})
 
-	// The list changes and the PR is still in memory: the next poll has not dropped it.
 	fakes.setSettings(settingsOf(settingsOpts{allow: []string{"other/*"}}))
 	tab.SettingsChanged()
 
@@ -178,7 +164,6 @@ func TestStartRefusedForRepoJustOffTheList(t *testing.T) {
 	fakes.with(func(fakes *world) { aEqual(t, "git", len(fakes.git), gitBefore) })
 }
 
-// A live session named for the PR, in any folder, refuses; one for another PR does not.
 func TestStartRefusedBesideALiveSessionOfThePR(t *testing.T) {
 	t.Parallel()
 
@@ -219,8 +204,6 @@ func TestStartRefusedBesideALiveSessionOfThePR(t *testing.T) {
 	})
 }
 
-// A second start inside 30 seconds is a 409 with no second launch, and one after the
-// launch had its 5 minutes is allowed (named for the second launch).
 func TestSecondStartWithinThirtySecondsIsRefused(t *testing.T) {
 	t.Parallel()
 
@@ -242,8 +225,6 @@ func TestSecondStartWithinThirtySecondsIsRefused(t *testing.T) {
 	aEqual(t, "launches after", aLaunchCount(fakes), 2)
 }
 
-// While the newest launch has not appeared as a session, a start is a 409 even past 30
-// seconds; it is allowed once the launch is closed or 5 minutes old.
 func TestStartRefusedWhileNewestLaunchHasNotAppeared(t *testing.T) {
 	t.Parallel()
 
@@ -258,7 +239,6 @@ func TestStartRefusedWhileNewestLaunchHasNotAppeared(t *testing.T) {
 		"a review of this PR was started a moment ago and has not appeared yet")
 	aEqual(t, "launches", aLaunchCount(fakes), 1)
 
-	// Still refused a millisecond before 5 minutes are up, with no tick in between.
 	fakes.with(func(fakes *world) { fakes.now = aMinutes(5) - 1 })
 	aEqual(t, "just before", aStart(t, tab, worldRepo, "7", aOpus).Code, 409)
 	aEqual(t, "launches before", aLaunchCount(fakes), 1)

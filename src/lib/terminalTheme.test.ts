@@ -1,5 +1,3 @@
-// The terminal's colours come from the theme's tokens. Every built-in look, and token sets a user theme could hold, must
-// give a terminal that can be read: the text, each of the 16 colours a program writes in, the cursor and a selection.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { looks } from '../../themes/looks.ts'
@@ -19,7 +17,6 @@ function rgb(value: string | undefined, what: string): Rgba {
 const ratio = (theme: XtermTheme, fg: keyof XtermTheme, bg: keyof XtermTheme) =>
   contrast(rgb(theme[fg] as string, String(fg)), rgb(theme[bg] as string, String(bg)))
 
-/** Whether the look's background is darker than its text. */
 const BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 }
 const isDark = (theme: XtermTheme) => contrast(rgb(theme.background, 'background'), BLACK) < contrast(rgb(theme.foreground, 'foreground'), BLACK)
 

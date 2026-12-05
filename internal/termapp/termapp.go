@@ -50,7 +50,7 @@ type Apps struct {
 	Rex  Ops
 }
 
-// Of is the ops of app. It panics on an unknown app.
+// Of is the ops of app.
 func (a Apps) Of(app App) Ops {
 	switch app {
 	case Cmux:

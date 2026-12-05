@@ -1,5 +1,3 @@
-// Every look the built-in themes can paint: each theme folder, its modes and its variants, as the stylesheet resolves them
-// (derived slots included), for the tests that hold a rule to all of them.
 import { readdirSync, readFileSync } from 'node:fs'
 import { themeTokens } from '../src/lib/theme/css.ts'
 import { parseManifest } from '../src/lib/theme/validate.ts'
@@ -38,7 +36,6 @@ export function looks(): Look[] {
   })
 }
 
-// color-mix(in oklab, a pct%, b), as the components mix a token into another for text
 const toLin = (c: number) => ((c / 255) <= 0.04045 ? c / 255 / 12.92 : (((c / 255) + 0.055) / 1.055) ** 2.4)
 const fromLin = (x: number) => Math.round(255 * Math.min(1, Math.max(0, x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)))
 const toLab = ({ r, g, b }: Rgba): [number, number, number] => {

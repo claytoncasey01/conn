@@ -16,7 +16,6 @@ test('focus is adrift when nothing holds it, the page body does, or the removed 
   assert.equal(adrift(null, body, node()), true)
   assert.equal(adrift(body, body, node()), true)
   assert.equal(adrift(el, body, node([el])), true)
-  // an unmounted component has no root: only the body or null count
   assert.equal(adrift(body, body, null), true)
 })
 

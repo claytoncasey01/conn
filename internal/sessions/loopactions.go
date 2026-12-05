@@ -10,10 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
-// The actions on a live session. Each makes its checks on the loop's goroutine, runs ps and the
-// terminal app off it, and comes back to the loop for anything that reads or changes the session
-// list. They go on after the page that asked has gone.
-
 // Stop sends SIGTERM to a session (see store.stop).
 func (l *Loop) Stop(ctx context.Context, pid string, force bool) Reply {
 	if sessionID, hosted := hostedID(pid); hosted {
@@ -51,9 +47,7 @@ func (l *Loop) Reply(ctx context.Context, pid string, text any) Reply {
 
 	defer l.finishSend(ctx, pid)
 
-	// Look at the screen first and only send into a prompt that is visibly empty, and only
-	// while the CLI owns the keyboard: suspended or just exited, the surface shows the shell,
-	// and typed text plus Enter would run as a command.
+	// Suspended or just exited, the surface shows the shell, and typed text would run.
 	screen, turned, failed := l.store.ownedScreen(ctx, plan, replyLines)
 	if failed != nil {
 		return l.store.failedSend(ctx, plan, *failed)
@@ -75,15 +69,11 @@ func (l *Loop) Reply(ctx context.Context, pid string, text any) Reply {
 	return done()
 }
 
-// finishSend frees the session for the next send.
 func (l *Loop) finishSend(ctx context.Context, pid string) {
 	_ = l.do(ctx, func(state *store) { delete(state.sending, pid) })
 }
 
-// Answer answers the prompt a session's page showed: a numbered choice of a pick-list or
-// permission prompt, or a text for an empty input box. The screen is read again right before the
-// send and must still parse, with the session's current status stamp and the shared-workspace
-// downgrade, to that same prompt. A refusal returns the ask as it is now, and nothing is retried.
+// Answer answers the prompt a session's page showed: a pick-list choice or an input text.
 func (l *Loop) Answer(ctx context.Context, pid string, body AnswerBody) Reply {
 	if sessionID, hosted := hostedID(pid); hosted {
 		return l.answerHosted(ctx, sessionID, body)
@@ -111,7 +101,6 @@ func (l *Loop) Answer(ctx context.Context, pid string, body AnswerBody) Reply {
 		_ = l.do(ctx, func(state *store) {
 			delete(state.sending, pid)
 
-			// The prompt is answered: the page must not keep offering it until the next read.
 			if sent {
 				delete(state.asks, pid)
 				state.version++
@@ -200,9 +189,7 @@ func focusedText(app termapp.App, printed string) string {
 	return "cmux workspace selected"
 }
 
-// InputState is what a session's input box shows right now (ask.PromptEmpty, PromptDraft or
-// PromptNone), or "unknown" whenever it cannot be told for certain. A hosted session's is read
-// from the host's screen.
+// InputState is what a session's input box shows, or "unknown" when it cannot be told.
 func (l *Loop) InputState(ctx context.Context, pid string) string {
 	if sessionID, hosted := hostedID(pid); hosted {
 		return l.hostedInputState(sessionID)
@@ -244,8 +231,6 @@ func (l *Loop) InputState(ctx context.Context, pid string) string {
 
 const inputUnknown = "unknown"
 
-// readPrompt reads a session's input box fresh, and is false while the CLI does not own the
-// terminal or a program failed.
 func (s *store) readPrompt(ctx context.Context, plan sendPlan) (string, bool) {
 	stat := s.deps.Stat(ctx, plan.pid)
 	if stat.Err != nil {
@@ -317,7 +302,6 @@ func (l *Loop) CloseWorkspace(ctx context.Context, pid string) Reply {
 	return done()
 }
 
-// closeStart makes a close's checks on the loop and marks the session as closing.
 func (s *store) closeStart(pid string) (sendPlan, Reply, bool) {
 	session, live := s.sessions[pid]
 	if !live {
@@ -348,8 +332,7 @@ func (s *store) closeStart(pid string) (sendPlan, Reply, bool) {
 	}, done(), true
 }
 
-// ReadAsks starts reading the waiting sessions' screens now (a page that opens gets them read at
-// once, not at the next tick).
+// ReadAsks starts reading the waiting sessions' screens now, not at the next tick.
 func (l *Loop) ReadAsks(ctx context.Context) {
 	_ = l.do(ctx, func(state *store) { state.readAsks(ctx, state.now()) })
 }

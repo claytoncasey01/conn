@@ -17,8 +17,6 @@ const (
 	repo    = "someone/conn-themes"
 )
 
-// sandbox is a built-in folder (a copy of the repo's themes, theme files only) and an empty user
-// folder: nothing here is ~/.config/conn.
 type sandbox struct {
 	builtin, user string
 }
@@ -61,7 +59,6 @@ func (s sandbox) io(out, errs *bytes.Buffer) themecmd.IO {
 	}
 }
 
-// ran is a command's exit code and its lines.
 type ran struct {
 	code     int
 	out, err []string
@@ -116,7 +113,6 @@ func symlink(t *testing.T, target, name string) {
 	}
 }
 
-// truncate makes a sparse file of size bytes: reading it whole would be that many zeros.
 func truncate(t *testing.T, name string, size int64) {
 	t.Helper()
 	writeText(t, name, "")
@@ -127,7 +123,6 @@ func truncate(t *testing.T, name string, size int64) {
 	}
 }
 
-// defaultTheme is the repo's Default manifest.
 func defaultTheme(t *testing.T) *js.Object {
 	t.Helper()
 
@@ -152,7 +147,6 @@ func parseFile(t *testing.T, name string) *js.Object {
 	return object
 }
 
-// themeOf is Default with another id and name, and any fields replaced.
 func themeOf(t *testing.T, themeID string, fields ...any) *js.Object {
 	t.Helper()
 
@@ -168,7 +162,6 @@ func themeOf(t *testing.T, themeID string, fields ...any) *js.Object {
 	return object
 }
 
-// darkTokens is Default's tokens with the dark mode's changed by pairs of slot and value.
 func darkTokens(t *testing.T, pairs ...string) *js.Object {
 	t.Helper()
 
@@ -184,7 +177,6 @@ func darkTokens(t *testing.T, pairs ...string) *js.Object {
 	return byMode
 }
 
-// darkPanel is Default's dark panel.
 func darkPanel(t *testing.T) string {
 	t.Helper()
 
@@ -198,8 +190,6 @@ func darkPanel(t *testing.T) string {
 	return text
 }
 
-// folder writes parent/name/theme.json from manifest (a *js.Object, or text written as it is)
-// and returns the folder; a nil manifest writes no theme.json.
 func folder(t *testing.T, parent, name string, manifest any) string {
 	t.Helper()
 

@@ -8,9 +8,7 @@ import (
 	"strings"
 )
 
-// The CSS grammar the colors are read with, not JavaScript's: whitespace is only these five
-// (JavaScript's \s also matches a no-break space), a decimal point must be followed by digits,
-// and the function names match in ASCII case only (Go's (?i) would also fold ſ to s).
+// Function names match in ASCII case only: Go's (?i) would also fold ſ to s.
 const (
 	cssSpace = " \t\n\r\f"
 	numberRE = `[+-]?(?:\d+(?:\.\d+)?|\.\d+)`
@@ -18,7 +16,6 @@ const (
 	spaceRE  = `[ \t\n\r\f]`
 )
 
-// The color functions' scales: a percentage of a channel, of OKLCH chroma and of a hue turn.
 const (
 	maxChannel   = 255
 	maxChroma    = 0.4
@@ -30,7 +27,6 @@ const (
 	hexPairShort = 4
 )
 
-// OKLCH to linear sRGB, by the standard matrices (Björn Ottosson's).
 const (
 	labL1, labL2 = 0.3963377774, 0.2158037573
 	labM1, labM2 = 0.1055613458, 0.0638541728
@@ -43,7 +39,6 @@ const (
 	cube = 3
 )
 
-// sRGB's transfer function and WCAG's relative luminance.
 const (
 	gammaKnee    = 0.0031308
 	gammaSlope   = 12.92
@@ -77,9 +72,7 @@ var (
 		spaceRE + `+(` + partRE + `)(?:` + spaceRE + `*/` + spaceRE + `*(` + partRE + `))?$`)
 )
 
-// Every product that is added to something is converted to float64 on its own: Go may otherwise
-// fuse a*b + c into one instruction that skips the rounding JavaScript does after a*b, and a
-// channel then rounds the other way.
+// Go may fuse a*b + c and skip a*b's rounding, which JavaScript does: convert each product.
 
 // RGBA is a color: red, green and blue 0 to 255 (whole numbers), alpha 0 to 1.
 type RGBA struct {
@@ -91,8 +84,7 @@ func CSSTrim(text string) string {
 	return strings.Trim(text, cssSpace)
 }
 
-// ParseColor reads a hex, rgb(), rgba(), hsl(), hsla() or oklch() color, and is false for
-// anything else.
+// ParseColor reads a hex, rgb(), rgba(), hsl(), hsla() or oklch() color.
 func ParseColor(value string) (RGBA, bool) {
 	text := CSSTrim(value)
 
@@ -145,7 +137,6 @@ func hexColor(digits string) RGBA {
 		return float64(value)
 	}
 
-	// Where each channel's pair of digits starts, and the length that carries an alpha.
 	const (
 		redAt, greenAt, blueAt, alphaAt = 0, 2, 4, 6
 		withAlphaDigits                 = 8
@@ -159,8 +150,6 @@ func hexColor(digits string) RGBA {
 	return RGBA{R: byteAt(redAt), G: byteAt(greenAt), B: byteAt(blueAt), A: opacity}
 }
 
-// colorParts splits a function's arguments: the comma form (rgb and hsl only, legacy CSS) or the
-// space form, three parts and an optional alpha.
 func colorParts(name, arguments string) ([]string, bool) {
 	var match []int
 	if name != "oklch" {
@@ -203,7 +192,6 @@ func alphaOf(parts []string) (float64, bool) {
 	return clampTo(value, 1), true
 }
 
-// component reads "50%" as 0.5 of scale, and a bare number as it is.
 func component(text string, scale float64) (float64, bool) {
 	number, isPercent := strings.CutSuffix(text, "%")
 	if !numberOnly.MatchString(number) {
@@ -265,7 +253,6 @@ func hslColor(parts []string, opacity float64) (RGBA, bool) {
 	return hsl(hue, clampTo(saturation, 1), clampTo(lightness, 1), opacity), true
 }
 
-// percentOnly reads a percentage as a fraction; hsl's saturation and lightness take nothing else.
 func percentOnly(text string) (float64, bool) {
 	if !strings.HasSuffix(text, "%") {
 		return 0, false
@@ -308,7 +295,6 @@ func oklchColor(parts []string, opacity float64) (RGBA, bool) {
 	return oklch(clampTo(lightness, 1), math.Max(0, chroma), hue, opacity), true
 }
 
-// oklch converts by way of OKLab and linear sRGB, clamped, with no gamut mapping.
 func oklch(lightness, chroma, hue, opacity float64) RGBA {
 	radians := hue * math.Pi / degreesHalf
 	labA := chroma * math.Cos(radians)
@@ -334,7 +320,7 @@ func gamma(linear float64) float64 {
 		return gammaSlope * linear
 	}
 
-	// The exponent is worked out in float64 as JavaScript's 1 / 2.4 is, not as an exact constant.
+	// The exponent is float64 as JavaScript's 1 / 2.4 is, not an exact constant.
 	power := gammaPower
 
 	return float64(gammaScale*math.Pow(linear, 1/power)) - gammaOffset
@@ -371,12 +357,10 @@ func Contrast(fg, bg RGBA) float64 {
 	return (math.Max(front, back) + contrastPad) / (math.Min(front, back) + contrastPad)
 }
 
-// clampTo is JavaScript's Math.min(highest, Math.max(0, value)).
 func clampTo(value, highest float64) float64 {
 	return math.Min(highest, math.Max(0, value))
 }
 
-// round is JavaScript's Math.round: to the nearest whole number, a half going up.
 func round(value float64) float64 {
 	const half = 0.5
 
@@ -388,14 +372,10 @@ func round(value float64) float64 {
 	return whole
 }
 
-// opaqueWhite is the white the look's light is drawn in.
 func opaqueWhite() RGBA { return RGBA{R: maxChannel, G: maxChannel, B: maxChannel, A: 1} }
 
-// channel is a filtered channel as the browser keeps it: a whole value from 0 to 255.
 func channel(value float64) float64 { return math.Min(maxChannel, math.Max(0, round(value))) }
 
-// saturate is CSS saturate(amount) on an opaque color, by the Filter Effects matrix, each channel
-// kept to a whole 8-bit value; 1 changes nothing.
 func saturate(color RGBA, amount float64) RGBA {
 	if amount == 1 {
 		return color
@@ -406,12 +386,9 @@ func saturate(color RGBA, amount float64) RGBA {
 	return RGBA{R: channel(rows[0]), G: channel(rows[1]), B: channel(rows[2]), A: 1}
 }
 
-// saturateRows is saturate before its channels are kept to 8 bits. Each product is converted on
-// its own so no platform fuses it, and the answer matches validate.ts's to the bit.
 func saturateRows(color RGBA, amount float64) [3]float64 {
 	gains := saturateMatrix()
 	row := func(entries [3][2]float64) float64 {
-		// gain is an entry, base plus slope times the amount, its product rounded on its own.
 		gain := func(entry [2]float64) float64 { return entry[0] + float64(entry[1]*amount) }
 
 		red := float64(gain(entries[0]) * color.R)
@@ -424,10 +401,6 @@ func saturateRows(color RGBA, amount float64) [3]float64 {
 	return [3]float64{row(gains[0]), row(gains[1]), row(gains[2])}
 }
 
-// glassFilter is the page behind the glass after its filter, saturate then brightness: kept to 8
-// bits between the steps, as Chrome does, and, when both steps change it, with saturate's
-// overshoot carried into brightness, which lands brighter where brightness deepens (dark mode).
-// The gate measures each (validate.ts glassFilter).
 func glassFilter(color RGBA, boost, tone float64) []RGBA {
 	clamped := brightness(saturate(color, boost), tone)
 	if boost == 1 || tone == 1 {
@@ -443,8 +416,6 @@ func glassFilter(color RGBA, boost, tone float64) []RGBA {
 	return []RGBA{clamped, carried}
 }
 
-// saturateMatrix is the Filter Effects saturate matrix, row by row, each entry its base and its
-// slope: the entry is base plus slope times the amount.
 func saturateMatrix() [3][3][2]float64 {
 	return [3][3][2]float64{
 		{{0.213, 0.787}, {0.715, -0.715}, {0.072, -0.072}},
@@ -453,7 +424,6 @@ func saturateMatrix() [3][3][2]float64 {
 	}
 }
 
-// brightness is CSS brightness(amount) on an opaque color; 1 changes nothing.
 func brightness(color RGBA, amount float64) RGBA {
 	if amount == 1 {
 		return color
@@ -466,9 +436,6 @@ func brightness(color RGBA, amount float64) RGBA {
 	}
 }
 
-// wallpaperAt is the page at point (shares of the window's width and height) under the
-// wallpaper: each field present, from the bottom layer up, fading from its center to nothing at
-// wallpaperFade of its radii.
 func wallpaperAt(point [2]float64, hues []RGBA, present []bool, strength float64, page RGBA) RGBA {
 	out := page
 	fields := wallpaperFields()

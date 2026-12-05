@@ -13,13 +13,10 @@ import (
 )
 
 const (
-	// maxFindingUnits is how much of a finding or an error an agent shows.
-	maxFindingUnits = 200
-	// maxFindingsUnits is how much of the readers' findings the synthesis is given.
+	maxFindingUnits  = 200
 	maxFindingsUnits = 60_000
-	// maxQuestions and maxChoices bound what the person is asked.
-	maxQuestions = 5
-	maxChoices   = 4
+	maxQuestions     = 5
+	maxChoices       = 4
 
 	readerTimeout      = 420 * time.Second
 	synthTimeout       = 300 * time.Second
@@ -31,12 +28,10 @@ const (
 	agentCode          = "code"
 	agentSlack         = "slack"
 	agentConfluence    = "confluence"
-	// sourceJira and confMedium stand in for a source and a confidence the synthesis made up.
-	sourceJira = "JIRA"
-	confMedium = "MEDIUM"
+	sourceJira         = "JIRA"
+	confMedium         = "MEDIUM"
 )
 
-// The schemas the research runs answer in, as the exact JSON text the runs are given.
 const (
 	readerSchema = `{"type":"object","properties":{"summary":{"type":"string"},"facts":` +
 		`{"type":"array","items":{"type":"object","properties":{"text":{"type":"string"},` +
@@ -58,7 +53,6 @@ func sources() []string { return []string{sourceJira, "CONFLUENCE", "SLACK", "CO
 
 func confidences() []string { return []string{"HIGH", confMedium, "LOW"} }
 
-// readerRole is each agent's part.
 func readerRole(id string) string {
 	switch id {
 	case agentConfluence:
@@ -121,9 +115,6 @@ func ReaderPrompt(record *Record, agentID string, site *jira.Site) string {
 		"after your search, with why), and missing (what you looked for and did not find)."
 }
 
-// readerWhere is where the ticket is implemented, as a reader is told: the one repository, or
-// every repository and its worktree. The code mapper starts in the first worktree and may read
-// the others.
 func readerWhere(record *Record, agentID string) string {
 	if len(record.Repos) == 1 {
 		if repo := record.lead().Repo; repo != "" {
@@ -146,18 +137,12 @@ func readerWhere(record *Record, agentID string) string {
 	return where
 }
 
-// findings are what the research agents of one run reported: by agent, in the order they
-// finished, and why the ones that did not report cannot be trusted.
 type findings struct {
 	results    *js.Object
 	unreliable *js.Map[string]
 }
 
-// research has the four read-only agents look, then one run read their findings together into
-// a brief, what the sources settled, and the questions only the person can settle.
 func (w *Work) research(step *task, record *Record) error {
-	// No reader starts once Atlassian is off (the stage that was running is interrupted, and
-	// Retry starts it again).
 	if !w.on() {
 		return textError(jira.Off)
 	}
@@ -216,8 +201,6 @@ func shownModel(id, model string) string {
 	return shownHaiku
 }
 
-// read runs one research agent. The Slack reader is a Slack call: with that module off it does
-// not run.
 func (w *Work) read(record *Record, agent *Agent, found findings, readers *sync.WaitGroup) {
 	if agent.ID == agentSlack {
 		if !w.moduleEnabled(moduleSlack) {
@@ -273,8 +256,6 @@ func (w *Work) readerOpts(record *Record, agent *Agent, found findings) claude.O
 	}
 }
 
-// otherWorktrees are the worktrees of every leg but the lead, in order: the folders a session or
-// reader that starts in the lead's also reaches. A run in one repository has none.
 func otherWorktrees(record *Record) []string {
 	others := make([]string, 0, len(record.Repos))
 	for _, leg := range record.Repos[1:] {
@@ -314,8 +295,6 @@ func (w *Work) onDenied(record *Record, agent *Agent, found findings) func(tools
 	}
 }
 
-// readerModule is the module a reader's run is: the Slack reader is a Slack run; the Jira,
-// Confluence and code readers read through Atlassian.
 func readerModule(id string) string {
 	if id == agentSlack {
 		return moduleSlack
@@ -425,8 +404,7 @@ func (w *Work) synthesize(step *task, record *Record, found findings) error {
 	return w.launchBuild(step, record)
 }
 
-// SynthPrompt is what the synthesis run is asked: the readers' findings and how far to trust
-// them.
+// SynthPrompt is what the synthesis run is asked.
 func SynthPrompt(record *Record, results *js.Object, unreliable *js.Map[string]) string {
 	reliability := ""
 
@@ -462,7 +440,6 @@ func SynthPrompt(record *Record, results *js.Object, unreliable *js.Map[string])
 		"If the agents contradict each other, say so in the brief and ask about it."
 }
 
-// takeSynthesis keeps the brief, what the sources settled and the questions for the person.
 func (w *Work) takeSynthesis(record *Record, structured any) {
 	object, isObject := structured.(*js.Object)
 	if !isObject {

@@ -18,20 +18,17 @@ import (
 )
 
 const (
-	statusIdle = "idle"
-	inputEmpty = "empty"
-	codeOK     = 200
-	codeBusy   = 409
-	// maxFoldersUp bounds the walk up a path that does not exist yet.
+	statusIdle   = "idle"
+	inputEmpty   = "empty"
+	codeOK       = 200
+	codeBusy     = 409
 	maxFoldersUp = 4096
 )
 
 var gitdirLine = regexp.MustCompile(`^gitdir:[` + js.SpaceClass + `]*(.+?)[` + js.SpaceClass +
 	`]*$`)
 
-// WorktreeClone is the clone a linked worktree belongs to: its .git file says `gitdir:
-// <clone>/.git/worktrees/<name>`, and that gitdir's commondir leads back to `<clone>/.git`. ""
-// when the folder is not such a worktree. Read from the disk, never from git.
+// WorktreeClone is the clone a linked worktree belongs to, or "" when it is not one.
 func WorktreeClone(worktree string) string {
 	pointer, err := os.ReadFile(filepath.Join(worktree, ".git"))
 	if err != nil {
@@ -63,15 +60,13 @@ func WorktreeClone(worktree string) string {
 	return nodepath.Dir(dotGit)
 }
 
-// firstFileLine is the text before the first \r\n or \n.
 func firstFileLine(content string) string {
 	line, _, _ := strings.Cut(content, "\n")
 
 	return strings.TrimSuffix(line, "\r")
 }
 
-// Real is a path with its symlinks resolved. A part that does not exist is kept as written,
-// after the deepest part that does.
+// Real is a path with its symlinks resolved.
 func Real(path string) string {
 	var rest []string
 
@@ -117,9 +112,6 @@ func Within(cwd, folder string) bool {
 	return strings.HasPrefix(cwd, folder+"/")
 }
 
-// ownsWorktree is whether a launch's worktree is exactly where Conn puts that PR's, or where it
-// put it before Reviews read several repos (`reviews/pr-<n>/<clone folder>`): only such a launch
-// is ever matched to a session, closed or swept.
 func (r *Reviews) ownsWorktree(key string, launch *Launch) bool {
 	parts, ok := ParseKey(key)
 	if !ok {
@@ -149,13 +141,11 @@ func (r *Reviews) ownsWorktree(key string, launch *Launch) bool {
 	return !anyOf(folder == "", folder == ".", folder == "..")
 }
 
-// launchRef is one launch with the key of the PR it is for.
 type launchRef struct {
 	key   string
 	entry *Entry
 }
 
-// entries are the file's records as they are now, for a walk that lets go of the mutex.
 func (r *Reviews) entries() []launchRef {
 	if r.file == nil {
 		return nil
@@ -171,24 +161,16 @@ func (r *Reviews) entries() []launchRef {
 	return out
 }
 
-// autoClose closes the sessions Conn launched that are finished, one at a time. It starts on
-// the tick: every launch is looked at there until one needs its screen read, and the rest (that
-// read, and the launches after it) continues on a goroutine of its own. So a launch whose
-// session is gone is marked closed before the tick starts a poll, whose sweep then sees it
-// closed.
 func (r *Reviews) autoClose(refs []launchRef, refAt, launchAt int, inline bool) {
 	for ; refAt < len(refs); refAt++ {
 		ref := refs[refAt]
 
-		// The launches as they are when each is reached: one started meanwhile is looked at too.
 		for ; launchAt < len(ref.entry.Launches); launchAt++ {
 			launch := ref.entry.Launches[launchAt]
 			if launch.ClosedAt != nil {
 				continue
 			}
 
-			// A launch that points anywhere else is not one Conn made: nothing is matched or
-			// closed for it, and it is not looked at again.
 			if !r.ownsWorktree(ref.key, launch) {
 				r.markClosed(launch, r.now())
 
@@ -232,8 +214,6 @@ func (r *Reviews) markClosed(launch *Launch, now float64) {
 	r.bump()
 }
 
-// sessionOf is the live session a launch is running in, by the same rules checkLaunch pins by,
-// with no side effect; nil when there is none.
 func (r *Reviews) sessionOf(launch *Launch, live []sessions.LiveSession) *sessions.LiveSession {
 	if launch.ClosedAt != nil {
 		return nil
@@ -274,7 +254,6 @@ func find(
 	return nil
 }
 
-// claimed are the session ids some launch has pinned.
 func (r *Reviews) claimed() map[string]bool {
 	out := map[string]bool{}
 
@@ -289,10 +268,6 @@ func (r *Reviews) claimed() map[string]bool {
 	return out
 }
 
-// pinned is the live session of a launch: the pinned one, in the launch's own folder; for a
-// launch not pinned yet, an unclaimed session in that folder named for the launch; for one whose
-// session id is gone, a live unclaimed session in the folder that is the same process it was
-// last seen as (a /clear keeps the pid and changes the id).
 func (r *Reviews) pinned(launch *Launch, live []sessions.LiveSession) *sessions.LiveSession {
 	claimed := r.claimed()
 
@@ -319,8 +294,6 @@ func (r *Reviews) pinned(launch *Launch, live []sessions.LiveSession) *sessions.
 	})
 }
 
-// screenCheck is a launch whose session's screen is to be read: the time alone says a close is
-// due. pid is the id the session list's actions take for it (rowID).
 type screenCheck struct {
 	key    string
 	launch *Launch
@@ -329,21 +302,15 @@ type screenCheck struct {
 	facts  CloseFacts
 }
 
-// checkLaunch is one launch's turn, up to the screen read: the check to read the screen for, or
-// nil when no close is due. The screen is read only once the time alone says a close is due.
 func (r *Reviews) checkLaunch(key string, launch *Launch) *screenCheck {
 	now := r.now()
 
 	session := r.pinned(launch, r.deps.Sessions())
 	if session == nil {
-		// While this launch of Conn resumes its last quit's sessions, and until they have had
-		// the time to appear, a session not live may be one it resumes: it is not gone yet.
 		if r.resumeHeld(now) {
 			return nil
 		}
 
-		// Gone, or not provably the same session any more: the launch is marked closed and
-		// never auto-closed afterwards.
 		if anyOf(launch.SessionID != nil, now-launch.At >= appearMs) {
 			r.markClosed(launch, now)
 		}
@@ -382,9 +349,6 @@ func (r *Reviews) checkLaunch(key string, launch *Launch) *screenCheck {
 	}
 }
 
-// resumeHeld is whether a launch's session not being live does not yet say it is gone: this
-// launch of Conn has not finished resuming its last quit's sessions, or did less than appearMs
-// ago.
 func (r *Reviews) resumeHeld(now float64) bool {
 	settledAt, settled := r.deps.Settled()
 	if !settled {
@@ -394,9 +358,6 @@ func (r *Reviews) resumeHeld(now float64) bool {
 	return now-settledAt < appearMs
 }
 
-// rowID is the id the session list's actions take for session: the id its host issued for a
-// session Conn hosts, so its screen is read and its close is a stop through the host; its
-// process id for any other.
 func rowID(session *sessions.LiveSession) string {
 	if session.HostedID != "" {
 		return session.HostedID
@@ -405,8 +366,6 @@ func rowID(session *sessions.LiveSession) string {
 	return js.Number(session.PID)
 }
 
-// readScreen reads a session's screen, and closes its workspace when the box is empty and the
-// close is due.
 func (r *Reviews) readScreen(check *screenCheck) {
 	var input string
 
@@ -420,7 +379,6 @@ func (r *Reviews) readScreen(check *screenCheck) {
 	r.closeLaunch(check.key, check.launch, check.id, check.pid)
 }
 
-// pin follows the session a launch runs in by its id.
 func (r *Reviews) pin(launch *Launch, sessionID string) {
 	if launch.SessionID != nil {
 		if *launch.SessionID == sessionID {
@@ -437,7 +395,6 @@ func (r *Reviews) pin(launch *Launch, sessionID string) {
 }
 
 func (r *Reviews) closeFacts(key string, launch *Launch, idleForMs float64) CloseFacts {
-	// A draft the session wrote counts as its review landing, as a review on GitHub does.
 	reviewed := liveDraft(launch)
 
 	if pull, found := r.pullOf(key); all(found, r.me != nil) {
@@ -450,8 +407,6 @@ func (r *Reviews) closeFacts(key string, launch *Launch, idleForMs float64) Clos
 	}
 }
 
-// closeLaunch closes the workspace of a session that is still idle in the same folder (the
-// screen read took a moment).
 func (r *Reviews) closeLaunch(key string, launch *Launch, id, pid string) {
 	still := find(r.deps.Sessions(), func(x *sessions.LiveSession) bool {
 		return all(x.SessionID == id, x.Cwd == launch.Worktree)
@@ -483,12 +438,9 @@ func (r *Reviews) closeLaunch(key string, launch *Launch, id, pid string) {
 		return
 	}
 
-	// The worktree stays: History's RESUME needs it while the PR is open, and the sweep removes it
-	// once the PR has ended.
 	r.markClosed(launch, r.now())
 }
 
-// startSweep starts one sweep at a time, after a successful poll.
 func (r *Reviews) startSweep(current settings.Settings, stale func(repo string) bool) {
 	if r.sweeping {
 		return
@@ -503,9 +455,6 @@ func (r *Reviews) startSweep(current settings.Settings, stale func(repo string) 
 	})
 }
 
-// sweep removes the worktrees of PRs whose own read said they ended. The folders come from the
-// launch records, never from a folder name, and only for allowed repos: a repo that left the
-// list keeps its worktrees.
 func (r *Reviews) sweep(current settings.Settings, stale func(repo string) bool) {
 	done := map[string]bool{}
 
@@ -520,8 +469,6 @@ func (r *Reviews) sweep(current settings.Settings, stale func(repo string) bool)
 			continue
 		}
 
-		// The length is read again on every step, as a for...of does: a launch added while
-		// a removal ran without the mutex is looked at too.
 		for index := 0; ; index++ {
 			if index >= len(ref.entry.Launches) {
 				break
@@ -542,8 +489,6 @@ func (r *Reviews) sweep(current settings.Settings, stale func(repo string) bool)
 				continue
 			}
 
-			// A folder that git will not remove would fail the same way on every poll: say so
-			// once.
 			why := message(err)
 			if r.sweepFailed[launch.Worktree] != why {
 				r.logf("reviews: could not remove the worktree %s", why)
@@ -554,11 +499,6 @@ func (r *Reviews) sweep(current settings.Settings, stale func(repo string) bool)
 	}
 }
 
-// sweepOne removes one ended PR's worktree when nothing may be using it: the PR is not open, no
-// review of it is starting, being closed or still open, no live session works in the folder (or
-// under it), and `git status` is clean. The last two are checked again right before the removal.
-// Never forced; run in the clone the worktree was made from, and not at all when that is not
-// known.
 func (r *Reviews) sweepOne(key string, launch *Launch) error {
 	folder := launch.Worktree
 	if !r.exists(folder) {
@@ -607,14 +547,11 @@ func (r *Reviews) sweepOne(key string, launch *Launch) error {
 		return err
 	}
 
-	// The now-empty folder of the PR, if nothing else is in it (rmdir never removes content).
 	_ = removeEmptyFolder(nodepath.Dir(folder))
 
 	return nil
 }
 
-// otherOrigin is whether folder's own origin names another repo than key's (or key is not one):
-// such a worktree is never removed for this PR's state.
 func (r *Reviews) otherOrigin(key, folder string) bool {
 	origin := r.deps.OriginOf(folder)
 	if origin == "" {
@@ -655,8 +592,6 @@ func (r *Reviews) worktreeClone(folder string) string {
 	return WorktreeClone(folder)
 }
 
-// recordBusy is whether the PR's record says its worktree is in use: a launch still open, or a
-// draft file in it not taken yet.
 func (r *Reviews) recordBusy(key, folder string) bool {
 	entry := r.entryOf(key)
 	if entry == nil {
@@ -672,7 +607,6 @@ func (r *Reviews) recordBusy(key, folder string) bool {
 	return r.draftUntaken(entry, folder)
 }
 
-// busy is whether anything may be using a PR's worktree.
 func (r *Reviews) busy(key, folder string) bool {
 	if anyOf(r.prs.Has(key), r.starting[key], r.finishing[key]) {
 		return true

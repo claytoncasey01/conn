@@ -55,19 +55,16 @@ func RouteOf(escaped string) (RouteKind, bool) {
 type Row struct {
 	Name  string `json:"name"`
 	State State  `json:"state"`
-	// Note says what is in the way when the state is a conflict.
-	Note string `json:"note,omitempty"`
+	Note  string `json:"note,omitempty"`
 }
 
 // Answer is what GET /api/provided answers, and what an install or a remove answers with.
 type Answer struct {
-	Agents []Row `json:"agents"`
-	Skills []Row `json:"skills"`
-	// LinkDir is Claude's folder the links go in, and CopyDir the data folder the copies are in.
-	LinkDir string `json:"linkDir"`
-	CopyDir string `json:"copyDir"`
-	// Writable is whether INSTALL and REMOVE do anything: not in a dry run.
-	Writable bool `json:"writable"`
+	Agents   []Row  `json:"agents"`
+	Skills   []Row  `json:"skills"`
+	LinkDir  string `json:"linkDir"`
+	CopyDir  string `json:"copyDir"`
+	Writable bool   `json:"writable"`
 }
 
 type failed struct {
@@ -82,16 +79,14 @@ type Result struct {
 
 // Deps are what the API works on.
 type Deps struct {
-	Layout Layout
-	Items  []Item
-	// Writable is false for a dry run, which links nothing.
+	Layout   Layout
+	Items    []Item
 	Writable bool
 }
 
-// API answers the provided routes. The state is read from the disk on every call.
+// API answers the provided routes.
 type API struct {
-	deps Deps
-	// guard keeps two presses from linking and unlinking at once.
+	deps  Deps
 	guard sync.Mutex
 }
 
@@ -184,7 +179,6 @@ func (a *API) remove(item Item) Result {
 	return a.answer()
 }
 
-// answer is the state of every item, read from the disk.
 func (a *API) answer() Result {
 	layout := a.deps.Layout
 	answer := Answer{

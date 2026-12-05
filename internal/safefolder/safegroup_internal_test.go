@@ -4,7 +4,6 @@ import (
 	"testing"
 )
 
-// withGroups is pat with the group file text.
 func withGroups(text string) func() Person {
 	return func() Person {
 		who := pat()
@@ -14,7 +13,6 @@ func withGroups(text string) func() Person {
 	}
 }
 
-// withPasswd is pat with the passwd file text.
 func withPasswd(text string) func() Person {
 	return func() Person {
 		who := pat()
@@ -24,8 +22,6 @@ func withPasswd(text string) func() Person {
 	}
 }
 
-// TestAPrivateGroupIsTheirsAlone: the person's own group id, every line about it in the group
-// file theirs alone, and no other account whose primary group it is; any doubt is shared.
 func TestAPrivateGroupIsTheirsAlone(t *testing.T) {
 	t.Parallel()
 
@@ -55,7 +51,6 @@ func TestAPrivateGroupIsTheirsAlone(t *testing.T) {
 
 			return who
 		}, personGID, false},
-		// The group file, every line about the group.
 		{
 			"a duplicate id whose second group lists sam",
 			withGroups("pat:x:1001:\nteam:x:1001:sam\n"), personGID, false,
@@ -85,7 +80,6 @@ func TestAPrivateGroupIsTheirsAlone(t *testing.T) {
 		{"a padded id", withGroups("pat:x:1001:\nteam:x: 1001:sam\n"), personGID, false},
 		{"a plus-signed id", withGroups("pat:x:1001:\nteam:x:+1001:sam\n"), personGID, false},
 		{"a minus-signed id", withGroups("pat:x:1001:\nteam:x:-1001:sam\n"), personGID, false},
-		// The passwd file: no other account with the group as its primary group.
 		{
 			"another account whose primary group it is (useradd -g pat sam)",
 			withPasswd(ownAccount + "sam:x:502:1001::/home/sam:/bin/sh\n"), personGID, false,
@@ -125,7 +119,6 @@ func TestAPrivateGroupIsTheirsAlone(t *testing.T) {
 	}
 }
 
-// TestWhoRunsReadsEachFileOnce: the person is read once per request, each file once.
 func TestWhoRunsReadsEachFileOnce(t *testing.T) {
 	t.Parallel()
 
@@ -149,8 +142,6 @@ func TestWhoRunsReadsEachFileOnce(t *testing.T) {
 	}
 }
 
-// TestAMissingFileIsUnreadable: a file that does not exist, as /etc/passwd lists no person on
-// macOS, reads as nothing, so no group is private.
 func TestAMissingFileIsUnreadable(t *testing.T) {
 	t.Parallel()
 

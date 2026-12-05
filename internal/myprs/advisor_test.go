@@ -9,7 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// A press starts the round on the advisor it chose, else on the one Settings saved.
 func TestARoundStartsTheAdvisorItChoseElseTheSaved(t *testing.T) {
 	t.Parallel()
 
@@ -53,7 +52,6 @@ func TestARoundStartsTheAdvisorItChoseElseTheSaved(t *testing.T) {
 	}
 }
 
-// A press whose advisor is not a choice is refused before anything is launched.
 func TestARoundWithAnAdvisorThatIsNoChoiceIsRefused(t *testing.T) {
 	t.Parallel()
 
@@ -76,7 +74,6 @@ func TestARoundWithAnAdvisorThatIsNoChoiceIsRefused(t *testing.T) {
 	}
 }
 
-// A press with a bad model and a bad advisor is told of both at once.
 func TestARoundWithABadModelAndAdvisorIsToldOfBoth(t *testing.T) {
 	t.Parallel()
 
@@ -98,7 +95,6 @@ func TestARoundWithABadModelAndAdvisorIsToldOfBoth(t *testing.T) {
 	}
 }
 
-// The scope carries the sessions' saved advisor.
 func TestTheScopeCarriesTheSavedAdvisor(t *testing.T) {
 	t.Parallel()
 

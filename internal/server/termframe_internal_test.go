@@ -32,7 +32,6 @@ func TestParseClientFrameTakesTheTwoShapes(t *testing.T) {
 			"resize", `{"t":"resize","cols":132,"rows":43}`,
 			clientFrame{kind: frameResize, data: nil, columns: 132, rows: 43},
 		},
-		// The host, not the parser, bounds a size: zero is still a size to refuse there.
 		{
 			"resize to zero", `{"t":"resize","cols":0,"rows":0}`,
 			clientFrame{kind: frameResize, data: nil, columns: 0, rows: 0},
@@ -75,9 +74,6 @@ func TestParseClientFrameTakesTheTwoShapes(t *testing.T) {
 	}
 }
 
-// Anything but the two shapes, exactly, is refused: the parser reads a client's text, so it
-// takes no member it does not know, no name spelled another way, no name twice, no value of the
-// wrong type and nothing after the object.
 func TestParseClientFrameRefusesEverythingElse(t *testing.T) {
 	t.Parallel()
 
@@ -139,8 +135,6 @@ func TestParseClientFrameRefusesEverythingElse(t *testing.T) {
 	}
 }
 
-// An error says what was wrong in the server's own words, never quoting the client's text: a
-// frame holds keystrokes.
 func TestParseClientFrameNeverQuotesTheText(t *testing.T) {
 	t.Parallel()
 
@@ -204,7 +198,6 @@ func FuzzFrame(f *testing.F) {
 	})
 }
 
-// checkParsedFrame fails t if a frame the parser took is not one of the two shapes it promises.
 func checkParsedFrame(t *testing.T, got clientFrame) {
 	t.Helper()
 

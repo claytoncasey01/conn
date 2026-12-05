@@ -92,7 +92,6 @@ test('a variants theme with a pick lays that variant over the base', () => {
   const css = themeCss(v, fallback, { variant: 'Amber' })
   assert.ok(css.includes('--ac:#ffb000;') && css.includes('--onac:#030604;') && css.includes('--bg:#030604;'), css)
   assert.ok(!css.includes('#8bffad') && !css.includes('#111111'))
-  // an unset or unknown name means the first variant, not the bare base: the picker shows that one checked
   for (const pick of [undefined, {}, { variant: 'Nope' }]) {
     const css = themeCss(v, fallback, pick)
     assert.ok(css.includes('--ac:#8bffad;') && !css.includes('#111111') && css.includes('--bg:#030604;'), css)
@@ -125,7 +124,6 @@ test('a value that fails the validator is dropped, never emitted', () => {
   const css = themeCss(make({ tokens: { dark: bad } }), fallback)
   assert.ok(!/url\(|Comic|body\{|--nope|--radius:99px|--tx:red|rgb\(1/.test(css), css)
   assert.ok(css.includes('--lift:none;'))
-  // the dropped bg falls back rather than disappearing
   assert.ok(css.includes('--bg:#000000;'), css)
 })
 
@@ -181,7 +179,6 @@ test('every emitted value passes the slot grammar, bar the code-owned var() deri
       assert.equal(slotProblem(k, v), null, `--${k}:${v}`)
     }
   assert.ok(seen > 30)
-  // the exemption is exactly the var(--ac) form, nothing else slips through it
   assert.ok(sheets.every((css) => [...css.matchAll(/--[a-z0-9-]+:[^;]*var\(--ac\)[^;]*;/g)].every((m) => CODE_OWNED.has(m[0].slice(0, -1)))))
 })
 
@@ -205,7 +202,6 @@ test('a mode the theme lists but gives no tokens for renders from the fallback, 
     assert.deepEqual(checkContrast(m, def), [], 'the gate accepts it')
     const css = themeCss(m, def, pick)
     for (const mode of m.modes) {
-      // the gate's inputs, worked out here on their own: Default's same mode, then the theme's own tokens for that mode, then the variant
       const variant = typeof m.accent === 'object' ? m.accent.variants[0].tokens : {}
       const expected: TokenSet = { ...def.tokens[mode], ...(m.tokens[mode] ?? {}), ...variant }
       const block = css.split('\n').find((b) => b.startsWith(`[data-theme="${m.id}"][data-mode="${mode}"]{`)) ?? ''
@@ -230,7 +226,6 @@ test('themeTokens is the merged set themeCss writes for a mode, as data an effec
   assert.equal(t.ac, '#00ff41')
   assert.equal(t.tx, '#eeeeee')
   assert.equal(t.radius, '9px')
-  // the same value the stylesheet declares for each of them (a derived slot is declared in var() form: the next test)
   const css = themeCss(make(), fallback)
   for (const [k, v] of Object.entries(t)) {
     const declared = new RegExp(`--${k}:([^;]*);`).exec(css)?.[1]
@@ -254,8 +249,6 @@ test('themeTokens follows the accent pick and the variant like the stylesheet do
   assert.equal(themeTokens(make({ modes: ['light'], tokens: { light: { bg: '#fff' } } }), make({ id: 'default', tokens: { dark: { tx: '#eeeeee' } } }), 'light').tx, '#eeeeee')
 })
 
-// An effect reads colors as data, so the slots the stylesheet derives with var() reach it resolved against the theme's own
-// values: the same color the browser computes, never the fallback's literal for a slot the theme leaves to its own.
 const defaultLike = make({ id: 'default', modes: ['light', 'dark'], accent: 'free', tokens: {
   light: { bg: '#ffffff', tx: '#111111', edge: '#888888', stall: '#cc6600', 'ac-soft': '#aaeeee', 'ac-line': '#88dddd' },
   dark: { bg: '#000000', tx: '#eeeeee', edge: '#999999', stall: '#dd7700', 'ac-soft': '#116666', 'ac-line': '#228888' },
@@ -268,7 +261,6 @@ test('themeTokens derives edge, stall, ac-soft and ac-line from the theme\'s own
   assert.equal(t.stall, 'color-mix(in oklch, #ffaa00 50%, #ff3355)')
   assert.equal(t['ac-soft'], 'color-mix(in oklch, #00ff41 14%, transparent)')
   assert.equal(t['ac-line'], 'color-mix(in oklch, #00ff41 40%, transparent)')
-  // what the stylesheet says in var() form is what the data says resolved: one substitution apart
   const css = themeCss(m, defaultLike)
   for (const k of ['edge', 'stall', 'ac-soft', 'ac-line']) {
     const declared = new RegExp(`--${k}:([^;]*);`).exec(css)![1]
@@ -283,7 +275,6 @@ test('themeTokens: a slot the theme sets keeps its own value, and a derived one 
   assert.equal(t['ac-line'], 'color-mix(in oklch, #00ff41 40%, transparent)')
   const v = make({ accent: { variants: [{ name: 'Amber', tokens: { ac: '#ffb000' } }] } })
   assert.equal(themeTokens(v, defaultLike, 'dark', { variant: 'Amber' })['ac-line'], 'color-mix(in oklch, #ffb000 40%, transparent)')
-  // a free accent supplies its own soft and line forms, which a derivation never replaces
   const free = make({ accent: 'free', modes: ['light', 'dark'], tokens: { light: { bg: '#fff' }, dark: { bg: '#000' } } })
   const pick = { accent: { hue: 255, chroma: 0.15 } }
   assert.equal(themeTokens(free, defaultLike, 'dark', pick)['ac-soft'], accentTokens('dark', 255, 0.15)['ac-soft'])
@@ -293,18 +284,15 @@ test('themeTokens: Default itself keeps its own derived values, and a fallback w
   assert.equal(themeTokens(defaultLike, defaultLike, 'dark').edge, '#999999')
   const bare = make({ id: 'default', accent: 'free', tokens: { dark: { bg: '#000000' } } })
   const t = themeTokens(make({ tokens: { dark: { bg: '#010a04', ac: '#00ff41' } } }), bare, 'dark')
-  // no mu, warn or bad anywhere: nothing to derive from, so nothing is invented
   assert.equal(Object.hasOwn(t, 'edge'), false)
   assert.equal(Object.hasOwn(t, 'stall'), false)
   assert.equal(t['ac-soft'], 'color-mix(in oklch, #00ff41 14%, transparent)')
 })
 
-// The look slots reach CSS only through LOOK: a keyword picks code-owned values, so the table must cover each slot's keywords exactly
 test('LOOK maps every keyword of every enum look slot, and nothing else', () => {
   for (const [slot, table] of Object.entries(LOOK)) {
     assert.equal(SLOTS[slot]?.kind, 'enum', slot)
     assert.deepEqual(Object.keys(table).sort(), [...(SLOTS[slot].values ?? [])].sort(), slot)
-    // each keyword sets the same variables, so switching themes never leaves one behind
     const names = Object.values(table).map((row) => Object.keys(row).sort().join(' '))
     assert.equal(new Set(names).size, 1, `${slot} sets different variables per keyword`)
     for (const row of Object.values(table)) for (const [k, v] of Object.entries(row)) {
@@ -325,10 +313,8 @@ test('lookDeclarations writes the row for each keyword, makes a lift of none a s
   assert.ok(css.includes('--look-sep:"|";'))
   const flat = lookDeclarations({ ...base, lift: 'none', 'backdrop-scan': '0' })
   assert.ok(flat.includes('--look-shadow:0 0 transparent;') && flat.includes('--look-scan:none;'), flat)
-  // the floating top bar's shadow sits in a list with its line (header rule), so a lift of none there is the same empty shadow
   assert.ok(lookDeclarations({ 'header-shape': 'float', lift: '0 1px 2px #0002' }).includes('--look-head-lift:var(--lift);'))
   assert.ok(lookDeclarations({ 'header-shape': 'float', lift: ' none ' }).includes('--look-head-lift:0 0 transparent;'))
-  // a keyword the table does not have writes nothing for that slot (the validator has dropped it before this in practice)
   assert.ok(!lookDeclarations({ backdrop: 'url(x)' }).includes('--look-grid'))
 })
 
@@ -340,7 +326,6 @@ test('the look reaches a theme block through the fallback, and never reaches the
   assert.ok(Object.keys(themeTokens(make(), look, 'dark')).every((k) => !k.startsWith('--')))
 })
 
-// a bare 0 is a number to calc(), so calc(var(--radius) + 14px), the floating top bar's corner, would be invalid with it
 test('a length of bare 0 is written with its slot unit, so calc() can add to it', () => {
   const css = themeCss(make({ tokens: { dark: { radius: '0', tracking: '0', 'card-cut': '8px' } } }), fallback)
   assert.ok(css.includes('--radius:0px;'), css)

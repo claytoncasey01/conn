@@ -5,9 +5,6 @@ import (
 	"io/fs"
 )
 
-// The built-in themes: each folder's theme.json and theme.css. The template (themes/_template)
-// comes along and is skipped like any `_` folder.
-//
 //go:embed themes/*/theme.json themes/*/theme.css
 var builtinThemes embed.FS
 
@@ -15,7 +12,7 @@ var builtinThemes embed.FS
 func Themes() fs.FS {
 	sub, err := fs.Sub(builtinThemes, "themes")
 	if err != nil {
-		panic(err) // a constant, valid path: cannot fail
+		panic(err)
 	}
 
 	return sub

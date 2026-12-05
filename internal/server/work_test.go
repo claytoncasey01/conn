@@ -18,11 +18,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// Open work through the server, and the 413 for its routes, through the
-// handler: a dry Open work, so no Jira, git or claude is ever reached. It is not there while
-// the Atlassian module is off, lists no project or the server is in setup; a change in Settings
-// takes effect with no restart; a run needs a clone of each repository it builds in.
-
 const offText = `{"error":"Atlassian is off. Enable it in Settings."}`
 
 type workRig struct {
@@ -34,8 +29,6 @@ type workRig struct {
 	clone string
 }
 
-// newWorkRig is a dry Open work over settings (JSON with CLONE standing for a stand-in clone of
-// acme/widgets whose default branch is trunk; "" is no settings file).
 func newWorkRig(t *testing.T, current string) workRig {
 	t.Helper()
 
@@ -132,8 +125,7 @@ func workSettings(atlassian, repos string) string {
 }
 
 const (
-	workOn = `{"enabled":true,"jira":{"projects":["PROJ"],"buildRepo":"acme/widgets"}}`
-	// workOffSwitch is the module switched off; workNoProject lists no project.
+	workOn        = `{"enabled":true,"jira":{"projects":["PROJ"],"buildRepo":"acme/widgets"}}`
 	workOffSwitch = `{"enabled":false,"jira":{"projects":["PROJ"],"buildRepo":"acme/widgets"}}`
 	workNoProject = `{"enabled":true,"jira":{"projects":[],"buildRepo":null}}`
 )
@@ -156,7 +148,6 @@ func TestOpenWorkIsNotThereWhileItIsOff(t *testing.T) {
 			code, answer := rig.send(t, reviewsCall{method: http.MethodGet, path: "/api/work"})
 			same(t, "list", []any{code, answer}, []any{404, offText})
 
-			// The guard comes first (403 without the header), then the module (404).
 			code, _ = rig.send(t, reviewsCall{
 				method: http.MethodPost, path: "/api/work/PROJ-1/start", body: "{}",
 			})
@@ -190,7 +181,6 @@ func same(t *testing.T, label string, got, want any) {
 	}
 }
 
-// waitTickets is the dry list once it has arrived.
 func (r workRig) waitTickets(t *testing.T) *js.Object {
 	t.Helper()
 

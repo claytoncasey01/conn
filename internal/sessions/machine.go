@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	// procsTimeout bounds the one ps call for the whole machine.
 	procsTimeout = 10 * time.Second
 	procsBytes   = 16 << 20
 	// prViewBytes is execFile's default cap on gh's output.
@@ -26,9 +25,7 @@ func Procs() (string, error) {
 	return result.Stdout, result.Err
 }
 
-// Env is a process's environment, entry by entry (NAME=value), read from the system's own
-// record of it (environOf), never parsed out of a command line: what a command line holds (a
-// prompt, a ticket's text) is never read as its environment.
+// Env is a process's environment from the system's record, never from a command line.
 func Env(pid float64) ([]string, error) {
 	return environOf(int(pid))
 }
@@ -43,7 +40,6 @@ func PRView(ctx context.Context, cwd string, args []string) ([]byte, error) {
 }
 
 const (
-	// statTimeout bounds `ps -o stat=` of one process.
 	statTimeout = 5 * time.Second
 	statBytes   = 1 << 20
 )

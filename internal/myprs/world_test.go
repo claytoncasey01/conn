@@ -13,71 +13,54 @@ import (
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
-// The My PRs poller's test world: every dependency is a fake (gh, the clock, the clones, a temp
-// state file), so nothing here reaches the real gh or ~/.config/conn.
-// Every field is guarded by the world's mutex: MyPrs calls the fakes from its own goroutines.
-
-// The clock and the fixture times of the tests.
 const (
-	worldT0 = 1_800_000_000_000
-	hourMs  = 3_600_000
-	// pollMs is config.reviewPollMs.
-	pollMs = 180_000
-	// greptileBot is config.greptileBot, and findingBot config.findingBots[0].
+	worldT0     = 1_800_000_000_000
+	hourMs      = 3_600_000
+	pollMs      = 180_000
 	greptileBot = "greptile-apps"
 	findingBot  = "greptile-apps"
 )
 
 var errWorld = errors.New("world")
 
-// GitCall is one git call the poll made.
 type GitCall struct {
 	Args    []string
 	Dir     string
 	Timeout time.Duration
 }
 
-// Ask is one Greptile ask.
 type Ask struct {
 	Repo   string
 	Number float64
 }
 
-// DraftCall is one Slack draft.
 type DraftCall struct {
 	Channel, Text string
 }
 
-// World is the fakes and what they saw.
 type World struct {
 	mu sync.Mutex
 	t  *testing.T
 
-	Now   float64
-	Scope myprs.Scope
-	// Resuming is a launch of Conn still resuming its recorded sessions; SettledAt is when it
-	// finished (0: long before any test's clock).
-	Resuming  bool
-	SettledAt float64
-	// Recorded are the worktrees the last quit's record named a session in.
-	Recorded map[string]bool
-	// Source answers the poll's search; Listed is what the last one answered.
-	Source  func() (myprs.Search, error)
-	Listed  []*myprs.PR
-	Logins  int
-	Calls   int
-	Authors []string
-	// Patterns are the patterns of each search.
-	Patterns  [][]string
-	Clients   bool
-	Bumps     int
-	Clones    map[string]string
-	Launched  []myprs.LaunchOpts
-	Sessions  []sessions.LiveSession
-	Matched   []string
-	OriginOK  bool
-	OriginErr error
-	// LaunchResult is what launch answers; nil is an ok at /wt/<name> at the PR's listed head.
+	Now          float64
+	Scope        myprs.Scope
+	Resuming     bool
+	SettledAt    float64
+	Recorded     map[string]bool
+	Source       func() (myprs.Search, error)
+	Listed       []*myprs.PR
+	Logins       int
+	Calls        int
+	Authors      []string
+	Patterns     [][]string
+	Clients      bool
+	Bumps        int
+	Clones       map[string]string
+	Launched     []myprs.LaunchOpts
+	Sessions     []sessions.LiveSession
+	Matched      []string
+	OriginOK     bool
+	OriginErr    error
 	LaunchResult func(opts myprs.LaunchOpts) myprs.LaunchResult
 	GitCalls     []GitCall
 	Present      map[string]bool
@@ -92,16 +75,14 @@ type World struct {
 	Drafts       []DraftCall
 	DraftResult  func() myprs.DraftResult
 	Records      []string
-	// ThreadInfo, Replied and Resolved are for the thread clicks: the poll never reads a thread.
-	ThreadInfo  func(id string) (*myprs.ThreadInfo, error)
-	ReplyErr    error
-	ResolveErr  error
-	ReplyCalls  []DraftCall
-	ResolveIDs  []string
-	ThreadReads []string
+	ThreadInfo   func(id string) (*myprs.ThreadInfo, error)
+	ReplyErr     error
+	ResolveErr   error
+	ReplyCalls   []DraftCall
+	ResolveIDs   []string
+	ThreadReads  []string
 }
 
-// newWorld is a world listing prs, with the clone of org/repo at /clone.
 func newWorld(t *testing.T, prs ...*myprs.PR) *World {
 	t.Helper()
 
@@ -120,7 +101,6 @@ func newWorld(t *testing.T, prs ...*myprs.PR) *World {
 	return world
 }
 
-// SetList makes the search answer prs, not capped.
 func (w *World) SetList(prs ...*myprs.PR) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -130,7 +110,6 @@ func (w *World) SetList(prs ...*myprs.PR) {
 	}
 }
 
-// Change runs change holding the world's mutex.
 func (w *World) Change(change func(w *World)) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -138,10 +117,8 @@ func (w *World) Change(change func(w *World)) {
 	change(w)
 }
 
-// Advance moves the clock on.
 func (w *World) Advance(ms float64) { w.Change(func(w *World) { w.Now += ms }) }
 
-// Deps are the fakes as My PRs' dependencies, with myprs.json at file.
 func (w *World) Deps(file string) myprs.Deps {
 	return myprs.Deps{
 		Gh: worldGh{w}, Scope: w.scope, File: file, HasClients: w.hasClients,
@@ -160,7 +137,6 @@ func (w *World) Deps(file string) myprs.Deps {
 	}
 }
 
-// New is My PRs over the world, with a fresh myprs.json in a temp folder.
 func (w *World) New() (*myprs.MyPrs, string) {
 	file := filepath.Join(w.t.TempDir(), "myprs.json")
 
@@ -200,7 +176,6 @@ func (w *World) cloneFor(repo string) string {
 	return w.Clones[repo]
 }
 
-// recorded is whether the last quit's record named a session in worktree.
 func (w *World) recorded(worktree string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -208,7 +183,6 @@ func (w *World) recorded(worktree string) bool {
 	return w.Recorded[worktree]
 }
 
-// settled is when the launch finished resuming its recorded sessions, and whether it has.
 func (w *World) settled() (float64, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -323,7 +297,6 @@ func (w *World) record(name string, ok bool, detail string) {
 	})
 }
 
-// worldGh is the fake GitHub source.
 type worldGh struct{ w *World }
 
 func (g worldGh) Login(context.Context) (string, error) {
@@ -363,7 +336,6 @@ func (g worldGh) ThreadInfo(_ context.Context, threadID string) (*myprs.ThreadIn
 	return answer(threadID)
 }
 
-// worldWrites are the fake GitHub writes: the asks, and the thread clicks' writes.
 type worldWrites struct{ w *World }
 
 func (x worldWrites) TriggerReview(_ context.Context, repo string, number float64) error {
@@ -393,9 +365,6 @@ func (x worldWrites) ResolveThread(_ context.Context, threadID string) error {
 	return x.w.ResolveErr
 }
 
-// ---- fixtures: pr() and thread() ----
-
-// pr is org/repo#7, created 5 h before T0, head abc on feature/a; change edits it.
 func pr(change ...func(p *myprs.PR)) *myprs.PR {
 	branch := "main"
 	pull := &myprs.PR{
@@ -414,7 +383,6 @@ func pr(change ...func(p *myprs.PR)) *myprs.PR {
 	return pull
 }
 
-// thread is a thread with id t by sam on a.ts:1, an hour before T0; change edits it.
 func thread(change ...func(t *myprs.Thread)) myprs.Thread {
 	path := "a.ts"
 	line := 1.0
@@ -430,7 +398,6 @@ func thread(change ...func(t *myprs.Thread)) myprs.Thread {
 	return out
 }
 
-// tick ticks once and waits for the work it started.
 func tick(m *myprs.MyPrs) {
 	m.Tick()
 	m.Settle()

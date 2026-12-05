@@ -4,9 +4,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// Collation weights: String.prototype.localeCompare as ICU orders the characters a repo name
-// holds. Punctuation comes before digits, digits before letters, and a letter's case is a
-// later level: it decides only between names that are otherwise the same.
 const (
 	weightUnderscore = 1
 	weightHyphen     = 2
@@ -14,13 +11,10 @@ const (
 	weightSlash      = 4
 	weightDigits     = 10
 	weightLetters    = 20
-	// weightOther puts a character outside the repo alphabet after every letter, by its code
-	// point (a repo name never holds one: it is checked by the grammar).
-	weightOther = 1000
+	weightOther      = 1000
 )
 
-// Collate orders two repo names as localeCompare does: by the characters' primary weights, then
-// lowercase before uppercase at the first place they differ in case only.
+// Collate orders two repo names as localeCompare does.
 func Collate(left, right string) int {
 	first := []rune(left)
 	second := []rune(right)
@@ -81,7 +75,6 @@ func alphanumeric(char rune) int {
 	return weightOther + int(char)
 }
 
-// caseOf is 1 for an uppercase letter, else 0: lowercase sorts first.
 func caseOf(char rune) int {
 	if 'A' <= char {
 		if char <= 'Z' {

@@ -10,14 +10,12 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// prStillOpen and alreadyRemoved are why REMOVE WORKTREE has nothing to do in a leg.
 const (
 	prStillOpen    = "the PR is still open"
 	alreadyRemoved = "the worktree is already removed"
 )
 
-// MoveTicket moves the ticket to the status the person picks, after the PRs merge. Never
-// automatic, and never "Done" by assumption.
+// MoveTicket moves the ticket to the status the person picks, after the PRs merge.
 func (w *Work) MoveTicket(key string, status any) Reply {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -70,8 +68,6 @@ func (w *Work) MoveTicket(key string, status any) Reply {
 	return ok()
 }
 
-// merged is whether a run counts as merged: every leg's PR is settled (merged, or closed without
-// merging) and at least one merged. A leg with no PR does not hold it back.
 func merged(record *Record) bool {
 	if record.State != statePROpen {
 		return false
@@ -100,9 +96,7 @@ func merged(record *Record) bool {
 	return mergedAny
 }
 
-// Cleanup removes worktrees once their PRs are done: the leg's in repo, or with no repo every
-// leg whose PR merged or closed and whose worktree is still there. Each is refused while
-// anything could be lost (a live session, uncommitted files), and on its own.
+// Cleanup removes the worktrees of the PRs that are done.
 func (w *Work) Cleanup(key, repo string) Reply {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -140,8 +134,6 @@ func (w *Work) Cleanup(key, repo string) Reply {
 	return w.removeWorktrees(record, legs)
 }
 
-// cleanupLegRefusal is why a leg's worktree may not be removed now, and whether that is only
-// that its PR is open or it is removed already.
 func (w *Work) cleanupLegRefusal(record *Record, leg *Leg) (Reply, bool, bool) {
 	if reply, quiet := cleanupQuiet(record.State, leg); quiet {
 		return reply, true, true
@@ -151,7 +143,6 @@ func (w *Work) cleanupLegRefusal(record *Record, leg *Leg) (Reply, bool, bool) {
 		return reply, true, false
 	}
 
-	// A repository that left the list is not touched, as no push or session is.
 	if repo := w.repoOf(leg); repo != "" {
 		if !w.allowed(repo) {
 			return conflict(notAllowed(repo)), true, false
@@ -178,8 +169,6 @@ func (w *Work) cleanupLegRefusal(record *Record, leg *Leg) (Reply, bool, bool) {
 	return Reply{}, false, false
 }
 
-// leadLast are legs with the shared layout's lead moved to the end: its worktree is where the
-// run's session works for every leg, so it goes once the others have.
 func leadLast(record *Record, legs []*Leg) []*Leg {
 	if record.Layout == layoutSplit {
 		return legs
@@ -195,9 +184,6 @@ func leadLast(record *Record, legs []*Leg) []*Leg {
 	return append(out, lead)
 }
 
-// openElsewhere is a leg the shared session still works for while its PR is open (not merged or
-// closed), when leg is the shared layout's lead: its worktree is kept until then. nil for any
-// other leg.
 func openElsewhere(record *Record, leg *Leg) *Leg {
 	if record.Layout == layoutSplit {
 		return nil
@@ -224,7 +210,6 @@ func openElsewhere(record *Record, leg *Leg) *Leg {
 	return nil
 }
 
-// prSettled is whether a PR merged or closed, as its last poll said.
 func prSettled(pull *PR) bool {
 	if pull.Status == nil {
 		return false
@@ -233,8 +218,6 @@ func prSettled(pull *PR) bool {
 	return finished(pull.Status.State)
 }
 
-// sessionIn is whether a live session works in a leg's worktree: one started in it, or the
-// session of the slot that reaches it (in the shared layout, the lead's).
 func (w *Work) sessionIn(record *Record, leg *Leg) bool {
 	if w.findSession(record, leg) != nil {
 		return true
@@ -248,7 +231,6 @@ func (w *Work) sessionIn(record *Record, leg *Leg) bool {
 	return w.findSession(record, worker) != nil
 }
 
-// cleanupQuiet refuses a leg whose PR is open, or whose worktree is removed already.
 func cleanupQuiet(runState string, leg *Leg) (Reply, bool) {
 	if runState != statePROpen {
 		return conflict(prStillOpen), true
@@ -273,9 +255,6 @@ func cleanupQuiet(runState string, leg *Leg) (Reply, bool) {
 	return Reply{}, false
 }
 
-// cleanupRefusal refuses a path that is not one. The record is read from disk and its path is
-// not recomputed (a run made under another naming, or another clone, must still clean up), so
-// the path is only ever removed when git itself lists it as a linked worktree of a repository.
 func cleanupRefusal(leg *Leg) (Reply, bool) {
 	if !strings.HasPrefix(leg.Worktree, "/") {
 		return badRequest("refusing to remove " + leg.Worktree), true
@@ -288,19 +267,14 @@ func cleanupRefusal(leg *Leg) (Reply, bool) {
 	return Reply{}, false
 }
 
-// removeWorktrees removes each leg's worktree, one after another, the lock let go for each git
-// call. A leg that could not be removed is said in the log while others were; when none was, the
-// answer says why.
 func (w *Work) removeWorktrees(record *Record, legs []*Leg) Reply {
 	removed := 0
 	failed := []legRefusal{}
 
-	// Held for every leg until each is removed, so a second press cannot remove one twice.
 	release := w.hold(record.Key, legs)
 	defer release()
 
 	for _, leg := range legs {
-		// The lock was let go while an earlier leg was removed.
 		if leg.cleaned() {
 			continue
 		}
@@ -357,8 +331,6 @@ func (w *Work) removeLinked(step *task, leg *Leg) (Reply, bool) {
 			"worktree of a repository"), true
 	}
 
-	// It must belong to the repository the leg was made in (a record from before Settings has
-	// no clone recorded, and keeps the rule above only).
 	if leg.Clone != "" {
 		if realPath(repo) != realPath(leg.Clone) {
 			return badRequest("refusing to remove " + leg.Worktree + ": it belongs to " +

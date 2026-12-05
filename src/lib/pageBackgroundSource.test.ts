@@ -1,17 +1,9 @@
-// A page wrapper paints no backdrop of its own. The body already paints var(--bg) (app.css), and the `behind` effects layer
-// (Matrix rain, CRT glow) sits between the body and the page, so a wrapper's background would hide it; and a backdrop written
-// inline is one no theme can take away (every look wore Neon's grid and orbs that way). So each wrapper carries the `page`
-// class and no inline `background`: a theme that wants a backdrop picks it with the `backdrop` and `orbs` tokens, which the
-// look's `.page` rule (lookCss.ts) paints, and rootBackgroundSource.test.ts holds that rule to the same see-through contract.
-//
-// Text-based like the other source tests: it finds each page's `min-height: 100vh` wrapper line and reads its attributes.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 
 const PAGES = new URL('../pages/', import.meta.url)
 
-/** What is wrong with a page wrapper's opening tag, or null */
 export const wrapperProblem = (line: string): string | null => {
   const cls = /\bclass="([^"]*)"/.exec(line)?.[1].split(/\s+/) ?? []
   if (!cls.includes('page')) return 'it has no `page` class'

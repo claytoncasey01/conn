@@ -11,27 +11,21 @@ import (
 const (
 	personUID = 501
 	otherUID  = 502
-	// personGID is the person's private group, as a umask-002 Linux makes it; staffGID a shared
-	// group, as macOS's staff is.
 	personGID = 1001
 	staffGID  = 20
 )
 
-// groupsFile is a group file with the person's private group, macOS's shared staff, and a group
-// with a second member; accountsText lists the person alone in their group.
 const (
 	groupsFile   = "root:x:0:\nstaff:*:20:root,pat\npat:x:1001:\nshared:x:1002:pat,sam\n"
 	accountsText = "root:x:0:0:root:/root:/bin/sh\npat:x:501:1001:Pat Smith:/home/pat:/bin/bash\n"
 )
 
-// pat is the person, whose primary group is their private group.
 func pat() Person {
 	return Person{
 		uid: personUID, gid: personGID, name: "pat", groups: groupsFile, passwd: accountsText,
 	}
 }
 
-// ownFolder is a folder the person owns that only they may write.
 func ownFolder() pathFacts {
 	return pathFacts{
 		exists: true, link: false, folder: true, owner: personUID, group: personGID,
@@ -39,7 +33,6 @@ func ownFolder() pathFacts {
 	}
 }
 
-// rootFolder is a folder root owns that only root may write.
 func rootFolder() pathFacts {
 	facts := ownFolder()
 	facts.owner = rootUID
@@ -48,9 +41,6 @@ func rootFolder() pathFacts {
 	return facts
 }
 
-// TestCheckJudgesEachPartOfThePath: the folder must be the person's own and theirs
-// alone to write; each folder above it the person's or root's, not a link, and not writable by
-// others unless sticky.
 func TestCheckJudgesEachPartOfThePath(t *testing.T) {
 	t.Parallel()
 
@@ -183,7 +173,6 @@ func TestCheckRefusesAPathItWouldHaveToClean(t *testing.T) {
 	}
 }
 
-// realTemp is a new folder of the person's own, its links resolved.
 func realTemp(t *testing.T) string {
 	t.Helper()
 
@@ -192,8 +181,6 @@ func realTemp(t *testing.T) string {
 		t.Fatal(err)
 	}
 
-	// Private whatever the umask, as Conn's own folders are: a test folder another user could
-	// write would rightly be refused.
 	err = os.Chmod(folder, 0o700)
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +198,6 @@ func makeFolder(t *testing.T, path string) {
 	}
 }
 
-// TestCheckOnTheDisk: the same rules read from real folders.
 func TestCheckOnTheDisk(t *testing.T) {
 	t.Parallel()
 

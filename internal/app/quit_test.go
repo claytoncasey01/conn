@@ -20,10 +20,8 @@ import (
 
 var errProgramClosed = errors.New("the fake terminal is closed")
 
-// quitWait bounds each wait of the quit test.
 const quitWait = 10 * time.Second
 
-// stoppedProgram is a hosted fake that records what Conn looked like when it was told to stop.
 type stoppedProgram struct {
 	dataDir string
 	output  chan []byte
@@ -32,9 +30,7 @@ type stoppedProgram struct {
 	once    sync.Once
 	close   sync.Once
 
-	mutex sync.Mutex
-	// stopped is set by the first stop; lockHeld says whether Conn still held its data folder
-	// then.
+	mutex    sync.Mutex
 	stopped  bool
 	lockHeld bool
 }
@@ -97,9 +93,6 @@ func (p *stoppedProgram) stop() error {
 	return nil
 }
 
-// Quitting closes every terminal as going away, then stops every hosted session, then lets the
-// data folder go: the program is stopped while the lock is still held, and its viewer is told
-// Conn is going away, not that the program ended.
 func TestQuitClosesTerminalsThenStopsSessionsThenLetsTheFolderGo(t *testing.T) {
 	t.Parallel()
 
@@ -166,8 +159,6 @@ func checkStopped(t *testing.T, program *stoppedProgram) {
 	}
 }
 
-// viewTerminal opens the session's terminal and reads it until it closes; the close's status
-// comes on the channel.
 func viewTerminal(t *testing.T, server *app.Server, sessionID pty.ID) <-chan websocket.StatusCode {
 	t.Helper()
 
@@ -176,8 +167,7 @@ func viewTerminal(t *testing.T, server *app.Server, sessionID pty.ID) <-chan web
 	conn, response, err := websocket.Dial(t.Context(), url, &websocket.DialOptions{
 		Subprotocols: []string{"conn.term.v1", "conn.key." + server.Secret.String()},
 		HTTPClient:   http.DefaultClient,
-		// A terminal is opened by the page, from Conn's own origin.
-		HTTPHeader: http.Header{"Origin": []string{server.URL}},
+		HTTPHeader:   http.Header{"Origin": []string{server.URL}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +195,6 @@ func viewTerminal(t *testing.T, server *app.Server, sessionID pty.ID) <-chan web
 	return closed
 }
 
-// readReplayEnd reads the terminal until the end of its replay.
 func readReplayEnd(t *testing.T, conn *websocket.Conn) {
 	t.Helper()
 

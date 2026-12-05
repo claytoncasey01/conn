@@ -12,7 +12,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// The reasons a terminal is closed with, in the server's own words: never the frame's content.
+// Close reasons never repeat a frame's content.
 const (
 	reasonExited     = "the program exited"
 	reasonStopping   = "conn is stopping"
@@ -25,26 +25,20 @@ const (
 	reasonHostFailed = "the terminal failed"
 )
 
-// link is one open terminal: its connection, and the end of its goroutines' shared context.
-// The first end wins; the others do nothing.
 type link struct {
 	conn   *websocket.Conn
 	cancel context.CancelFunc
 	once   sync.Once
 }
 
-// end closes the terminal with code and reason, then ends its goroutines. The close waits a
-// bounded time (the library's) for the peer to close too.
 func (l *link) end(code websocket.StatusCode, reason string) {
 	l.once.Do(func() {
-		// A peer that has gone cannot be told why; nothing else is to be done about it.
 		_ = l.conn.Close(code, reason)
 
 		l.cancel()
 	})
 }
 
-// drop hangs up on the peer at once, for a peer that has gone or does not answer.
 func (l *link) drop() {
 	l.once.Do(func() {
 		_ = l.conn.CloseNow()
@@ -53,17 +47,11 @@ func (l *link) drop() {
 	})
 }
 
-// run is an open terminal: the program's output goes out (on this goroutine), the viewer's
-// frames come in and wait in a queue for the program, pings check the peer is there, and the
-// terminals stopping closes it, until one of them ends the terminal. It returns once all have
-// ended. The replay is handed to the output alone, and no goroutine captures it, so once it is
-// written nothing holds it.
 func (t *Terminals) run(
 	conn *websocket.Conn, viewer pty.Viewer, sessionID pty.ID, replay []byte,
 	replayWritten func(),
 ) {
-	// The request's context is not used once the connection is taken over; the terminal's own
-	// ends with it.
+	// The request's context is not used once the connection is taken over.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -92,8 +80,6 @@ func (t *Terminals) run(
 	group.Wait()
 }
 
-// watchStopping closes the terminal as going away once the terminals are stopping, whatever it
-// is writing: the close is queued behind the frame being written, and nothing after it is.
 func (t *Terminals) watchStopping(ctx context.Context, open *link) {
 	select {
 	case <-t.stopping:
@@ -102,9 +88,6 @@ func (t *Terminals) watchStopping(ctx context.Context, open *link) {
 	}
 }
 
-// writeReplay sends the viewer's replay within replayWriteTimeout, gives its bytes back to the
-// bound however that goes, and says whether it went. A viewer too slow for the bound is told to
-// come back (1013) when it can still be told; one stuck in the middle of a frame is hung up on.
 func (t *Terminals) writeReplay(
 	ctx context.Context, open *link, replay []byte, replayWritten func(),
 ) bool {
@@ -124,8 +107,6 @@ func (t *Terminals) writeReplay(
 	return true
 }
 
-// writeOutput sends the end of the replay, then the program's output as it comes, until the
-// viewer's output closes (the terminal then ends as the host says why) or the terminal is ended.
 func (t *Terminals) writeOutput(ctx context.Context, open *link, viewer pty.Viewer) {
 	if !t.writeText(ctx, open, []byte(replayEndText)) {
 		return
@@ -149,8 +130,6 @@ func (t *Terminals) writeOutput(ctx context.Context, open *link, viewer pty.View
 	}
 }
 
-// outputEnded ends the terminal once the viewer's output has closed, as the host says why: the
-// program has ended, and its exit is reported, or the host dropped the viewer for falling behind.
 func (t *Terminals) outputEnded(ctx context.Context, open *link, viewer pty.Viewer) {
 	end := viewer.Ended()
 	sendExit, code, reason := endOfOutput(end)
@@ -164,10 +143,6 @@ func (t *Terminals) outputEnded(ctx context.Context, open *link, viewer pty.View
 	open.end(code, reason)
 }
 
-// endOfOutput is how a terminal ends once its viewer's output has closed for end's reason:
-// whether to report the exit first, and the close. A program that ended is a normal close after
-// its exit; a viewer that fell behind is told to come back (1013), which loses nothing it can
-// replay; a host that says neither is a failure of the server's.
 func endOfOutput(end pty.ViewerEnd) (bool, websocket.StatusCode, string) {
 	if end.Ended {
 		return true, websocket.StatusNormalClosure, reasonExited
@@ -180,9 +155,6 @@ func endOfOutput(end pty.ViewerEnd) (bool, websocket.StatusCode, string) {
 	return false, websocket.StatusInternalError, reasonHostFailed
 }
 
-// writeBinary sends output in frames of at most maxOutputFrameBytes, each within
-// frameWriteTimeout and before ctx ends; a peer that cannot take one in time is dropped. It says
-// whether all went.
 func (t *Terminals) writeBinary(ctx context.Context, open *link, output []byte) bool {
 	for len(output) > 0 {
 		if ctx.Err() != nil {
@@ -201,7 +173,6 @@ func (t *Terminals) writeBinary(ctx context.Context, open *link, output []byte) 
 	return true
 }
 
-// writeText sends one text frame within frameWriteTimeout, and says whether it went.
 func (t *Terminals) writeText(ctx context.Context, open *link, text []byte) bool {
 	return t.writeFrame(ctx, open, websocket.MessageText, text)
 }
@@ -222,27 +193,19 @@ func (t *Terminals) writeFrame(
 	return true
 }
 
-// frameReader is the reading side of one terminal: where its input goes, and whether input is
-// being dropped because the queue filled.
 type frameReader struct {
 	sessionID pty.ID
 	queue     chan<- []byte
-	// dropping is set when a frame found the queue full: every input frame after it is
-	// dropped until the queue has emptied, so a burst loses its tail, never its middle.
+	// A burst loses its tail, never its middle.
 	dropping bool
 }
 
-// readFrames reads the viewer's frames, checks each, applies a resize and queues input for the
-// program, until the peer goes or a frame ends the terminal. It never waits for the program to
-// take input, so the peer's pongs are always read.
 func (t *Terminals) readFrames(
 	ctx context.Context, open *link, sessionID pty.ID, queue chan<- []byte,
 ) {
 	reader := &frameReader{sessionID: sessionID, queue: queue, dropping: false}
 
 	for {
-		// The read limit is maxFrameBytes: a longer frame closes the terminal (the library
-		// closes it as too big) without being read whole.
 		kind, data, err := open.conn.Read(ctx)
 		if err != nil {
 			open.drop()
@@ -259,10 +222,6 @@ func (t *Terminals) readFrames(
 	}
 }
 
-// takeFrame checks one frame from the viewer and acts on it, and says how to close the terminal
-// if it may not go on. A resize is applied here, at once and in full: it takes no turn with the
-// program's input, so a program not taking input never holds it up, and it is never dropped
-// with input. Input is queued for the program.
 func (t *Terminals) takeFrame(
 	reader *frameReader, kind websocket.MessageType, data []byte,
 ) (websocket.StatusCode, string, bool) {
@@ -291,8 +250,6 @@ func (t *Terminals) takeFrame(
 	}
 }
 
-// queueInput queues data for the program, or drops it, as input the program does not take is,
-// when the queue is full or is still emptying since it last was.
 func (reader *frameReader) queueInput(data []byte) {
 	if reader.dropping {
 		if len(reader.queue) > 0 {
@@ -309,9 +266,6 @@ func (reader *frameReader) queueInput(data []byte) {
 	}
 }
 
-// typeFrames types the queued input in order, until the terminal ends or the host's answer
-// ends it. An ended terminal is looked at before each frame, so nothing more is typed once it
-// has ended.
 func (t *Terminals) typeFrames(
 	ctx context.Context, open *link, sessionID pty.ID, queue <-chan []byte,
 ) {
@@ -328,14 +282,11 @@ func (t *Terminals) typeFrames(
 
 			err := t.apply(sessionID, typed)
 			if errors.Is(err, pty.ErrInputBlocked) {
-				// The rest of what was queued would be typed after the gap; it goes too.
 				dropQueued(queue)
 			}
 
 			if errors.Is(err, pty.ErrPasteClosed) {
-				// The host closed a cut paste in this frame's place: what was typed after it
-				// was typed against a screen the person has not seen yet, so it goes, and the
-				// page is told to look first.
+				// What was typed after a cut paste met a screen the person has not seen.
 				dropQueued(queue)
 				t.writeText(ctx, open, []byte(pasteClosedText))
 			}
@@ -350,7 +301,6 @@ func (t *Terminals) typeFrames(
 	}
 }
 
-// dropQueued empties the queue without waiting; it holds at most maxInputQueueFrames frames.
 func dropQueued(queue <-chan []byte) {
 	for range maxInputQueueFrames {
 		select {
@@ -361,7 +311,6 @@ func dropQueued(queue <-chan []byte) {
 	}
 }
 
-// apply hands one frame to the host.
 func (t *Terminals) apply(sessionID pty.ID, frame clientFrame) error {
 	switch frame.kind {
 	case frameInput:
@@ -383,10 +332,6 @@ func (t *Terminals) apply(sessionID pty.ID, frame clientFrame) error {
 	}
 }
 
-// outcome is whether the terminal goes on after the host's answer to input or a resize. Input
-// for a program that has ended (or is ending, or is no longer held), or that is not taking input,
-// is lost, as on any terminal; an end is reported on the output side. A size out of range closes
-// the terminal; anything else is a failure of the server's.
 func outcome(err error) (websocket.StatusCode, string, bool) {
 	switch {
 	case err == nil:
@@ -406,7 +351,6 @@ func outcome(err error) (websocket.StatusCode, string, bool) {
 	}
 }
 
-// ping pings the peer every pingInterval and drops it if it does not answer within pingTimeout.
 func (t *Terminals) ping(ctx context.Context, open *link) {
 	ticker := time.NewTicker(t.times.pingInterval)
 	defer ticker.Stop()

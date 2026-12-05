@@ -30,8 +30,6 @@ const (
 
 var errNothingMayRun = errors.New("nothing outside the process may run in this test")
 
-// rig is a server over a real settings store in a temp data folder. Nothing it holds may run gh
-// or a probe: ran counts any attempt.
 type rig struct {
 	handler http.Handler
 	data    string
@@ -40,7 +38,6 @@ type rig struct {
 	ran     int
 }
 
-// boot starts a rig whose data folder holds file as settings.json, or no file when it is "".
 func boot(t *testing.T, file string) *rig {
 	t.Helper()
 
@@ -100,7 +97,6 @@ func (r *rig) attempts() int {
 	return r.ran
 }
 
-// request is one request to the rig. Without headers it is a write from Conn's own page.
 type request struct {
 	method  string
 	target  string
@@ -156,7 +152,6 @@ func (r *rig) put(t *testing.T, section, body string) answer {
 	})
 }
 
-// document is the parts of GET /api/settings a test reads.
 type document struct {
 	Settings settings.Settings `json:"settings"`
 	Setup    bool              `json:"setup"`
@@ -399,7 +394,6 @@ func TestAnEmptyBodyIsAnEmptyObject(t *testing.T) {
 	}
 }
 
-// guardCases are writes the guard refuses, and the page's own write it lets through.
 func guardCases() map[string]map[string]string {
 	return map[string]map[string]string{
 		"nothing":          {},
@@ -672,7 +666,6 @@ func TestConcurrentPutsOnlyEverHoldOneRequestsSection(t *testing.T) {
 	}
 }
 
-// consistentSlack checks a Slack section holds one request's fields, never fields of two.
 func consistentSlack(t *testing.T, slack settings.Slack) {
 	t.Helper()
 
@@ -773,7 +766,6 @@ func TestCheckIsBehindTheWriteGuard(t *testing.T) {
 	}
 }
 
-// panicking is a settings source with a bug in it.
 type panicking struct{ settings.Store }
 
 func (*panicking) Get() settings.Settings { panic("a bug in the settings source") }

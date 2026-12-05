@@ -1,10 +1,4 @@
-// Package claude runs headless Claude Code (`claude -p`) for Conn's helpers: one run that must
-// answer, in a JSON schema when one is given, with nothing but the tools the caller names. Nobody
-// is there to approve a tool, so every other tool is denied, and a denial fails the run unless
-// the caller says a partial answer is fine.
-//
-// The parts are pure (Args builds the command line, a stream reads its output a line at a time,
-// outcome decides what the run answered) around one function that starts the process.
+// Package claude runs headless Claude Code (`claude -p`) for Conn's helpers.
 package claude
 
 import (
@@ -16,63 +10,39 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// HelperPrefix starts the name of every helper run, so the session list and the archive can hide
-// them.
+// HelperPrefix starts the name of every helper run, so the session list can hide them.
 const HelperPrefix = "conn:"
 
 const (
-	// budgetUSDDefault is the cost cap of a run whose Opts set none.
 	budgetUSDDefault = 1.0
 
-	// defaultTimeout is how long a run whose Opts set no limit may take.
 	defaultTimeout = 10 * time.Minute
 
-	// maxStepArgument is the most of a tool's argument a progress line shows, in UTF-16 units.
 	maxStepArgument = 70
 
 	mcpToolPrefix = "mcp__"
 )
 
-// connectorTool splits a claude.ai connector's tool name into the connector and the tool:
-// mcp__claude_ai_Atlassian_MCP__searchJiraIssuesUsingJql.
 var connectorTool = regexp.MustCompile(`^mcp__claude_ai_(.+?)__(.+)$`)
 
 // Opts describe one run.
 type Opts struct {
-	Prompt string
-	Model  string
-	// Name is the run's name after HelperPrefix.
-	Name string
-	// AllowedTools are exact tool names; anything else is denied.
+	Prompt       string
+	Model        string
+	Name         string
 	AllowedTools []string
-	// DisallowedTools must never run, whatever a permission rule allows (deny beats allow). A run
-	// that reads untrusted text and uses connectors names the connector's write tools here, so a
-	// rule added to the user's settings later cannot make them usable.
+	// DisallowedTools never run, whatever a permission rule allows: deny beats allow.
 	DisallowedTools []string
-	// Dir is the folder the run starts in; "" is the server's.
-	Dir string
-	// AddDirs are folders besides Dir the run's tools may reach (--add-dir); none adds nothing.
-	AddDirs []string
-	// Schema is the JSON schema the answer must follow, as JSON text; "" asks for plain text.
-	Schema string
-	// BudgetUSD caps the run's cost; 0 is 1 USD.
-	BudgetUSD float64
-	// Timeout stops the run; 0 is 10 minutes.
-	Timeout time.Duration
-	// Lenient lets a run that had a tool denied answer anyway. Readers set it: a model poking at
-	// an unlisted tool and then answering is fine for them.
-	Lenient bool
-	// NoMCP starts the run with no MCP servers at all: no claude.ai connectors, no user or project
-	// servers. A run that reads untrusted text and needs no connector sets it, so a prompt
-	// injection has nothing to call even if a permission rule were added later.
-	NoMCP bool
-	// OnDenied is given the denied tool names when a Lenient run answered anyway, so the caller
-	// can mark a "found nothing" as unreliable.
-	OnDenied func(tools []string)
-	// OnProgress is given a short line for each step the run takes, as it takes it.
-	OnProgress func(line string)
-	// OnAuth is given the connectors the run started without being signed in to ("Atlassian").
-	OnAuth func(needing []string)
+	Dir             string
+	AddDirs         []string
+	Schema          string
+	BudgetUSD       float64
+	Timeout         time.Duration
+	Lenient         bool
+	NoMCP           bool
+	OnDenied        func(tools []string)
+	OnProgress      func(line string)
+	OnAuth          func(needing []string)
 }
 
 func (o Opts) budgetUSD() float64 {
@@ -91,9 +61,7 @@ func (o Opts) timeout() time.Duration {
 	return o.Timeout
 }
 
-// Args is the command line for a run, after the program name. The prompt goes in on stdin,
-// because the tool lists are variadic and would swallow a trailing argument; for the same reason
-// each list sits before any flag that must follow it, and --allowedTools comes last.
+// Args is the command line for a run, after the program name.
 func Args(opts Opts) []string {
 	args := []string{
 		"-p",
@@ -117,10 +85,7 @@ func Args(opts Opts) []string {
 		args = append(args, opts.AddDirs...)
 	}
 
-	// Only the built-ins the caller lists exist at all (none: every built-in is off).
-	// --allowedTools alone is not enough: dontAsk still honours the user's own permissions.allow
-	// rules, so a helper given only MCP tools could still run Bash. One comma-joined value is one
-	// argument, so it can sit before the variadic lists.
+	// --allowedTools alone is not enough: dontAsk still honours the user's permissions.allow rules.
 	args = append(args, "--tools", strings.Join(BuiltinTools(opts.AllowedTools), ","))
 
 	if len(opts.DisallowedTools) > 0 {
@@ -140,8 +105,7 @@ func Args(opts Opts) []string {
 	return args
 }
 
-// BuiltinTools are the built-in tool names an allow list asks for, in order of first appearance:
-// "Bash(git log:*)" is Bash, and MCP tools are left out.
+// BuiltinTools are the built-in tool names an allow list asks for: "Bash(git log:*)" is Bash.
 func BuiltinTools(allowed []string) []string {
 	names := []string{}
 
@@ -167,8 +131,7 @@ func BuiltinTools(allowed []string) []string {
 	return names
 }
 
-// StepLabel is the progress line for one tool call: "Atlassian: searchJiraIssuesUsingJql" for a
-// connector's tool, else the tool and the start of its file, pattern, path or command.
+// StepLabel is the progress line for one tool call.
 func StepLabel(tool string, input any) string {
 	match := connectorTool.FindStringSubmatch(tool)
 	if match != nil {
@@ -183,8 +146,6 @@ func StepLabel(tool string, input any) string {
 	return tool + " " + argument
 }
 
-// stepArgument is the first of the input's file_path, pattern, path and command that is there and
-// not null, as text.
 func stepArgument(input any) string {
 	object, isObject := input.(*js.Object)
 	if !isObject {

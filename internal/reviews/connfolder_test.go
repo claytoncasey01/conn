@@ -11,16 +11,12 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// TestThePromptIsWrittenOnlyIntoAConnFolderOfOurOwn: a worktree whose .conn is a link (a
-// repository can commit one) or a file gets no prompt, and nothing is written where the link
-// points.
 func TestThePromptIsWrittenOnlyIntoAConnFolderOfOurOwn(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name string
 		make func(t *testing.T, conn, elsewhere string)
-		// says is in the refusal.
 		says string
 	}{
 		{"a link to another folder", func(t *testing.T, conn, elsewhere string) {
@@ -73,8 +69,6 @@ func TestThePromptIsWrittenOnlyIntoAConnFolderOfOurOwn(t *testing.T) {
 	}
 }
 
-// TestAMissingConnFolderHasNoStaleDraftToRemove: removing the draft from a worktree with no .conn
-// folder yet fails in a way the launch reads as "nothing to remove", not as a refusal.
 func TestAMissingConnFolderHasNoStaleDraftToRemove(t *testing.T) {
 	t.Parallel()
 

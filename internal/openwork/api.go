@@ -25,8 +25,6 @@ const (
 )
 
 var (
-	// refreshRoute, startRoute and runRoute are Open work's POST routes. The key is any Jira
-	// key's shape here; whether it is a listed project's is the handler's to say.
 	refreshRoute = regexp.MustCompile(`^/api/work/refresh$`)
 	startRoute   = regexp.MustCompile(`^/api/work/([A-Z][A-Z0-9]{1,9}-[0-9]{1,9})/start$`)
 	runRoute     = regexp.MustCompile(`^/api/runs/([A-Z][A-Z0-9]{1,9}-[0-9]{1,9})/` +
@@ -56,8 +54,7 @@ func RouteOf(urlPath string) (Route, bool) {
 	return Route{Action: "", Key: ""}, false
 }
 
-// On is whether Open work is on: the Atlassian module is enabled (never while setup) and at
-// least one project is listed. While it is off its routes are not there.
+// On is whether Open work is on: the Atlassian module is enabled and a project is listed.
 func (w *Work) On() bool { return w.on() }
 
 // Handle answers one POST route with its body (a JSON object, {} for anything else).
@@ -79,7 +76,6 @@ func (w *Work) Handle(route Route, body *js.Object) (Reply, error) {
 	return handle(route.Key, body), nil
 }
 
-// handlers are the POST routes' answers, by action.
 func (w *Work) handlers() map[string]func(key string, body *js.Object) Reply {
 	return map[string]func(key string, body *js.Object) Reply{
 		ActionRefresh: func(string, *js.Object) Reply {
@@ -102,8 +98,6 @@ func (w *Work) handlers() map[string]func(key string, body *js.Object) Reply {
 	}
 }
 
-// withRepo is the answer of an action on a run's legs that takes an optional {repo}: one leg's,
-// or with none every leg it applies to.
 func withRepo(action func(key, repo string) Reply) func(key string, body *js.Object) Reply {
 	return func(key string, body *js.Object) Reply {
 		repo, named := bodyRepo(body)

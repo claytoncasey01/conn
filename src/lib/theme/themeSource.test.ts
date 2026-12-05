@@ -1,4 +1,3 @@
-// The store and main.ts are runes and DOM code, so what matters about their wiring is held as text, the repo's way.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'

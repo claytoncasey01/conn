@@ -16,18 +16,13 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// readScreenLines is how many lines the sessions code reads, as `cmux read-screen --lines 80`.
 const readScreenLines = 80
 
-// drawnColumns is the width of the screen recorded screens are drawn on, and maxDrawnWidth the
-// widest line drawn on it, every character counted as two cells.
 const (
 	drawnColumns  = pty.MaxColumns
 	maxDrawnWidth = drawnColumns / 2
 )
 
-// recordedAsks is testdata/answers/ask/ask.json.gz: every screen the ask parser's tests use and
-// seeded mutations of them, with what the parser read from each.
 func recordedAsks(t *testing.T) []any {
 	t.Helper()
 
@@ -67,7 +62,6 @@ func field(value any, key string) any {
 	return got
 }
 
-// sameJSON compares a value with a recorded one as JSON text, both read back the same way.
 func sameJSON(t *testing.T, got, want any) bool {
 	t.Helper()
 
@@ -79,9 +73,6 @@ func sameJSON(t *testing.T, got, want any) bool {
 	return js.Stringify(parsed) == js.Stringify(want)
 }
 
-// drawable says whether a terminal can show text exactly: no controls, tabs, line or paragraph
-// separators, and no character a terminal draws in no cell of its own (a combining mark, a
-// joiner, a variation selector), which a terminal merges into its neighbour.
 func drawable(text string) bool {
 	for _, char := range text {
 		if char == '\n' {
@@ -100,7 +91,6 @@ func drawable(text string) bool {
 	return true
 }
 
-// fits says whether every line fits a drawn screen.
 func fits(lines []string) bool {
 	if len(lines) > readScreenLines {
 		return false
@@ -115,8 +105,6 @@ func fits(lines []string) bool {
 	return true
 }
 
-// drawn is the byte stream a full-screen program sends to draw lines on a cleared alternate
-// screen, each placed by cursor addressing, in a colour.
 func drawn(lines []string) []byte {
 	var stream strings.Builder
 
@@ -130,7 +118,6 @@ func drawn(lines []string) []byte {
 	return []byte(stream.String())
 }
 
-// Why a recorded screen is not drawn and compared: a terminal cannot reproduce its text.
 const (
 	skipCarriageReturn = "a carriage return"
 	skipTab            = "a tab"
@@ -140,7 +127,6 @@ const (
 	skipSize           = "more than 80 lines or a line too wide"
 )
 
-// skipReason is why text cannot be drawn exactly, or "" when it can.
 func skipReason(text string) string {
 	switch {
 	case strings.ContainsRune(text, '\r'):
@@ -162,7 +148,6 @@ func skipReason(text string) string {
 
 func separator(char rune) bool { return unicode.In(char, unicode.Zl, unicode.Zp) }
 
-// bidiControl is one of the characters that reorder text (U+202A to U+202E, U+2066 to U+2069).
 func bidiControl(char rune) bool {
 	if char >= '\u202a' {
 		if char <= '\u202e' {
@@ -177,20 +162,15 @@ func bidiControl(char rune) bool {
 	return false
 }
 
-// modelText is text drawn by a full-screen program and read back through the model, as the
-// sessions code reads a screen.
 func modelText(t *testing.T, text string) string {
 	t.Helper()
 
-	// A screen taller than the text shows it at the top with blank rows below, which Lines
-	// drops.
 	screen := newScreen(t, drawnColumns, readScreenLines)
 	screen.Feed(drawn(strings.Split(text, "\n")))
 
 	return ask.ScreenText(screen.Lines(readScreenLines))
 }
 
-// parsed is Parse's ask as a value to compare with a recording: nil when there is none.
 func parsed(screen string, stamp float64) any {
 	found := ask.Parse(screen, stamp)
 	if found == nil {
@@ -200,11 +180,6 @@ func parsed(screen string, stamp float64) any {
 	return found
 }
 
-// TestScreenReadsRecordedAsksAlike draws every recorded screen the way a full-screen program
-// would and reads it back through the model: Parse, Unread and PromptState read the same from
-// the model's lines as they did from the recorded text. A screen a terminal cannot draw exactly
-// is counted by why; one with bidirectional controls is drawn without them (the model draws
-// them in no cell) and must still parse to the same ask.
 func TestScreenReadsRecordedAsksAlike(t *testing.T) {
 	t.Parallel()
 
@@ -255,12 +230,8 @@ func TestScreenReadsRecordedAsksAlike(t *testing.T) {
 		"not drawn as recorded, by reason: %v", compared, comparedWithoutBidi, skipped)
 }
 
-// minRecordedCompared is how many recorded screens must be compared, so a change that skips
-// more of them fails.
 const minRecordedCompared = 1393
 
-// checkWithoutBidi draws text without its bidirectional controls and checks it parses to the
-// recorded ask, saying whether it could be drawn to check.
 func checkWithoutBidi(t *testing.T, index int, text string, stamp float64, want any) bool {
 	t.Helper()
 
@@ -285,8 +256,6 @@ func checkWithoutBidi(t *testing.T, index int, text string, stamp float64, want 
 	return true
 }
 
-// TestScreenReadsCapturedClaudePrompts feeds the bytes a real Claude Code wrote while it asked
-// for a permission and asked a question (testdata/screen, redacted) and reads the ask back.
 func TestScreenReadsCapturedClaudePrompts(t *testing.T) {
 	t.Parallel()
 
@@ -321,7 +290,6 @@ func TestScreenReadsCapturedClaudePrompts(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			// The captures ran on a terminal of the host's default size, 80 by 24.
 			screen := newScreen(t, 80, 24)
 			screen.Feed(data)
 

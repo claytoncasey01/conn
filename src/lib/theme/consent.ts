@@ -1,5 +1,3 @@
-// A user's own theme.css can rewrite any part of the page, so it asks once per exact CSS (its sha256).
-// Built-in CSS ships in this repo and a gallery theme never has any, so only a user theme ever asks.
 import { KEYS } from './storage.ts'
 import type { Reader, Store } from './storage.ts'
 import type { ThemeEntry } from './types.ts'
@@ -25,6 +23,5 @@ export function remember(s: Store | null, e: ThemeEntry): void {
   try {
     s?.setItem(KEYS.cssOk, JSON.stringify({ ...readAccepted(s), [e.id]: e.cssSha256 }))
   } catch {
-    // not stored: the next load asks again
   }
 }

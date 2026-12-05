@@ -13,11 +13,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/openwork"
 )
 
-// A run in several repositories from OPEN PR to its cleanup: each leg pushed and opened on its
-// own, the ticket moved to review as Settings says, each PR polled, its checks fixed by the
-// session working in its folder, and each worktree removed on its own.
-
-// prNumber is the number of the PR the fake gh opens in repo.
 func prNumber(repo string) string {
 	if repo == "acme/gadgets" {
 		return "6"
@@ -26,9 +21,6 @@ func prNumber(repo string) string {
 	return "5"
 }
 
-// prLegsWorld is PROJ-1 in widgets and gadgets, sharing one session, in the state the fields
-// over runRecord's say, each worktree with a PR body written. Git counts ahead[i] commits in leg
-// i and gh opens PR 5 in widgets and 6 in gadgets.
 func prLegsWorld(t *testing.T, ahead [2]string, fields string,
 	legExtras ...string,
 ) (*world, legsRun) {
@@ -68,7 +60,6 @@ func writeBody(t *testing.T, worktree string) {
 	writeJSON(t, filepath.Join(worktree, ".conn", "pr-body.md"), "body")
 }
 
-// openAndSettle presses OPEN PR for repo ("" every leg) and waits for it to end.
 func openAndSettle(made *world, repo string) openwork.Reply {
 	reply := made.work.OpenPR("PROJ-1", repo)
 	made.work.Settle()
@@ -76,12 +67,10 @@ func openAndSettle(made *world, repo string) openwork.Reply {
 	return reply
 }
 
-// pushes are how many times the branch was pushed from worktree.
 func (w *world) pushes(worktree string) int {
 	return w.countPrefix("sh git push -u origin proj-1-a-ticket " + worktree + " ")
 }
 
-// prURLs are each leg's PR URL, "" for none.
 func (w *world) prURLs() []string {
 	out := []string{}
 
@@ -171,10 +160,8 @@ func TestEachLegIsRefusedOnItsOwn(t *testing.T) {
 	t.Parallel()
 
 	rows := []struct {
-		name string
-		// gadgets are gadgets' own fields.
-		gadgets string
-		// offList is that gadgets leaves the list, noClone that its clone leaves Settings.
+		name             string
+		gadgets          string
 		offList, noClone bool
 		said             string
 	}{
@@ -227,7 +214,6 @@ func TestALegWithNoSessionOfItsOwnGetsAPRBodyMadeFromItsCommits(t *testing.T) {
 
 	made, folders := prLegsWorld(t, [2]string{"2\n", "2\n"}, "")
 
-	// In the shared layout only the lead's worktree has .conn/: the brief is written there.
 	err := os.RemoveAll(filepath.Join(folders.worktrees[1], ".conn"))
 	if err != nil {
 		t.Fatal(err)
@@ -313,7 +299,6 @@ func TestALegWhoseRepositoryLeavesTheListWhileAnotherPushesIsNeverPushed(t *test
 		"fixed.")
 }
 
-// reviewSettings are twoClones' Atlassian settings moving the ticket to review as policy says.
 func reviewSettings(policy string) string {
 	return `{"enabled":true,"jira":{"projects":["PROJ"],"buildRepo":"acme/widgets",` +
 		`"reviewMove":"` + policy + `"}}`
@@ -325,10 +310,8 @@ func TestTheReviewMoveRunsOnceAndAgainOnlyAfterAFailure(t *testing.T) {
 	rows := []struct {
 		name   string
 		policy string
-		// fails is that Jira fails the first move.
-		fails bool
-		// moves are the moves made after each leg's PR opens, in total.
-		moves []int
+		fails  bool
+		moves  []int
 	}{
 		{"first", "first", false, []int{1, 1}},
 		{"first, retried after a failure", "first", true, []int{1, 2}},
@@ -340,7 +323,6 @@ func TestTheReviewMoveRunsOnceAndAgainOnlyAfterAFailure(t *testing.T) {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 
-			// The tick counted both legs' commits before either PR was opened.
 			made, _ := prLegsWorld(t, [2]string{"2\n", "2\n"}, "", `{"ahead":2}`,
 				`{"ahead":2}`)
 			made.update("atlassian", reviewSettings(row.policy))
@@ -389,14 +371,12 @@ func TestTheReviewMoveIsKeptFromThePage(t *testing.T) {
 	}
 }
 
-// failingPR is a PR of repo numbered number whose checks named failed are red.
 func failingPR(repo, number, failed string) string {
 	return `{"pr":{"url":"https://github.com/` + repo + `/pull/` + number + `","number":` +
 		number + `,"status":{"state":"open","checks":{"state":"failing","total":1,"pending":0,` +
 		`"failed":["` + failed + `"]},"review":"","mergeable":"","at":1}}}`
 }
 
-// replies are the instructions typed into sessions, as "<session id> <text>".
 func (w *world) replies() []string {
 	out := []string{}
 
@@ -413,8 +393,7 @@ func TestFixChecksTypesEachLegsInstructionIntoTheSessionWorkingThere(t *testing.
 	t.Parallel()
 
 	rows := []struct {
-		layout string
-		// sessions are the session each leg's instruction goes to.
+		layout   string
 		sessions []string
 	}{
 		{"split", []string{"70", "71"}},
@@ -471,15 +450,12 @@ func TestFixChecksAsksOnlyTheLegsWhoseChecksFail(t *testing.T) {
 	same(t, "sent again", len(made.replies()), 2)
 }
 
-// settledPR is a PR of repo in state.
 func settledPR(repo, state string) string {
 	return `{"pr":{"url":"https://github.com/` + repo + `/pull/1","number":1,"status":{"state":"` +
 		state + `","checks":{"state":"passing","total":1,"pending":0,"failed":[]},"review":"",` +
 		`"mergeable":"","at":1}}}`
 }
 
-// cleanupWorld is PROJ-1 with its PR open, widgets' PR in widgets and gadgets' in gadgets, and
-// both worktrees already gone from the disk.
 func cleanupWorld(t *testing.T, layout, widgets, gadgets string) (*world, legsRun) {
 	t.Helper()
 
@@ -496,7 +472,6 @@ func cleanupWorld(t *testing.T, layout, widgets, gadgets string) (*world, legsRu
 	return made, folders
 }
 
-// cleaned are whether each leg is cleaned up.
 func (w *world) cleaned() []bool {
 	legs := w.record("PROJ-1").Repos
 	out := make([]bool, 0, len(legs))
@@ -558,7 +533,6 @@ func TestCleanupRefusesALegOffTheListOrStillWorkedIn(t *testing.T) {
 	same(t, "said", gone.hasLog("acme/gadgets is not an allowed repository: add it in Settings."),
 		true)
 
-	// In the shared layout the lead's session reaches every worktree.
 	shared, folders := cleanupWorld(t, "shared", "merged", "merged")
 	shared.setSessionIn(folders.worktrees[0], found("70"))
 
@@ -580,8 +554,6 @@ func TestMoveJiraIsOfferedOnceEveryPRIsSettledAndOneMerged(t *testing.T) {
 	same(t, "moved", settled.has("transition PROJ-1"), true)
 }
 
-// openPRsWorld is PROJ-1 with an open PR in each leg, whose gh reads widgets' as open and fails
-// to read gadgets'.
 func openPRsWorld(t *testing.T) *world {
 	t.Helper()
 
@@ -602,7 +574,6 @@ func openPRsWorld(t *testing.T) *world {
 	return made
 }
 
-// pendingView is a PR whose one check is still running.
 const pendingView = `{"state":"OPEN","isDraft":false,"reviewDecision":"","mergeStateStatus":` +
 	`"BLOCKED","statusCheckRollup":[{"__typename":"CheckRun","name":"Unit","status":` +
 	`"IN_PROGRESS","conclusion":""}]}`
@@ -645,7 +616,6 @@ func TestEachLegsPRIsPolledOnItsOwnScheduleAndARepeatingErrorIsSaidOnce(t *testi
 	same(t, "said once", said, 1)
 }
 
-// dryLegsRun is a dry world with key started in widgets and gadgets and its questions answered.
 func dryLegsRun(t *testing.T, key string) *world {
 	t.Helper()
 
@@ -665,7 +635,6 @@ func dryLegsRun(t *testing.T, key string) *world {
 	return made
 }
 
-// dryPoll ticks five seconds on and says each leg's PR as state/checks/review.
 func dryPoll(made *world, key string) []string {
 	made.setClock(made.now() + 5000)
 	made.work.Tick()
@@ -760,8 +729,6 @@ func TestASecondFixChecksWhileTheFirstIsTypingIsRefused(t *testing.T) {
 	same(t, "typed once each", len(made.replies()), 2)
 }
 
-// linkedWorld is PROJ-1 with both PRs merged and both worktrees linked worktrees of their clones
-// as the fake git tells it; during the first removal, during runs.
 func linkedWorld(t *testing.T, layout string, during func(made *world)) (*world, legsRun) {
 	t.Helper()
 

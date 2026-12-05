@@ -10,10 +10,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/update"
 )
 
-// serverText stands for text a server sent, which must never reach what the person sees.
 const serverText = "<script>evil</script>"
 
-// errServer is an error no row of the reasons table knows, holding the server's text.
 var errServer = errors.New(serverText)
 
 func TestTellDialog(t *testing.T) {
@@ -343,7 +341,6 @@ func TestTextRefusesATagThatIsNotAVersion(t *testing.T) {
 	}
 }
 
-// newEvent is an Event with its fields named, for the tables above.
 func newEvent(result update.Result, manual, fresh bool) update.Event {
 	return update.Event{Result: result, Manual: manual, Fresh: fresh}
 }

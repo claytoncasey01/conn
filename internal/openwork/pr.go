@@ -25,39 +25,28 @@ const (
 	createTimeout = 60 * time.Second
 	gitTimeout    = 15 * time.Second
 	removeTimeout = 60 * time.Second
-	// dryPRWait is how long the dry run's push takes, dryMoveWait its ticket move.
-	dryPRWait   = 1200 * time.Millisecond
-	dryMoveWait = 800 * time.Millisecond
-	// dryPRFirst and dryPRSpread make the dry run's PR number from the ticket's.
-	dryPRFirst  = 1700
-	dryPRSpread = 90
-	// dryPRLegStep sets the dry PR numbers of a run's later legs apart from the first's.
-	dryPRLegStep = 100
-	prMerged     = "merged"
-	prClosed     = "closed"
-	githubOff    = "GitHub is off. Enable it in Settings."
-	prBodyFile   = "pr-body.md"
-	// maxPRBodyBytes bounds the PR body read from the session's file: GitHub takes 65,536
-	// characters.
+	dryPRWait     = 1200 * time.Millisecond
+	dryMoveWait   = 800 * time.Millisecond
+	dryPRFirst    = 1700
+	dryPRSpread   = 90
+	dryPRLegStep  = 100
+	prMerged      = "merged"
+	prClosed      = "closed"
+	githubOff     = "GitHub is off. Enable it in Settings."
+	prBodyFile    = "pr-body.md"
+	// maxPRBodyBytes bounds the PR body; GitHub takes 65,536 characters.
 	maxPRBodyBytes = 64 << 10
 )
 
 var (
-	// statusName is a Jira status name the person typed.
 	statusName = regexp.MustCompile(`^[A-Za-z][\w .&()/-]{0,39}$`)
-	// pullNumber is the number in a pull request URL.
 	pullNumber = regexp.MustCompile(`/pull/([0-9]+)`)
 )
 
-// wellKnown are branch names that are long-lived by habit: a run's own branch is never one of
-// them, and Conn never pushes to one.
 func wellKnown() []string {
 	return []string{"main", "master", "develop", "development", "staging", "hotfix"}
 }
 
-// isProtected is whether Conn never pushes the leg's branch: the leg's base and the PR target,
-// the clone's default branch, the ones Settings names (for every repository and for the leg's),
-// and the long-lived names by habit.
 func (w *Work) isProtected(leg *Leg) bool {
 	names := append(wellKnown(), leg.Base, leg.PRBase)
 
@@ -105,7 +94,6 @@ func (w *Work) pushRefusal(key string, leg *Leg) (Reply, bool) {
 		return refusal, true
 	}
 
-	// Opening the PR is a gh call.
 	if !w.moduleEnabled(settings.ModuleGitHub) {
 		return conflict(githubOff), true
 	}
@@ -113,8 +101,6 @@ func (w *Work) pushRefusal(key string, leg *Leg) (Reply, bool) {
 	return Reply{}, false
 }
 
-// repoRefusal refuses a push to a repository off the allowlist: the leg's (a run from before
-// Settings has none recorded: its worktree's origin says) must still be on it.
 func (w *Work) repoRefusal(leg *Leg, repo string) (Reply, bool) {
 	if w.deps.Dry {
 		return w.dryRepoRefusal(leg)
@@ -131,7 +117,6 @@ func (w *Work) repoRefusal(leg *Leg, repo string) (Reply, bool) {
 	return Reply{}, false
 }
 
-// dryRepoRefusal refuses the dry run's push only for a recorded repository off the list.
 func (w *Work) dryRepoRefusal(leg *Leg) (Reply, bool) {
 	if leg.Repo == "" {
 		return Reply{}, false
@@ -160,9 +145,7 @@ func (w *Work) prRefusal(repo string) string {
 	return ""
 }
 
-// prBody is the PR body: the session's own (.conn/pr-body.md, read with no link followed), or
-// one made from the commit subjects, kept there too. It is text: gh is never given a path in the
-// worktree, where a repository can commit a link to a secret.
+// prBody is text, never a path handed to gh: a repository can commit a link to a secret.
 func (w *Work) prBody(step *task, leg *Leg) (string, error) {
 	bodyFile := filepath.Join(leg.Worktree, connFolder, prBodyFile)
 
@@ -190,9 +173,6 @@ func (w *Work) prBody(step *task, leg *Leg) (string, error) {
 
 	body = fallbackBody(subjects)
 
-	// A leg with no session of its own (shared layout, not the lead) has no brief, so no .conn/
-	// yet; the launch excluded it from git in every worktree. The write makes the folder, only
-	// one of the person's own, and never follows a link.
 	err = reviews.WriteLaunchFile(bodyFile, body, false)
 	if err != nil {
 		return "", nodeError{err: err}
@@ -201,9 +181,6 @@ func (w *Work) prBody(step *task, leg *Leg) (string, error) {
 	return body, nil
 }
 
-// readPRBody is the text of a PR body file, and whether there is one: only a regular file, in a
-// .conn folder of the person's own, opened through that folder with no link followed at either
-// (reviews.OpenInOwnFolder), and at most maxPRBodyBytes.
 func readPRBody(path string) (string, bool, error) {
 	file, err := reviews.OpenInOwnFolder(filepath.Dir(path), filepath.Base(path))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -244,9 +221,6 @@ func readPRBody(path string) (string, bool, error) {
 	return string(data), true, nil
 }
 
-// checkPRBody refuses a session's body gh should not be given as it is, saying every reason at
-// once: larger than a pull request body holds, a NUL byte, or bytes that are not UTF-8 (each of
-// which would be sent changed). data is at most maxPRBodyBytes plus one byte.
 func checkPRBody(path string, data []byte) error {
 	reasons := []string{}
 
@@ -271,15 +245,11 @@ func checkPRBody(path string, data []byte) error {
 		"PR again")
 }
 
-// fallbackBodyEnd closes the body made from the commit subjects.
 const fallbackBodyEnd = "\n\n## How it was verified\n\n" +
 	"Not recorded: the session did not write .conn/pr-body.md.\n"
 
-// fallbackBodyStart opens the body made from the commit subjects.
 const fallbackBodyStart = "## What changed and why\n\n"
 
-// fallbackBody is the PR body made from the commit subjects (git log's output): UTF-8 with no
-// NUL byte, and within maxPRBodyBytes, the subjects cut at a character to fit.
 func fallbackBody(subjects string) string {
 	clean := strings.ReplaceAll(strings.ToValidUTF8(subjects, "\uFFFD"), "\x00", "")
 	room := maxPRBodyBytes - len(fallbackBodyStart) - len(fallbackBodyEnd)
@@ -287,14 +257,11 @@ func fallbackBody(subjects string) string {
 	return fallbackBodyStart + cutAtCharacter(clean, room) + fallbackBodyEnd
 }
 
-// cutAtCharacter is text cut to at most maxBytes bytes, never inside a UTF-8 character. text is
-// valid UTF-8.
 func cutAtCharacter(text string, maxBytes int) string {
 	if len(text) <= maxBytes {
 		return text
 	}
 
-	// A character is at most utf8.UTFMax bytes, so its start is at most that far back.
 	end := maxBytes
 	for range utf8.UTFMax {
 		if utf8.RuneStart(text[end]) {
@@ -318,8 +285,6 @@ func (w *Work) commitsAhead(step *task, leg *Leg) (float64, error) {
 	return count, err
 }
 
-// countAhead is the number of commits on the leg's branch past its base; 0 when git's answer
-// is not a number.
 func (w *Work) countAhead(leg *Leg) (float64, error) {
 	out, err := w.sh("git", []string{"rev-list", "--count", "origin/" + leg.Base + "..HEAD"},
 		leg.Worktree, gitTimeout)
@@ -335,8 +300,6 @@ func (w *Work) countAhead(leg *Leg) (float64, error) {
 	return count, nil
 }
 
-// prRepoAllowed is whether a leg's PR may be read: the PR's own repository (its URL) and the
-// leg's, when it recorded one, are both on the allowlist.
 func (w *Work) prRepoAllowed(leg *Leg, repo string) bool {
 	if repo == "" {
 		return false
@@ -362,7 +325,6 @@ func finished(state string) bool {
 	return false
 }
 
-// countLines is the number of lines that are not empty.
 func countLines(text string) int {
 	count := 0
 
@@ -375,22 +337,16 @@ func countLines(text string) int {
 	return count
 }
 
-// legKey keys what is kept per leg (a PR being opened, its polls): the run and the leg's
-// repository.
 func legKey(key, repo string) string { return key + " " + js.Lower(repo) }
 
-// legBusy is whether a change to a leg is in progress: its PR being opened, a fix asked of its
-// session, its worktree being removed, or a change to the whole run.
 func (w *Work) legBusy(key string, leg *Leg) bool { return w.busyPR[legKey(key, leg.Repo)] }
 
-// runBusy is whether a change to any leg of a run is in progress.
 func (w *Work) runBusy(record *Record) bool {
 	return slices.ContainsFunc(record.Repos, func(leg *Leg) bool {
 		return w.legBusy(record.Key, leg)
 	})
 }
 
-// hold marks legs busy until the function it returns is called.
 func (w *Work) hold(key string, legs []*Leg) func() {
 	for _, leg := range legs {
 		w.busyPR[legKey(key, leg.Repo)] = true
@@ -403,8 +359,6 @@ func (w *Work) hold(key string, legs []*Leg) func() {
 	}
 }
 
-// legSaid is a message about one leg: with its repository first when the run has several legs
-// and the message does not name it already, so a run of one says what it always said.
 func legSaid(record *Record, leg *Leg, message string) string {
 	if len(record.Repos) == 1 {
 		return message
@@ -417,7 +371,6 @@ func legSaid(record *Record, leg *Leg, message string) string {
 	return leg.Repo + ": " + message
 }
 
-// errorText is the message of a refusal.
 func errorText(reply Reply) string {
 	message, _ := reply.Body.Get("error")
 	text, _ := message.(string)
@@ -425,19 +378,14 @@ func errorText(reply Reply) string {
 	return text
 }
 
-// legRefusal is a leg an action left out, the answer that says why, and whether that is only
-// that the leg needs nothing (said when it is the only one asked for, never logged).
 type legRefusal struct {
 	leg          *Leg
 	reply        Reply
 	needsNothing bool
 }
 
-// legCheck is why an action may not go on in a leg, whether it may not, and whether that is only
-// that the leg needs nothing.
 type legCheck func(leg *Leg) (reply Reply, refused, needsNothing bool)
 
-// siftLegs are the legs check passes, in order, and the refusals of the others.
 func siftLegs(legs []*Leg, check legCheck) ([]*Leg, []legRefusal) {
 	kept := make([]*Leg, 0, len(legs))
 	refused := []legRefusal{}
@@ -458,9 +406,6 @@ func siftLegs(legs []*Leg, check legCheck) ([]*Leg, []legRefusal) {
 	return kept, refused
 }
 
-// refusedAll is the answer when every leg asked for was refused: a single leg's own answer, as a
-// run of one always gave it, or every leg's reason in one, with the first one's code. With no
-// leg refused, none was left to ask: every one has its PR.
 func refusedAll(record *Record, refused []legRefusal) Reply {
 	if len(refused) == 0 {
 		return conflict("every leg already has a pull request")
@@ -483,8 +428,6 @@ func refusedAll(record *Record, refused []legRefusal) Reply {
 	return bad(first.reply.Code, strings.Join(messages, "; "))
 }
 
-// logRefused says in the log why legs were left out while others went on, except the ones that
-// needed nothing.
 func (w *Work) logRefused(record *Record, refused []legRefusal) {
 	for _, each := range refused {
 		if each.needsNothing {
@@ -495,7 +438,6 @@ func (w *Work) logRefused(record *Record, refused []legRefusal) {
 	}
 }
 
-// legsAsked are the legs an action names: the one in repo, or with no repo every leg.
 func legsAsked(record *Record, repo string) ([]*Leg, Reply, bool) {
 	if repo == "" {
 		return record.Repos, Reply{}, false
@@ -509,8 +451,6 @@ func legsAsked(record *Record, repo string) ([]*Leg, Reply, bool) {
 	return []*Leg{leg}, Reply{}, false
 }
 
-// workerOf is the slot whose session works in a leg's folder: the leg itself in the split layout,
-// the lead (whose session reaches every worktree) in the shared one.
 func (w *Work) workerOf(record *Record, leg *Leg) *Leg {
 	if record.Layout == layoutSplit {
 		return leg

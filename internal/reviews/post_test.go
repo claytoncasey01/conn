@@ -1,8 +1,5 @@
 package reviews_test
 
-// Post review: a stored draft's ticked findings and chosen verdict go to GitHub as one review,
-// only when the person clicks, and only while the draft is still the one to post.
-
 import (
 	"context"
 	"errors"
@@ -18,23 +15,18 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// errGitHubRefused is gh's error for GitHub refusing a posted review.
 var errGitHubRefused error = &gh.Error{
 	Message: "gh: Unprocessable Entity (HTTP 422)", Status: 422, Overflowed: false, Err: nil,
 }
 
-// errUnclear is a post that failed with no answer from GitHub: it may have taken the review.
 var errUnclear = errors.New("context deadline exceeded")
 
-// errBadGateway is gh's error for GitHub failing with a server error.
 var errBadGateway error = &gh.Error{
 	Message: "gh: Bad Gateway (HTTP 502)", Status: 502, Overflowed: false, Err: nil,
 }
 
-// pRefusedText is how gh words GitHub refusing a posted review with a client error.
 const pRefusedText = "gh: Unprocessable Entity (HTTP 422)"
 
-// pComments are the line comments of the findings at indexes of rDraft.
 func pComments(indexes ...int) []reviews.PostComment {
 	findings := rDraft(nil).Findings
 	comments := make([]reviews.PostComment, 0, len(indexes))
@@ -49,7 +41,6 @@ func pComments(indexes ...int) []reviews.PostComment {
 	return comments
 }
 
-// pBody is the review body of rDraft with the findings at indexes outside the diff.
 func pBody(indexes ...int) string {
 	stored := rDraft(nil)
 	outside := make([]reviews.Finding, 0, len(indexes))
@@ -70,8 +61,6 @@ func TestBuildPost(t *testing.T) {
 
 	allInline := func(stored *reviews.StoredDraft) { stored.Inline = []bool{true, true} }
 	notRead := func(stored *reviews.StoredDraft) { stored.Inline = nil }
-	// longBody fills the body with findings outside the diff up to units UTF-16 units: each
-	// "é" is one unit and two bytes, so a count in bytes would refuse the exact fit.
 	longBody := func(units int) func(stored *reviews.StoredDraft) {
 		return func(stored *reviews.StoredDraft) {
 			stored.Inline = nil
@@ -90,8 +79,7 @@ func TestBuildPost(t *testing.T) {
 		wantEvent    string
 		wantComments []reviews.PostComment
 		wantBody     string
-		// wantUnits is the body's length in UTF-16 units, checked instead of wantBody.
-		wantUnits int
+		wantUnits    int
 	}{
 		"every finding ticked and inline": {
 			change: allInline, ticked: []int{0, 1}, verdict: reviews.VerdictComment,
@@ -181,8 +169,6 @@ func TestBuildPost(t *testing.T) {
 	}
 }
 
-// pCheckBody checks a review's body: its length in UTF-16 units when wantUnits is set, else
-// the text itself.
 func pCheckBody(t *testing.T, body, wantBody string, wantUnits int) {
 	t.Helper()
 
@@ -199,7 +185,6 @@ func pCheckBody(t *testing.T, body, wantBody string, wantUnits int) {
 	}
 }
 
-// TestBuildPostReportsEveryProblem: a bad verdict and bad indexes are both said.
 func TestBuildPostReportsEveryProblem(t *testing.T) {
 	t.Parallel()
 
@@ -214,32 +199,23 @@ func TestBuildPostReportsEveryProblem(t *testing.T) {
 	}
 }
 
-// pRow is one post through Handle: the world it runs in and what it answers.
 type pRow struct {
-	// change changes the PR's tracking before the post (nil: one launch with rDraft).
-	change func(entry *reviews.Entry)
-	// settings are the settings the post runs with (nil: the world's).
-	settings *settingsOpts
-	body     string
-	postErr  error
-	wantCode int
-	wantBody string
-	// wantPosts is how many reviews reached GitHub.
-	wantPosts int
-	// wantPosted is that the draft is stored as posted, in reviews.json too.
+	change     func(entry *reviews.Entry)
+	settings   *settingsOpts
+	body       string
+	postErr    error
+	wantCode   int
+	wantBody   string
+	wantPosts  int
 	wantPosted bool
 }
 
-// pFileAt is when rDraft's file was written.
 const pFileAt = rLaunchAt + 1
 
-// pPostBody is a post's body naming the PR, the launch, the ticked findings and the verdict,
-// for the draft of rDraft's file.
 func pPostBody(key string, launchAt float64, findings string, verdict reviews.Verdict) string {
 	return pPostBodyAt(key, launchAt, pFileAt, findings, verdict)
 }
 
-// pPostBodyAt is pPostBody for the draft of the file written at fileAt.
 func pPostBodyAt(
 	key string, launchAt, fileAt float64, findings string, verdict reviews.Verdict,
 ) string {
@@ -248,7 +224,6 @@ func pPostBodyAt(
 		`,"findings":` + findings + `,"verdict":"` + string(verdict) + `"}`
 }
 
-// pAll is the post of both findings of rDraft, as a comment.
 func pAll() string { return pPostBody(rKey, rLaunchAt, "[0,1]", reviews.VerdictComment) }
 
 func pSeedLaunch(entry *reviews.Entry, change func(launch *reviews.Launch)) {
@@ -372,7 +347,6 @@ func TestPostRoute(t *testing.T) {
 	}
 }
 
-// pReady is Reviews with PR 7 tracked as row says, GitHub answering row's post.
 func pReady(t *testing.T, row pRow) (*reviews.Reviews, *world) {
 	t.Helper()
 
@@ -405,7 +379,6 @@ func pReady(t *testing.T, row pRow) (*reviews.Reviews, *world) {
 	return tab, fakes
 }
 
-// pFile is the file Reviews holds.
 func pFile(tab *reviews.Reviews) *reviews.File {
 	var held *reviews.File
 
@@ -432,7 +405,6 @@ func pPost(t *testing.T, tab *reviews.Reviews, body string) reviews.Reply {
 	return reply
 }
 
-// pLaunch is the launch of PR 7 in file.
 func pLaunch(t *testing.T, file *reviews.File) *reviews.Launch {
 	t.Helper()
 
@@ -448,7 +420,6 @@ func pLaunch(t *testing.T, file *reviews.File) *reviews.Launch {
 	return entry.Launches[0]
 }
 
-// pStored is the draft of PR 7's launch as Reviews holds it now, copied holding its lock.
 func pStored(t *testing.T, tab *reviews.Reviews) reviews.StoredDraft {
 	t.Helper()
 
@@ -463,8 +434,6 @@ func pStored(t *testing.T, tab *reviews.Reviews) reviews.StoredDraft {
 	return stored
 }
 
-// TestAPostLandsAsOneReview: the post carries the draft's commit, the ticked findings and the
-// chosen verdict, to the PR's repo and number, and the draft records where it is.
 func TestAPostLandsAsOneReview(t *testing.T) {
 	t.Parallel()
 
@@ -503,8 +472,6 @@ func TestAPostLandsAsOneReview(t *testing.T) {
 	}
 }
 
-// TestAPostKeepsTheVerdictItWasSentAs: the draft records the verdict chosen, which may not be
-// the session's, in reviews.json too, so the row can show the review before a poll reads it.
 func TestAPostKeepsTheVerdictItWasSentAs(t *testing.T) {
 	t.Parallel()
 
@@ -522,8 +489,6 @@ func TestAPostKeepsTheVerdictItWasSentAs(t *testing.T) {
 	}
 }
 
-// TestAPostAsksForAPollAtOnce: a post that landed makes the next tick poll, before the poll
-// would be due, so the row soon shows the review as GitHub has it.
 func TestAPostAsksForAPollAtOnce(t *testing.T) {
 	t.Parallel()
 
@@ -553,8 +518,6 @@ func pSamePost(got, want reviews.ReviewPost) bool {
 	return same && slices.Equal(got.Comments, want.Comments)
 }
 
-// TestASecondPostWhileOneIsInFlightIsRefused: the second click is refused and calls nothing,
-// and the first one lands.
 func TestASecondPostWhileOneIsInFlightIsRefused(t *testing.T) {
 	t.Parallel()
 
@@ -587,7 +550,6 @@ func TestASecondPostWhileOneIsInFlightIsRefused(t *testing.T) {
 	}
 }
 
-// pPostLater is a post through Handle on a goroutine of its own; its reply comes on the channel.
 func pPostLater(t *testing.T, tab *reviews.Reviews, body string) <-chan reviews.Reply {
 	t.Helper()
 
@@ -607,7 +569,6 @@ func pPostLater(t *testing.T, tab *reviews.Reviews, body string) <-chan reviews.
 	return replies
 }
 
-// pDraftPost is the post of both findings of the draft the harness's launch stored.
 func pDraftPost(run *bHarness) string {
 	launch := run.launch()
 
@@ -615,7 +576,6 @@ func pDraftPost(run *bHarness) string {
 		reviews.VerdictComment)
 }
 
-// pSummary is the summary of the draft the harness's launch holds now, and whether it is posted.
 func pSummary(run *bHarness) (string, bool) {
 	draft := dLaunches(run)[0].Draft
 	if draft == nil {
@@ -625,8 +585,6 @@ func pSummary(run *bHarness) (string, bool) {
 	return draft.Summary, draft.PostedAt != nil
 }
 
-// TestADraftRewrittenWhileItIsPostedIsKept: the draft posted is the one recorded, and a newer
-// file the session wrote meanwhile is read once the post is refused.
 func TestADraftRewrittenWhileItIsPostedIsKept(t *testing.T) {
 	t.Parallel()
 
@@ -684,8 +642,6 @@ func TestADraftRewrittenWhileItIsPostedIsKept(t *testing.T) {
 	}
 }
 
-// TestAPostWaitsForTheDiffBeingRead: a draft whose diff is being read is not posted, so the
-// draft that read stores is never one other than the one posted.
 func TestAPostWaitsForTheDiffBeingRead(t *testing.T) {
 	t.Parallel()
 
@@ -722,7 +678,6 @@ func TestAPostWaitsForTheDiffBeingRead(t *testing.T) {
 	}
 }
 
-// TestAPRNotReadYetIsNotPostedTo: a tracked PR the poll has not read is not known to be open.
 func TestAPRNotReadYetIsNotPostedTo(t *testing.T) {
 	t.Parallel()
 
@@ -746,7 +701,6 @@ func TestAPRNotReadYetIsNotPostedTo(t *testing.T) {
 	}
 }
 
-// TestADryRunPostsNothing: a dry Reviews refuses a post and calls no dependency.
 func TestADryRunPostsNothing(t *testing.T) {
 	t.Parallel()
 
@@ -760,7 +714,6 @@ func TestADryRunPostsNothing(t *testing.T) {
 	})
 }
 
-// pSend is a scripted gh run with input: what it was given, and what it answers.
 type pSend struct {
 	args   []string
 	input  string
@@ -776,8 +729,6 @@ func (s *pSend) send(_ context.Context, args []string, input string) (string, er
 	return s.answer, s.err
 }
 
-// pPostError checks a post's error: it is want, says wantText when that is set, and is a
-// refusal (GitHub surely took no review) as wantRefused says.
 func pPostError(t *testing.T, err, want error, wantText string, wantRefused bool) {
 	t.Helper()
 
@@ -807,13 +758,12 @@ func TestGhPostReview(t *testing.T) {
 	}
 
 	for name, row := range map[string]struct {
-		repo     string
-		answer   string
-		err      error
-		wantURL  string
-		wantErr  error
-		wantText string
-		// wantRefused is that GitHub surely took no review.
+		repo        string
+		answer      string
+		err         error
+		wantURL     string
+		wantErr     error
+		wantText    string
 		wantRefused bool
 		wantCalls   int
 	}{
@@ -879,7 +829,6 @@ func TestGhPostReview(t *testing.T) {
 	}
 }
 
-// pRowState is PR 7's state as the page shows it now.
 func pRowState(t *testing.T, tab *reviews.Reviews) string {
 	t.Helper()
 
@@ -894,9 +843,6 @@ func pRowState(t *testing.T, tab *reviews.Reviews) string {
 	return ""
 }
 
-// TestTheRowAfterAPostFollowsWhatGitHubWasReadFor: the row shows the review just posted until a
-// read of the PR after the post, whatever other polls ran meanwhile; then GitHub's copy, and a
-// request made after it, decide.
 func TestTheRowAfterAPostFollowsWhatGitHubWasReadFor(t *testing.T) {
 	t.Parallel()
 
@@ -908,15 +854,12 @@ func TestTheRowAfterAPostFollowsWhatGitHubWasReadFor(t *testing.T) {
 			})}
 		})}
 	}
-	// The search no longer lists the PR and its read by number goes unanswered: what was read
-	// before the post stands.
 	readFails := func(w *world) {
 		w.open = []*reviews.PR{}
 		w.readFails[rKey] = true
 	}
 
 	for name, row := range map[string]struct {
-		// change is GitHub after the post, before the next poll (nil: no poll runs).
 		change func(w *world)
 		want   string
 	}{

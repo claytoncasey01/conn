@@ -18,15 +18,11 @@ import (
 )
 
 const (
-	// maxLineBytes is the longest output line read. A result line carries the whole answer, so
-	// the limit is generous; a longer line is skipped and the reading goes on.
 	maxLineBytes = 16 << 20
 
-	// maxStderrBytes is how much error output is kept: a failure shows only its start.
 	maxStderrBytes = 64 << 10
 
-	// waitDelay is how long the output pipes are read after the run stops: a connector's server
-	// the run started can keep them open after claude itself has exited.
+	// A connector's server the run started can keep the pipes open after claude has exited.
 	waitDelay = 5 * time.Second
 
 	exitUnknown = "null"
@@ -34,11 +30,9 @@ const (
 
 // Runner starts claude runs.
 type Runner struct {
-	// Bin is the claude program: "claude", or CONN_CLAUDE.
 	Bin string
 }
 
-// spawnError is a run that never started, and the words that say why.
 type spawnError struct {
 	message string
 	err     error
@@ -48,8 +42,7 @@ func (e spawnError) Error() string { return e.message }
 
 func (e spawnError) Unwrap() error { return e.err }
 
-// Run starts one run, gives it the prompt on stdin and waits for its answer. The callbacks in
-// opts are called while it runs, one at a time, from a goroutine of the run's own.
+// Run starts one run, gives it the prompt on stdin and waits for its answer.
 func (r Runner) Run(ctx context.Context, opts Opts) (Answer, error) {
 	timeout := opts.timeout()
 
@@ -73,8 +66,6 @@ func (r Runner) Run(ctx context.Context, opts Opts) (Answer, error) {
 		return Answer{}, spawnFailure(r.Bin, err)
 	}
 
-	// Wait's error is not needed: a run is judged by its result line, and its exit code is
-	// read from ProcessState.
 	_ = cmd.Wait()
 
 	stdout.flush()
@@ -86,7 +77,6 @@ func (r Runner) Run(ctx context.Context, opts Opts) (Answer, error) {
 	return outcome(reading.final, opts, exitCode(cmd), stderr.String())
 }
 
-// stopped is the error of a run its time limit or its caller stopped.
 func stopped(runCtx context.Context, timeout time.Duration) error {
 	if errors.Is(context.Cause(runCtx), ErrTimedOut) {
 		return fmt.Errorf("%w after %ds", ErrTimedOut, int(math.Round(timeout.Seconds())))
@@ -95,8 +85,6 @@ func stopped(runCtx context.Context, timeout time.Duration) error {
 	return ErrCancelled
 }
 
-// spawnFailure says why a run did not start: a name not found on PATH, or the error code and
-// the path for a path that cannot be started.
 func spawnFailure(bin string, err error) error {
 	if errors.Is(err, exec.ErrNotFound) {
 		return spawnError{message: fmt.Sprintf("Executable not found in $PATH: %q", bin), err: err}
@@ -115,7 +103,6 @@ func spawnFailure(bin string, err error) error {
 
 func posixSpawn(reason, bin string) string { return reason + ", posix_spawn '" + bin + "'" }
 
-// exitCode is the run's exit code as Node reports it: "null" when a signal ended it.
 func exitCode(cmd *exec.Cmd) string {
 	state := cmd.ProcessState
 	if state == nil {
@@ -130,8 +117,6 @@ func exitCode(cmd *exec.Cmd) string {
 	return strconv.Itoa(code)
 }
 
-// lineWriter hands each complete line written to it to onLine. A line longer than maxLineBytes
-// is dropped whole.
 type lineWriter struct {
 	mu       sync.Mutex
 	pending  []byte
@@ -161,7 +146,6 @@ func (w *lineWriter) Write(chunk []byte) (int, error) {
 	return len(chunk), nil
 }
 
-// take adds part of a line, or drops the line once it is too long.
 func (w *lineWriter) take(part []byte) {
 	if w.skipping {
 		return
@@ -177,7 +161,6 @@ func (w *lineWriter) take(part []byte) {
 	w.pending = append(w.pending, part...)
 }
 
-// end finishes the current line.
 func (w *lineWriter) end() {
 	line := w.pending
 	skipped := w.skipping
@@ -192,7 +175,6 @@ func (w *lineWriter) end() {
 	w.onLine(line)
 }
 
-// flush reads a last line the output did not end with a newline, unless it is only space.
 func (w *lineWriter) flush() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -207,7 +189,6 @@ func (w *lineWriter) flush() {
 	w.end()
 }
 
-// headWriter keeps the first maxStderrBytes bytes written to it.
 type headWriter struct {
 	mu   sync.Mutex
 	text strings.Builder

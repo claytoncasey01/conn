@@ -23,37 +23,22 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// Helper modes: helperFds prints how many descriptors above stderr are terminals; helperPerm
-// prints the permissions of the terminal the helper has as stdin.
 const (
-	helperFds  = "fds"
-	helperPerm = "perm"
-	// helperJob starts helperReady as a job in a process group of its own and gives it the
-	// terminal, as a shell with job control does for a foreground job.
-	helperJob   = "job"
-	helperReady = "ready"
-	// helperRawSpawn opens a descriptor without close-on-exec, as a framework the desktop app
-	// links can, then spawns a program on a host of its own and prints whether the program got
-	// the descriptor. It runs in a process of its own, so the descriptor reaches no other test.
+	helperFds      = "fds"
+	helperPerm     = "perm"
+	helperJob      = "job"
+	helperReady    = "ready"
 	helperRawSpawn = "raw-spawn"
-	// helperRawWalk opens such a descriptor, sweeps as a spawn does where /dev/fd cannot be
-	// listed, and prints whether the descriptor is close-on-exec now.
-	helperRawWalk = "raw-walk"
+	helperRawWalk  = "raw-walk"
 )
 
-// rawDescriptorLowest is the lowest number the raw descriptor gets: above what the helper's
-// program opens itself, so the two cannot be taken for each other.
 const rawDescriptorLowest = 200
 
-// maxDescriptorsScan is how many descriptors the helper looks at.
 const maxDescriptorsScan = 1024
 
-// maxReads bounds the reads of one spawned program's output.
 const maxReads = 1024
 
-// TestHelperProcess is not a test: started by helperArgs, it is a small program the real
-// spawner's tests run on a terminal. It prints its answer, then waits for a line of input, so it
-// is still running when the test reads what it printed.
+// TestHelperProcess is not a test: helperArgs starts it as a small program on a terminal.
 func TestHelperProcess(t *testing.T) {
 	t.Parallel()
 
@@ -91,8 +76,6 @@ func TestHelperProcess(t *testing.T) {
 	os.Exit(0)
 }
 
-// runForegroundJob runs this program as helperReady in a new process group that has the terminal
-// (stdin), and ends with it.
 func runForegroundJob() {
 	executable, err := os.Executable()
 	if err != nil {
@@ -109,7 +92,6 @@ func runForegroundJob() {
 	os.Exit(0)
 }
 
-// helperMode is the word after "--" in args, or "" for a normal test run.
 func helperMode(args []string) string {
 	for index, arg := range args {
 		if arg != "--" {
@@ -124,8 +106,6 @@ func helperMode(args []string) string {
 	return ""
 }
 
-// printTerminalDescriptors prints each descriptor above stderr that is a character device, the
-// kind a terminal is. The runtime's own descriptors (a kqueue, an epoll, a pipe) are not.
 func printTerminalDescriptors() {
 	count := 0
 
@@ -145,7 +125,6 @@ func printTerminalDescriptors() {
 	_, _ = fmt.Fprintf(os.Stdout, "terminal descriptors: %d\n", count)
 }
 
-// printTerminalPermissions prints the permission bits of stdin, the program's terminal.
 func printTerminalPermissions() {
 	var status unix.Stat_t
 
@@ -159,7 +138,6 @@ func printTerminalPermissions() {
 	_, _ = fmt.Fprintf(os.Stdout, "terminal permissions: %04o\n", status.Mode&0o7777)
 }
 
-// newRealHost is a Host over the real spawner, skipping the test where it is unsupported.
 func newRealHost(t *testing.T) *pty.Host {
 	t.Helper()
 
@@ -172,7 +150,6 @@ func newRealHost(t *testing.T) *pty.Host {
 	return host
 }
 
-// startReal starts argv on a real terminal, skipping where terminals are unsupported.
 func startReal(t *testing.T, host *pty.Host, argv, env []string) pty.ID {
 	t.Helper()
 
@@ -190,20 +167,15 @@ func startReal(t *testing.T, host *pty.Host, argv, env []string) pty.ID {
 	return sessionID
 }
 
-// shell is argv running script in /bin/sh.
 func shell(script string) []string { return []string{"/bin/sh", "-c", script} }
 
-// endMarker is what the scripts below print once they have printed everything else.
 const endMarker = "all printed"
 
-// untilRead runs script, then prints endMarker and waits for a line of input. macOS discards what
-// a terminal's session leader printed and nobody had read yet when it exits, so a test's program
-// stays alive until the test has seen everything it printed.
+// untilRead waits for input after the script, as macOS drops a leader's unread output on exit.
 func untilRead(script string) []string {
 	return shell(script + "; echo '" + endMarker + "'; read line")
 }
 
-// outputThrough waits until the session has printed endMarker and returns what it printed.
 func outputThrough(t *testing.T, host *pty.Host, sessionID pty.ID) string {
 	t.Helper()
 
@@ -218,7 +190,6 @@ func outputThrough(t *testing.T, host *pty.Host, sessionID pty.ID) string {
 	return string(viewer.Replay)
 }
 
-// waitForOutput waits until the session's scrollback matches pattern and returns the match.
 func waitForOutput(
 	t *testing.T, host *pty.Host, sessionID pty.ID, pattern *regexp.Regexp,
 ) []string {
@@ -321,8 +292,7 @@ func TestRealResizeIsSeenByTheProgram(t *testing.T) {
 	}
 }
 
-// The environment tests never print an environment they read: a failure would copy the
-// parent's, secrets and all, into the test log.
+// Never print an environment read: a failure would copy the parent's secrets into the log.
 func TestRealEnvironmentHoldsNothingOfConnCmuxOrTheParent(t *testing.T) {
 	t.Parallel()
 
@@ -394,8 +364,6 @@ func TestRealNoEnvironmentIsNotTheParents(t *testing.T) {
 	}
 }
 
-// Spawn filters the environment itself, whoever calls it, so a nil one never means "the
-// parent's" to os/exec.
 func TestSpawnAloneNeverPassesTheParentsEnvironment(t *testing.T) {
 	t.Parallel()
 
@@ -425,7 +393,6 @@ func TestSpawnAloneNeverPassesTheParentsEnvironment(t *testing.T) {
 	}
 }
 
-// readThrough reads a spawned program's output until it has printed endMarker, then stops it.
 func readThrough(t *testing.T, process pty.Process) string {
 	t.Helper()
 
@@ -457,7 +424,6 @@ func readThrough(t *testing.T, process pty.Process) string {
 	return ""
 }
 
-// What Start accepts, the real spawner starts: both bound the environment the program gets.
 func TestRealSpawnStartsAnEnvironmentAtTheLimit(t *testing.T) {
 	t.Parallel()
 
@@ -484,8 +450,6 @@ func TestRealDescriptorsAreCloseOnExec(t *testing.T) {
 	}
 }
 
-// The terminal's program side is its owner's alone, as after mesg n: no other user may write to
-// it.
 func TestRealTerminalIsTheOwnersOnly(t *testing.T) {
 	t.Parallel()
 
@@ -500,12 +464,7 @@ func TestRealTerminalIsTheOwnersOnly(t *testing.T) {
 	}
 }
 
-// A program that is not Go, with no runtime of its own, holds no more than stdin, stdout and
-// stderr: ls lists /dev/fd in the session exactly as it does when os/exec starts it with nothing
-// but those three (ls opens one or two of its own to read the folder). The baseline is taken
-// after the spawn's sweep, since os/exec passes on what this process inherited without
-// close-on-exec (a CI runner's descriptors) and the sweep, which a parallel test's spawn may or
-// may not have made yet, keeps those from the session.
+// The baseline is taken after the spawn's sweep: os/exec passes on descriptors left inheritable.
 func TestRealNonGoChildHoldsOnlyItsTerminal(t *testing.T) {
 	t.Parallel()
 
@@ -535,8 +494,6 @@ func TestRealNonGoChildHoldsOnlyItsTerminal(t *testing.T) {
 	}
 }
 
-// A leader that exits by itself does not leave its group behind: when the session has ended,
-// a grandchild that ignores the hang-up and the polite stop is gone too.
 func TestRealGroupOfALeaderThatExitsIsGone(t *testing.T) {
 	t.Parallel()
 
@@ -546,9 +503,6 @@ func TestRealGroupOfALeaderThatExitsIsGone(t *testing.T) {
 
 	entry := waitEnded(t, host, sessionID)
 
-	// The leader called setsid, so its group is numbered by its pid, and a number is not reused
-	// while a group holds it. The killed grandchild may be a zombie for a moment, until init
-	// reaps it.
 	waitGone(t, -entry.PID)
 }
 
@@ -592,7 +546,6 @@ func TestRealStopKillsTheWholeGroup(t *testing.T) {
 	}
 }
 
-// grandchildPIDs waits until the script has printed both of its grandchildren's ids.
 func grandchildPIDs(t *testing.T, host *pty.Host, sessionID pty.ID) []int {
 	t.Helper()
 
@@ -612,8 +565,7 @@ func grandchildPIDs(t *testing.T, host *pty.Host, sessionID pty.ID) []int {
 	return pids
 }
 
-// waitGone waits until no process has pid (or, negative, no process is in the group -pid). A
-// killed grandchild is reaped by init, so it may be a zombie for a moment.
+// waitGone waits until no process has pid (negative: is in group -pid); init may keep a zombie.
 func waitGone(t *testing.T, pid int) {
 	t.Helper()
 
@@ -633,7 +585,6 @@ func waitGone(t *testing.T, pid int) {
 	t.Fatalf("process %d survived the stop", pid)
 }
 
-// helperArgs is how a test starts this test binary as a helper program doing mode.
 func helperArgs(t *testing.T, mode string) []string {
 	t.Helper()
 
@@ -645,10 +596,6 @@ func helperArgs(t *testing.T, mode string) []string {
 	return []string{executable, "-test.run=^TestHelperProcess$", "--", mode}
 }
 
-// A write that checks the screen is refused while a program the session's program started has
-// the terminal (as a shell with job control gives its foreground job the terminal), or while the
-// terminal reads whole lines, and goes on to the screen check while the session's own program
-// has it, raw.
 func TestRealCheckedWriteNeedsTheProgramInTheForeground(t *testing.T) {
 	t.Parallel()
 
@@ -657,7 +604,6 @@ func TestRealCheckedWriteNeedsTheProgramInTheForeground(t *testing.T) {
 		argv    []string
 		wantErr error
 	}{
-		// Claude Code reads its keys raw, as this does.
 		{
 			"the program itself", shell("stty raw -echo; echo ready; sleep 10"),
 			pty.ErrScreenChanged,
@@ -679,7 +625,6 @@ func TestRealCheckedWriteNeedsTheProgramInTheForeground(t *testing.T) {
 			sessionID := startReal(t, host, argv, []string{"PATH=/usr/bin:/bin"})
 			waitForOutput(t, host, sessionID, regexp.MustCompile("ready"))
 
-			// The check never passes, so nothing is typed: the answer says which check refused.
 			never := func([]string) bool { return false }
 			deadline := time.Now().Add(testtime.Scaled(waitLimit))
 
@@ -704,9 +649,6 @@ func TestRealCheckedWriteNeedsTheProgramInTheForeground(t *testing.T) {
 	}
 }
 
-// A descriptor something else in Conn's process opened without close-on-exec (a framework the
-// desktop app links, a raw syscall) never reaches a program: the spawn marks every descriptor
-// close-on-exec first. The descriptor is opened in a helper process, never in this one.
 func TestRealChildGetsNoDescriptorOpenedWithoutCloseOnExec(t *testing.T) {
 	t.Parallel()
 
@@ -729,9 +671,6 @@ func TestRealChildGetsNoDescriptorOpenedWithoutCloseOnExec(t *testing.T) {
 	}
 }
 
-// spawnBesideARawDescriptor is helperRawSpawn: it opens /dev/null without close-on-exec at or
-// above rawDescriptorLowest, spawns a program that looks for that descriptor, and prints what it
-// saw.
 func spawnBesideARawDescriptor(t *testing.T) {
 	t.Helper()
 
@@ -754,8 +693,6 @@ func spawnBesideARawDescriptor(t *testing.T) {
 	_, _ = fmt.Fprintf(os.Stdout, "raw descriptor: %s\n", match[1])
 }
 
-// Where /dev/fd cannot be listed, the sweep's walk still marks a descriptor opened without
-// close-on-exec. The descriptor is opened in a helper process, never in this one.
 func TestTheWalkMarksADescriptorOpenedWithoutCloseOnExec(t *testing.T) {
 	t.Parallel()
 
@@ -778,7 +715,6 @@ func TestTheWalkMarksADescriptorOpenedWithoutCloseOnExec(t *testing.T) {
 	}
 }
 
-// walkBesideARawDescriptor is helperRawWalk.
 func walkBesideARawDescriptor(t *testing.T) {
 	t.Helper()
 

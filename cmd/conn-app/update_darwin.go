@@ -13,15 +13,10 @@ import (
 	"github.com/claytoncasey01/conn/internal/update"
 )
 
-// maxUpdateEvents is how many checks may wait to be told while the main thread is busy. A check
-// runs at most once a day plus once per ask, so a full queue means the screen is stuck, and a
-// further result is dropped rather than letting update.Run wait for the screen.
+// A full queue means the screen is stuck: a further result is dropped, not waited for.
 const maxUpdateEvents = 4
 
-// runUpdates checks for a newer release until ctx ends, or hides the menu item when the check
-// is off. It runs after the login shell's environment is set, because the check reads the
-// proxy variables once, at its first request, and CONN_UPDATE_CHECK may come only from the
-// shell. Nothing waits for it at quit: ctx ending stops it mid-wait and mid-request.
+// It runs after the login shell's environment is set: the check reads the proxy variables once.
 func (s *shell) runUpdates(ctx context.Context, lookup config.LookupFunc) {
 	check, _ := lookup(update.CheckVariable)
 	if !update.Enabled(check) {
@@ -57,8 +52,6 @@ func (s *shell) runUpdates(ctx context.Context, lookup config.LookupFunc) {
 	})
 }
 
-// tellUpdates tells each check's outcome, in order, until ctx ends. It is apart from update.Run
-// so a check never waits on the main thread, which a dialog may hold.
 func (s *shell) tellUpdates(ctx context.Context, events <-chan update.Event, current string) {
 	for {
 		// A done context wins over an outcome queued at the same moment, as in update.Run.
@@ -75,13 +68,7 @@ func (s *shell) tellUpdates(ctx context.Context, events <-chan update.Event, cur
 	}
 }
 
-// tellUpdate notes the outcome on stderr, relabels the menu item on the main thread, and shows
-// the dialog. In Wails v3.1.0 Show waits only until the main thread has queued the dialog, as
-// SetLabel waits for the main thread, and returns before the dialog is dismissed, so it is called
-// here and not on a goroutine of its own: the dialogs keep the order of the outcomes, and none
-// outlives the bounded queue. Once ctx has ended the app is quitting, and an outcome queued
-// meanwhile is dropped: the main thread may be the one waiting for the quit, so nothing is asked
-// of it then.
+// Wails v3.1.0 Show returns before the dialog is dismissed, so dialogs keep the outcomes' order.
 func (s *shell) tellUpdate(ctx context.Context, event update.Event, current string) {
 	if ctx.Err() != nil {
 		return
@@ -113,9 +100,6 @@ func (s *shell) tellUpdate(ctx context.Context, event update.Event, current stri
 	dialog.Show()
 }
 
-// updateDialog is the dialog notice asks for, or nil for none. The offer's buttons run on the
-// main thread, and their work runs there directly: Wails runs main-thread work in place when
-// already on it, and opening the browser starts the open program without waiting for it.
 func (s *shell) updateDialog(notice update.Notice, latest string) *application.MessageDialog {
 	switch notice.Dialog {
 	case update.DialogNone:
@@ -146,8 +130,7 @@ func (s *shell) updateDialog(notice update.Notice, latest string) *application.M
 	panic("updateDialog: a Dialog this switch does not know")
 }
 
-// openReleaseNotes opens the release's page through the window's link rules, so only a web
-// address goes to the browser. The address is built from ReleasesURL and the tag alone.
+// The address is built from ReleasesURL and the tag alone.
 func (s *shell) openReleaseNotes(tag string) {
 	link := update.ReleaseNotesURL(tag)
 
@@ -162,7 +145,6 @@ func (s *shell) openReleaseNotes(tag string) {
 	s.openInBrowser(link)
 }
 
-// copyCommand puts the install command on the clipboard, and says on stderr when it could not.
 func (s *shell) copyCommand() {
 	if !s.app.Clipboard.SetText(update.Command) {
 		_, _ = fmt.Fprintln(s.proc.stderr, "conn-app: could not put the command on the clipboard")

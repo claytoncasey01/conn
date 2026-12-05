@@ -16,8 +16,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/safefolder"
 )
 
-// startRecorded starts a session in the rig through a recorder, as the app wires it (the History
-// owner's opener over the settings' opener), and is the record it wrote.
 func startRecorded(t *testing.T, setting *rig) hosted.Record {
 	t.Helper()
 
@@ -31,7 +29,6 @@ func startRecorded(t *testing.T, setting *rig) hosted.Record {
 		Failed: func(err error) { t.Errorf("not recorded: %v", err) },
 	})
 	deps := setting.deps()
-	// The rig's opener stands for the settings' opener; the recorder wraps it as the app does.
 	deps.Open = recorder.Opener(hosted.OwnerHistory, deps.Open)
 
 	reply := start(t, newsession.New(deps), `{"repo":"acme/widgets","name":"fix the widget"}`)
@@ -75,8 +72,6 @@ func TestAStartIsRecordedAsAHistorySessionOnItsConversation(t *testing.T) {
 	}
 }
 
-// TestALaunchResumesAStartOnceItHasATranscript: History's check at launch resumes the record once
-// the archive holds the conversation in the record's folder, and not before.
 func TestALaunchResumesAStartOnceItHasATranscript(t *testing.T) {
 	t.Parallel()
 
@@ -141,8 +136,6 @@ func openArchive(t *testing.T) *history.DB {
 	return archive
 }
 
-// archiveConversation is the archive's row of the started conversation, as claude reports it: in
-// folder, with a transcript.
 func archiveConversation(t *testing.T, archive *history.DB, folder string) {
 	t.Helper()
 

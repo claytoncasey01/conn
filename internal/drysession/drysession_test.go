@@ -13,7 +13,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// waitLimit bounds every wait here, and waitPoll is how often a wait looks.
 const (
 	waitLimit = 5 * time.Second
 	waitPoll  = 10 * time.Millisecond
@@ -21,7 +20,6 @@ const (
 
 var errRealSpawner = errors.New("the real spawner was asked")
 
-// host is a Host whose spawner scripts dry sessions and records every other spec it is given.
 func host(t *testing.T) (*pty.Host, *[]pty.Spec) {
 	t.Helper()
 
@@ -47,7 +45,6 @@ func host(t *testing.T) (*pty.Host, *[]pty.Spec) {
 	return made, &given
 }
 
-// screenHolds waits until the session's screen holds text.
 func screenHolds(t *testing.T, made *pty.Host, sessionID pty.ID, text string) {
 	t.Helper()
 
@@ -70,9 +67,6 @@ func screenHolds(t *testing.T, made *pty.Host, sessionID pty.ID, text string) {
 	t.Fatalf("the screen never held %q:\n%s", text, strings.Join(lines, "\n"))
 }
 
-// TestADrySessionRunsOnTheHostAndEchoes: a dry spec starts a scripted session the host holds
-// like any other, which shows its banner, echoes what is typed and answers Enter; the real
-// spawner is never asked.
 func TestADrySessionRunsOnTheHostAndEchoes(t *testing.T) {
 	t.Parallel()
 
@@ -98,7 +92,6 @@ func TestADrySessionRunsOnTheHostAndEchoes(t *testing.T) {
 	}
 }
 
-// TestADrySessionStops: a stop ends it at once, as a polite signal would.
 func TestADrySessionStops(t *testing.T) {
 	t.Parallel()
 
@@ -132,8 +125,6 @@ func TestADrySessionStops(t *testing.T) {
 	}
 }
 
-// TestOnlyTheDryProgramIsScripted: any other program, a lookalike included, goes to the real
-// spawner as it is.
 func TestOnlyTheDryProgramIsScripted(t *testing.T) {
 	t.Parallel()
 
@@ -170,8 +161,6 @@ func TestOnlyTheDryProgramIsScripted(t *testing.T) {
 	}
 }
 
-// TestTheRealSpawnerStartsNothingForTheDryProgram: a dry spec that reached the real spawner
-// fails: there is no program at Program.
 func TestTheRealSpawnerStartsNothingForTheDryProgram(t *testing.T) {
 	t.Parallel()
 
@@ -183,7 +172,6 @@ func TestTheRealSpawnerStartsNothingForTheDryProgram(t *testing.T) {
 	}
 }
 
-// TestDrySessionsHaveProcessIDsNoSystemGives: each reports its own id, above any real one.
 func TestDrySessionsHaveProcessIDsNoSystemGives(t *testing.T) {
 	t.Parallel()
 
@@ -211,8 +199,6 @@ func TestDrySessionsHaveProcessIDsNoSystemGives(t *testing.T) {
 	}
 }
 
-// TestTheBannerDrawsNoControlCharacter: a name holding C0, DEL, C1 or a bidi control is drawn
-// without them.
 func TestTheBannerDrawsNoControlCharacter(t *testing.T) {
 	t.Parallel()
 

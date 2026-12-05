@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// A launch reads a module's store at most maxBytes bytes, and only from a regular file: anything
-// else is no store, so no review is resumed from it.
 func TestReadStoreText(t *testing.T) {
 	t.Parallel()
 

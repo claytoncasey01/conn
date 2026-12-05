@@ -9,12 +9,7 @@ import (
 	"strings"
 )
 
-// Marshal writes a Go value as JSON.stringify writes the value it stands for: struct fields in
-// their order under their json names (omitempty and "-" honoured, an exported struct embedded
-// without a name written as its fields), a nil pointer, slice or map as null, map keys sorted,
-// numbers as JavaScript prints them (NaN and the infinities as null, where encoding/json fails),
-// strings with only what JSON.stringify escapes escaped, and a value's own MarshalJSON used as it
-// is. An *Object keeps its keys in order.
+// Marshal writes a Go value as JSON.stringify writes the value it stands for.
 func Marshal(value any) []byte {
 	var builder strings.Builder
 
@@ -58,7 +53,6 @@ func marshalValue(builder *strings.Builder, value reflect.Value, depth int) {
 	}
 }
 
-// The shapes of value Marshal tells apart.
 const (
 	shapeScalar = iota
 	shapeReference
@@ -72,7 +66,6 @@ const (
 	shapeUint
 )
 
-// shapeOf is how a kind of value is written.
 func shapeOf(kind reflect.Kind) int {
 	shape, known := map[reflect.Kind]int{
 		reflect.Pointer: shapeReference, reflect.Interface: shapeReference,
@@ -91,7 +84,6 @@ func shapeOf(kind reflect.Kind) int {
 	return shape
 }
 
-// marshalOwn writes a value that marshals itself, and is false for one that does not.
 func marshalOwn(builder *strings.Builder, value reflect.Value) bool {
 	if value.Kind() == reflect.Pointer {
 		if value.IsNil() {
@@ -148,7 +140,6 @@ func marshalScalar(builder *strings.Builder, value reflect.Value) {
 	}
 }
 
-// jsonField is one struct field as encoding/json names it.
 type jsonField struct {
 	name      string
 	omitEmpty bool
@@ -176,8 +167,6 @@ func fieldOf(field reflect.StructField) jsonField {
 	}
 }
 
-// flattened is whether a struct field is an exported struct embedded with no json name of its
-// own: encoding/json writes its fields as the outer struct's.
 func flattened(field reflect.StructField) bool {
 	if !all(field.Anonymous, field.IsExported(), field.Type.Kind() == reflect.Struct) {
 		return false
@@ -198,8 +187,6 @@ func marshalStruct(builder *strings.Builder, value reflect.Value, depth int) {
 	builder.WriteByte('}')
 }
 
-// marshalMembers writes a struct's fields after written others, an embedded struct's in its
-// place, and answers how many it has written in all.
 func marshalMembers(builder *strings.Builder, value reflect.Value, depth, written int) int {
 	if depth > maxDepth {
 		panic("js.Marshal: a value nests deeper than maxDepth; is it a cycle?")

@@ -8,8 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// history answers /api/history, and is false for any other path. While History is off every
-// route is a 503 that says why.
 func (s *Server) history(w http.ResponseWriter, r *http.Request, urlPath string) bool {
 	route, ours := historyapi.RouteOf(urlPath)
 	if !ours {
@@ -58,7 +56,6 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request, urlPath string)
 	return true
 }
 
-// historyBody is a POST body: the first 64 KB or so, read as a JSON object, else {}.
 func historyBody(r *http.Request) *js.Object {
 	data, err := io.ReadAll(io.LimitReader(r.Body, maxBodyBytes))
 	if err != nil {

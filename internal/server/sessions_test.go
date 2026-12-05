@@ -19,14 +19,12 @@ import (
 
 var errNone = errors.New("none")
 
-// emptyLoop is a session list over an empty home: no processes, no gh.
 func emptyLoop(t *testing.T) *sessions.Loop {
 	t.Helper()
 
 	return emptyLoopWith(t, func(*sessions.Hooks) {})
 }
 
-// emptyLoopWith is emptyLoop with its hooks changed by change.
 func emptyLoopWith(t *testing.T, change func(hooks *sessions.Hooks)) *sessions.Loop {
 	t.Helper()
 
@@ -53,7 +51,6 @@ func emptyLoopWith(t *testing.T, change func(hooks *sessions.Hooks)) *sessions.L
 	return sessions.NewLoop(deps)
 }
 
-// TestTheSnapshotSaysWhereSessionsOpen: the Sessions page words its empty state by it.
 func TestTheSnapshotSaysWhereSessionsOpen(t *testing.T) {
 	t.Parallel()
 
@@ -77,9 +74,6 @@ func TestTheSnapshotSaysWhereSessionsOpen(t *testing.T) {
 	}
 }
 
-// TestEventsStreamOutlivesTheReadTimeout: the first frame is the snapshot after a retry hint, a
-// change reaches the stream after the server's ReadTimeout has passed, /api/health counts it,
-// and stopping the session list ends it.
 func TestEventsStreamOutlivesTheReadTimeout(t *testing.T) {
 	t.Parallel()
 
@@ -117,7 +111,6 @@ func TestEventsStreamOutlivesTheReadTimeout(t *testing.T) {
 
 	first, _ := reader.ReadString('\n')
 
-	// The page is counted before its first byte is sent, so as soon as anything arrives.
 	if loop.Hub().Count() != 1 {
 		t.Errorf("clients = %d once the first line arrived, want 1", loop.Hub().Count())
 	}
@@ -150,7 +143,6 @@ func TestEventsStreamOutlivesTheReadTimeout(t *testing.T) {
 	}
 }
 
-// nextFrame reads until a data line.
 func nextFrame(t *testing.T, reader *bufio.Reader) bool {
 	t.Helper()
 
@@ -191,7 +183,6 @@ func TestSessionRoutes(t *testing.T) {
 		{http.MethodPost, "/api/sessions/123/agents/lead", http.StatusNotFound, notFound},
 		{http.MethodGet, "/api/sessions/abc/agents/lead", http.StatusOK, shell},
 		{http.MethodGet, "/api/sessions/1/agents/a.b", http.StatusOK, shell},
-		// A hosted session's id is looked up like a pid: one the host never issued is not found.
 		{
 			http.MethodGet, "/api/sessions/0123456789abcdef0123456789abcdef/agents/lead",
 			http.StatusNotFound, notFound,
@@ -240,8 +231,6 @@ func TestSessionRoutes(t *testing.T) {
 	}
 }
 
-// TestActionRoutesAreGuarded: the session actions take POST with Conn's header only, a body over
-// 64 KB is a 413, and a body that is not JSON is read as {}.
 func TestActionRoutesAreGuarded(t *testing.T) {
 	t.Parallel()
 
@@ -282,7 +271,6 @@ func TestActionRoutesAreGuarded(t *testing.T) {
 			`{"error":"no such live session"}`,
 		},
 		{http.MethodPost, "/api/sessions/x/terminal", "{}", true, http.StatusOK, shell},
-		// A hosted session's id is answered as an unknown pid is when the host never issued it.
 		{
 			http.MethodPost, "/api/sessions/0123456789abcdef0123456789abcdef/reply", "{}", true,
 			http.StatusNotFound, `{"error":"no such live session"}`,
@@ -300,7 +288,6 @@ func TestActionRoutesAreGuarded(t *testing.T) {
 			http.StatusNotFound, `{"error":"no such live session"}`,
 		},
 		{http.MethodPost, "/api/sessions/abc/terminal", "{}", true, http.StatusOK, shell},
-		// The stop route takes the same ids, and nothing else.
 		{http.MethodPost, "/api/sessions/abc/stop", "{}", true, http.StatusOK, shell},
 		{
 			http.MethodPost, "/api/sessions/0123456789abcdef0123456789abcde/stop", "{}", true,
@@ -332,9 +319,6 @@ func TestActionRoutesAreGuarded(t *testing.T) {
 	}
 }
 
-// The events stream joins the page before it takes the first snapshot: a change that lands
-// between the two is pushed to the page. The snapshot's own build records how many pages were
-// listening as it was taken.
 func TestTheEventsStreamJoinsBeforeItsFirstSnapshot(t *testing.T) {
 	t.Parallel()
 
@@ -385,7 +369,6 @@ func TestTheEventsStreamJoinsBeforeItsFirstSnapshot(t *testing.T) {
 
 	defer test.Close()
 
-	// A change, so the stream's first snapshot is built for it, not taken from the cache.
 	loop.Bump()
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet,

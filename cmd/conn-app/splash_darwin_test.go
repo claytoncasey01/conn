@@ -7,13 +7,11 @@ import (
 	"github.com/claytoncasey01/conn/internal/desk"
 )
 
-// tracedExport is what a shell traced with set -x prints for an export: it must never be shown.
 const tracedExport = "+ export PROFILE_VALUE=do-not-show-this"
 
 func TestSplashPage(t *testing.T) {
 	t.Parallel()
 
-	// maxPageBytes bounds the page whatever the reason: the template and a capped notice.
 	maxPageBytes := len(splashPage(splashFile, desk.SplashText(""))) + 1024
 
 	tests := []struct {

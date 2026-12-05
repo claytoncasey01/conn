@@ -8,18 +8,12 @@ import (
 	"unicode/utf8"
 )
 
-// The limits on a notification the page asks the app to show, in characters. The page cuts its
-// text to fit them before it asks (src/lib/nativeNotify.ts), and
-// testdata/notification-cases.json holds both sides to the same numbers.
+// The limits on a notification the page asks for; testdata/notification-cases.json pins them.
 const (
-	// MaxNotificationTitleRunes bounds the title: a session's name and an agent's, and a verb.
 	MaxNotificationTitleRunes = 256
-	// MaxNotificationBodyRunes bounds the body: a prompt's words, cut to one line.
-	MaxNotificationBodyRunes = 1024
-	// MaxNotificationTagRunes bounds the tag: an `s`, `r` or PR key and an id.
-	MaxNotificationTagRunes = 128
-	// MaxNotificationHrefRunes bounds the page's route the notification opens.
-	MaxNotificationHrefRunes = 512
+	MaxNotificationBodyRunes  = 1024
+	MaxNotificationTagRunes   = 128
+	MaxNotificationHrefRunes  = 512
 )
 
 // hrefPrefix starts every route of the page, so a notification can only open a page of Conn.
@@ -28,8 +22,7 @@ const hrefPrefix = "#/"
 // ErrNotification is a notification the app will not show; the wrapping error says why.
 var ErrNotification = errors.New("the notification cannot be shown")
 
-// Notification is what the page asks the app to show. A later one with the same Tag replaces an
-// earlier one, and clicking one opens Href in the window.
+// Notification is what the page asks the app to show.
 type Notification struct {
 	Title string
 	Body  string
@@ -37,10 +30,7 @@ type Notification struct {
 	Href  string
 }
 
-// CheckNotification is nil when the app may show notification, and every problem with it
-// otherwise, each wrapping ErrNotification. Text must be one line with no control characters,
-// within its limit; the title, tag and href must not be empty, and href must be a route of the
-// page.
+// CheckNotification is nil when the app may show notification, else every problem with it.
 func CheckNotification(notification Notification) error {
 	return errors.Join(
 		checkText("title", notification.Title, MaxNotificationTitleRunes, true),
@@ -51,8 +41,6 @@ func CheckNotification(notification Notification) error {
 	)
 }
 
-// checkText is nil when text is valid UTF-8 of at most limit characters with no control
-// character, and not empty when required.
 func checkText(field, text string, limit int, required bool) error {
 	if required && text == "" {
 		return fmt.Errorf("%w: the %s is empty", ErrNotification, field)
@@ -75,7 +63,6 @@ func checkText(field, text string, limit int, required bool) error {
 	return nil
 }
 
-// checkHref is nil when href is a route of the page, or empty (checkText reports that).
 func checkHref(href string) error {
 	if href == "" || strings.HasPrefix(href, hrefPrefix) {
 		return nil

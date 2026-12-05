@@ -18,11 +18,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// serveWait bounds each wait of the serve tests.
 const serveWait = 10 * time.Second
 
-// The quit takes the record when it begins, while the server still answers: a session that ends
-// while open requests drain ran at the quit, and stays recorded.
 func TestTheQuitRecordsBeforeTheServerDrains(t *testing.T) {
 	t.Parallel()
 
@@ -38,7 +35,6 @@ func TestTheQuitRecordsBeforeTheServerDrains(t *testing.T) {
 		writer.WriteHeader(http.StatusNoContent)
 	}))
 
-	// The first record is the quit's: one taken again at its end is no change.
 	answered := make(chan bool, 1)
 
 	var first sync.Once
@@ -75,7 +71,6 @@ func TestTheQuitRecordsBeforeTheServerDrains(t *testing.T) {
 	}
 }
 
-// answers is whether the server at address answers a request now.
 func answers(t *testing.T, address string) bool {
 	t.Helper()
 
@@ -100,7 +95,6 @@ func answers(t *testing.T, address string) bool {
 	return true
 }
 
-// A quit waits for the launch's resume to end, but no longer than its limit.
 func TestWaitForResume(t *testing.T) {
 	t.Parallel()
 
@@ -137,8 +131,6 @@ func TestWaitForResume(t *testing.T) {
 	}
 }
 
-// The records are carried before the launch serves: a quit that comes before the resume has
-// done anything still records every one of them.
 func TestTheRecordsAreCarriedBeforeTheLaunchServes(t *testing.T) {
 	t.Parallel()
 
@@ -156,8 +148,6 @@ func TestTheRecordsAreCarriedBeforeTheLaunchServes(t *testing.T) {
 		Spawner: func(pty.Spec) (pty.Process, error) { return nil, errNeverSpawns },
 		Limits:  pty.DefaultLimits(), Answers: pty.Answers{}, TurnWaited: nil,
 	})
-	// The session list never ticks: the resume waits, and has done nothing, when the quit
-	// records.
 	life := hostedLife{
 		recorder: recorder, checks: resumeChecks(), resumed: newResumedSessions(host),
 		bump: func() {}, ticked: make(chan struct{}), tickTimeout: neverTimesOut,
@@ -195,8 +185,6 @@ func TestTheRecordsAreCarriedBeforeTheLaunchServes(t *testing.T) {
 	}
 }
 
-// writtenRecorder is a recorder over a host with no session, which keeps its last write in
-// written.
 func writtenRecorder(t *testing.T, written *[]hosted.Record) *hosted.Recorder {
 	t.Helper()
 

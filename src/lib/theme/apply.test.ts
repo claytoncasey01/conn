@@ -115,8 +115,6 @@ test('domFor: the theme\'s stylesheet is one style element, its text written onl
   assert.deepEqual(doc.order(), [])
 })
 
-// In dev the app's own CSS is added to the head by script, after the boot script ran, so the boot style is no longer the last
-// one and Neon's rules would lose their ties with it. The loader moves it to the end.
 test('domFor adopts the style the boot script painted, and keeps it last in the head', () => {
   const doc = fakeDoc()
   const boot = doc.createElement('style')
@@ -137,7 +135,6 @@ test('domFor adopts the style the boot script painted, and keeps it last in the 
 
 test('(a) the fallback style goes BEFORE the boot script style, so the theme wins at equal specificity', () => {
   const css = fallbackCss(def)
-  // the boot script already put #conn-theme in the head
   const boot = fakeDoc()
   const bootStyle = boot.createElement('style')
   bootStyle.id = 'conn-theme'
@@ -145,12 +142,10 @@ test('(a) the fallback style goes BEFORE the boot script style, so the theme win
   installFallback(boot, css)
   assert.deepEqual(boot.order(), ['conn-theme-fallback', 'conn-theme'])
   assert.equal(boot.el('conn-theme-fallback')?.textContent, css)
-  // no cache, so no boot style: the style the loader makes later still comes after
   const fresh = fakeDoc()
   installFallback(fresh, css)
   domFor(fresh).style('x{}')
   assert.deepEqual(fresh.order(), ['conn-theme-fallback', 'conn-theme'])
-  // twice is still one fallback
   installFallback(fresh, css)
   assert.equal(fresh.order().filter((i) => i === 'conn-theme-fallback').length, 1)
 })
@@ -183,7 +178,6 @@ test('a stylesheet is cached only for CSS the app served: a user theme asks firs
   assert.equal(cacheEntryOf(resolve([user], choice()), 'a{}').sheet, null, 'not accepted yet')
   assert.equal(cacheEntryOf(resolve([user], choice(), { matrix: 'c'.repeat(64) }), 'a{}').sheet, null, 'accepted for other CSS')
   assert.equal(cacheEntryOf(resolve([user], choice(), { matrix: sha }), 'a{}').cssUrl, `/api/themes/matrix/theme.css?v=${sha}`)
-  // a gallery install is a user folder with .source.json: the server lists no CSS for it, and even a hand-forged entry gets none
   assert.equal(cacheEntryOf(resolve([entry(make(), 'gallery')], choice()), 'a{}').sheet, null)
   assert.equal(cacheEntryOf(resolve([entry(make(), 'gallery', sha)], choice(), { matrix: sha }), 'a{}').sheet, null)
 })
@@ -218,7 +212,6 @@ test('(e) reconcile: an invalid user theme named like a built-in never shadows t
     assert.deepEqual(reconcile(l2, m), { choice: m, dropCache: null })
     assert.equal(select(l2, m, 'default', {}).kind, 'apply')
   }
-  // and the built-in is picked over a valid user theme of the same id
   const user = make({ id: 'default', name: 'Mine' })
   assert.equal(resolve([entry(user, 'user'), entry(def)], choice({ id: 'default' })).entry.manifest?.name, 'Default')
 })

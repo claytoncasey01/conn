@@ -2,12 +2,7 @@ package js
 
 import "math/bits"
 
-// Sort sorts items as JavaScriptCore's Array.prototype.sort(compare) does: Powersort over
-// natural runs (an insertion sort below 8 items, short runs topped up to 64 by insertion,
-// galloping merges), after WebKit's StableSort.h. It is stable, and an item goes before another
-// only when compare(item, other) is below 0, so a comparator that gives NaN (a time that did not
-// parse) leaves items exactly where JavaScriptCore's sort leaves them, not only where a correct
-// sort would.
+// Sort sorts items as JavaScriptCore's Array.prototype.sort does.
 func Sort[T any](items []T, compare func(left, right T) float64) {
 	sorter := powersort[T]{
 		items:     items,
@@ -26,7 +21,6 @@ const (
 	wordBits        = 64
 )
 
-// run is a sorted stretch of items, end inclusive.
 type run struct{ begin, end int }
 
 type powerRun struct {
@@ -85,7 +79,6 @@ func (s *powersort[T]) sort() {
 	}
 }
 
-// nextRun finds the natural run at begin, tops a short one up by insertion and extends it.
 func (s *powersort[T]) nextRun(begin int) run {
 	count := len(s.items)
 	found := run{begin: begin, end: s.extendRun(begin)}
@@ -107,8 +100,6 @@ func (s *powersort[T]) nextRun(begin int) run {
 	return found
 }
 
-// insertion is a binary insertion sort of items[from:to], whose first sorted+1 items are in
-// order already.
 func (s *powersort[T]) insertion(from, to, sorted int) {
 	span := s.items[from:to]
 
@@ -130,8 +121,6 @@ func (s *powersort[T]) insertion(from, to, sorted int) {
 	}
 }
 
-// extendRun is the inclusive end of the run at begin: ascending, or strictly descending and then
-// reversed.
 func (s *powersort[T]) extendRun(begin int) int {
 	end := begin
 	count := len(s.items)
@@ -160,10 +149,7 @@ func (s *powersort[T]) extendRun(begin int) int {
 	return end
 }
 
-// runPower is Powersort's power of the boundary between [left, middle-1] and [middle, right]:
-// where the two runs' midpoints, scaled by 2^62/count, first differ.
 func runPower(left, middle, right, count int) int {
-	// Every index is at least 0, so each converts to uint64 exactly.
 	first := unsigned(middle - left)
 	second := unsigned(right - middle + 1)
 	quotient := func(twice uint64) uint64 {
@@ -177,7 +163,6 @@ func runPower(left, middle, right, count int) int {
 	return bits.LeadingZeros64(differing)
 }
 
-// unsigned is a non-negative int as a uint64.
 func unsigned(value int) uint64 {
 	if value < 0 {
 		panic("js.Sort: a negative index")
@@ -186,7 +171,6 @@ func unsigned(value int) uint64 {
 	return uint64(value)
 }
 
-// merge merges the adjacent runs left and right of items, through the work buffer.
 func (s *powersort[T]) merge(left, right run) {
 	s.mergeRuns(left.begin, left.end+1, right.begin, right.end+1)
 	copy(s.items[left.begin:right.end+1], s.work[left.begin:right.end+1])

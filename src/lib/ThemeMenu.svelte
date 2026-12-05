@@ -9,13 +9,10 @@
   import type { ModeSetting } from './theme/types.ts'
   import { tick } from 'svelte'
 
-  // Everything lives in a panel the trigger opens, so the header stays one 44px control at 1280 and at 320.
-  // The panel is a popover (top layer): the page below has its own stacking contexts and would otherwise paint over it.
+  // The panel is a popover in the top layer, or the page's own stacking contexts
+  // would paint over it.
   let open = $state(false)
-  // A user theme with custom CSS that is waiting for "Use anyway": nothing is applied until then
-  // (with the hash it was asked about, so only that CSS can be accepted)
   let pending = $state<Pending | null>(null)
-  // Why a prompt ended without applying anything
   let note = $state<string | null>(null)
   const NOTES: Record<Exclude<Accept, 'ok'>, string> = {
     changed: 'This theme changed while you were deciding. Pick it again to review it.',
@@ -28,29 +25,22 @@
   let cancel = $state<HTMLButtonElement>()
 
   const uid = $props.id()
-  // Before the first read of the list (or when it failed) the menu still names the compiled-in Default
   const list = $derived(theme.list.length ? theme.list : [theme.resolved.entry])
-  // The choice as the page wears it: a link's ?theme= and ?mode= are on screen, so the menu names them (never the URL itself, only the store's copy).
-  // Named from that, not `resolved`, which is only Default's look before the list arrives
   const shown = $derived(withPin(theme.choice, theme.pin))
   const model = $derived(menuModel(list, shown.id))
   const current = $derived(model.themes.find((t) => t.active))
   const savedName = $derived(menuModel(list, theme.choice.id).themes.find((t) => t.active)?.label ?? theme.choice.id)
   const pinText = $derived(pinNote(theme.pin, { theme: current?.label ?? shown.id, mode: shown.mode }, { id: theme.choice.id, theme: savedName, mode: theme.choice.mode }))
-  // The theme on screen lost its CSS to an edit: re-picking it fires no change, so the menu asks here (recomputed with the model)
   const review = $derived(needsReview(model, list, acceptedCss()))
   const modes: { value: ModeSetting; label: string }[] = [
     { value: 'light', label: 'Light' },
     { value: 'dark', label: 'Dark' },
     { value: 'system', label: 'System' },
   ]
-  // A one-mode theme ignores the setting, so the control shows the mode on screen
   const shownMode = $derived(model.modeEnabled ? shown.mode : theme.resolved.mode)
   const shownVar = $derived(shownVariant(model.variants, theme.choice.variant))
   const shownAccent = $derived(theme.choice.accent?.name ?? DEFAULT_ACCENT.name)
-  // The swatch is the accent as the page would wear it in the mode on screen
   const swatch = (s: { hue: number; chroma: number }) => accentTokens(theme.resolved.mode, s.hue, s.chroma).ac
-  // reduced() is a plain read, so the OS setting is followed by a listener: it can change while the panel is open
   let motionOff = $state(reduced())
   $effect(() => {
     if (typeof matchMedia !== 'function') return
@@ -64,18 +54,15 @@
   const effectsOn = $derived(theme.choice.effects === 'on' || (theme.choice.effects === 'auto' && !motionOff))
 
   function showCurrent() {
-    // the DOM select is not bound: put it back on the row that is active (not on a same-id invalid row)
     if (!picker) return
     const i = model.themes.findIndex((t) => t.active)
-    // no row is active only when the choice is unlisted: the placeholder option is first then
     picker.selectedIndex = i < 0 ? 0 : i
   }
 
-  // The select is not bound, and an option the person or a script has selected ignores its `selected` attribute from then on,
-  // so every change of the active row (consent, a focus refresh, the pin) has to be pushed into it
+  // A selected option ignores `selected` from then on,
+  // so every change of the active row is pushed in.
   $effect(showCurrent)
 
-  // Under the trigger, right edges aligned, and never wider than the viewport less an 8px gutter (six 44px swatches need 264px inside it)
   function place() {
     if (!open || !panel) return
     const r = trigger.getBoundingClientRect()
@@ -108,7 +95,6 @@
     if (needsCssConsent(row.id)) {
       pending = { id: row.id, label: row.label, sha: row.cssSha256 }
       showCurrent()
-      // the buttons exist once the block has rendered
       await tick()
       cancel?.focus()
       return
@@ -117,7 +103,6 @@
     selectTheme(row.id)
   }
 
-  // Both buttons are removed with the prompt, which would drop focus to the page (and Escape with it): the select takes it
   async function leavePrompt() {
     pending = null
     showCurrent()
@@ -240,7 +225,6 @@
       {#if quiet}<p class="hint" id="{uid}-fx-hint">Off while your system asks for less motion. Switch on to override.</p>{/if}
     </div>
 
-    <!-- last in the panel, so it is the last stop in the tab order; the page it opens mounts its own menu, closed, so nothing here has to close -->
     {#if router.route.page !== 'themes'}
       <div class="row">
         <a class="browse" href={href.themes()}>Browse themes</a>
@@ -259,7 +243,6 @@
     font-size: 13px;
     color: var(--tx);
   }
-  /* The same footprint as the tabs beside it, drawn from theme tokens so it follows the look on screen */
   button,
   select,
   .opt,
@@ -305,8 +288,8 @@
     background: var(--ac);
     box-shadow: 0 0 0 3px var(--ac-soft);
   }
-  /* place() sets top, left, width and max-height; the rest overrides the popover's centered default.
-     --panel is translucent in CRT and Matrix, so it is layered over an opaque bg: a popover never shows the page through. */
+  /* The popover's centered default is overridden; --panel is translucent in some
+     themes, so it sits on an opaque bg. */
   .panel {
     inset: auto;
     margin: 0;
@@ -353,7 +336,6 @@
     color: var(--warn);
   }
 
-  /* Native radios, visually hidden: arrow keys, roving focus and the radio role come with them */
   input[type='radio'] {
     position: absolute;
     inset: 0;
@@ -388,14 +370,13 @@
     cursor: not-allowed;
     opacity: 0.6;
   }
-  /* forced colors drop every background, so the checked segment is told apart by an outline in a system color */
+  /* Forced colors drop backgrounds, so the checked segment gets an outline. */
   @media (forced-colors: active) {
     .opt:has(input:checked) {
       outline: 2px solid CanvasText;
       outline-offset: -2px;
     }
   }
-  /* no gap: the 44px hit areas touch and the 24px discs are what show, so all six fit one line at 320 */
   .swatches {
     display: flex;
     flex-wrap: wrap;

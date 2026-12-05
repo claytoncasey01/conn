@@ -14,9 +14,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// The channel and DM scans: the sign-in cases the recorded scan runs do not hold, and the scan
-// through the real claude runner (a stand-in binary that records argv).
-
 const dScanNow = 1_761_800_000_000
 
 var errDRunBoom = errors.New("boom")
@@ -37,7 +34,6 @@ func dScanInput() reviews.ScanInput {
 	}
 }
 
-// dFakeRun says auth is signed out, then answers the JSON text answer, or fails with failErr.
 func dFakeRun(t *testing.T, answer string, auth []string, failErr error) reviews.Run {
 	t.Helper()
 
@@ -72,7 +68,6 @@ func dNeedsAuth(err error) ([]string, bool) {
 	return scanErr.NeedsAuth, true
 }
 
-// TestDScanAnotherConnectorIsNotASignedOutSlack: on a result or on a failure.
 func TestDScanAnotherConnectorIsNotASignedOutSlack(t *testing.T) {
 	t.Parallel()
 
@@ -118,8 +113,6 @@ func TestDScanAnotherConnectorIsNotASignedOutSlack(t *testing.T) {
 	}
 }
 
-// TestDDMScanSignInNames: another connector being signed out is a clean read; every name Slack
-// goes by is a ScanError carrying it; a run that reported something is a success all the same.
 func TestDDMScanSignInNames(t *testing.T) {
 	t.Parallel()
 
@@ -176,7 +169,6 @@ func TestDDMScanSignInNames(t *testing.T) {
 	}
 }
 
-// dStandIn writes a claude that records its argv and answers a clean scan.
 func dStandIn(t *testing.T) (string, string) {
 	t.Helper()
 
@@ -192,9 +184,6 @@ func dStandIn(t *testing.T) (string, string) {
 	return bin, argv
 }
 
-// TestDScanThroughTheRealRunnerTurnsBuiltinsOff: --tools is empty and comes before the variadic
-// lists; only Slack's read tools are allowed; its write tools are denied, before the allow list,
-// and none of them is also allowed.
 func TestDScanThroughTheRealRunnerTurnsBuiltinsOff(t *testing.T) {
 	t.Parallel()
 
@@ -234,7 +223,6 @@ func TestDScanThroughTheRealRunnerTurnsBuiltinsOff(t *testing.T) {
 	dCheckToolLists(t, dListAfter(argv, allowed), dListAfter(argv, denied))
 }
 
-// dCheckToolLists: only Slack tools are allowed, its write tools are denied, and none is both.
 func dCheckToolLists(t *testing.T, listed, refused []string) {
 	t.Helper()
 
@@ -267,7 +255,6 @@ func dInOrder(first, second, third int) bool {
 	return second < third
 }
 
-// dListAfter is the variadic list after the flag at index: up to the next flag or the end.
 func dListAfter(argv []string, index int) []string {
 	out := []string{}
 

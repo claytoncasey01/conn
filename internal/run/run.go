@@ -1,7 +1,4 @@
-// Package run starts an outside program (gh, git, ps, cmux) with a time limit and a cap on what
-// it may print, and describes how it ended in the words Conn shows: "Command failed: gh api user"
-// with the program's own error output, "Executable not found in $PATH", "stdout maxBuffer length
-// exceeded". A program is always given its arguments directly, never through a shell.
+// Package run starts an outside program with a time limit and a cap on what it may print.
 package run
 
 import (
@@ -16,21 +13,17 @@ import (
 )
 
 const (
-	// defaultMaxOutputBytes caps each of stdout and stderr when Opts sets no cap.
 	defaultMaxOutputBytes = 1 << 20
 
-	// waitDelay is how long a stopped program's output pipes are read before they are abandoned.
 	waitDelay = 2 * time.Second
 
-	// codeNone is the exit code of a program that was killed or never started.
 	codeNone = -1
 
 	spawnNotFound = "ENOENT"
 	signalTerm    = "SIGTERM"
 )
 
-// Opts tune one run. Zero values: no folder change, no time limit, a 1 MiB cap per stream, empty
-// input, the server's environment.
+// Opts tune one run.
 type Opts struct {
 	Dir            string
 	Timeout        time.Duration
@@ -41,24 +34,14 @@ type Opts struct {
 
 // Result is how a run ended.
 type Result struct {
-	Stdout string
-	Stderr string
-	// Code is the exit code; -1 when the program was killed, timed out or never started.
-	Code int
-	// Err is nil only for exit code 0.
-	Err error
-	// Spawn is "ENOENT" when the program was not found, another reason when it never started, ""
-	// otherwise.
-	Spawn string
-	// Killed is true when the time limit or the output cap stopped it.
-	Killed bool
-	// Signal is the signal that ended it ("SIGTERM"), or "".
-	Signal string
-	// Overflowed names the stream ("stdout" or "stderr") that passed its cap first, or "": the
-	// output cap, told apart from the time limit, which also sets Killed.
-	Overflowed string
-	// OutputLeftOpen is true when the program exited cleanly but something it started kept its
-	// output open past waitDelay (exec.ErrWaitDelay). What it printed before is in Stdout.
+	Stdout         string
+	Stderr         string
+	Code           int
+	Err            error
+	Spawn          string
+	Killed         bool
+	Signal         string
+	Overflowed     string
 	OutputLeftOpen bool
 }
 
@@ -73,13 +56,9 @@ type Error struct {
 // Error is the message Conn shows for the failed run.
 func (e *Error) Error() string { return e.Message }
 
-// ending is what is known once a program has stopped, before it is described.
 type ending struct {
-	// err is what exec.Cmd.Run returned.
-	err error
-	// limitHit is true when the caller's context (the time limit, or a cancel) ended first.
-	limitHit bool
-	// overflowed names the stream ("stdout" or "stderr") that passed its cap first, or "".
+	err        error
+	limitHit   bool
 	overflowed string
 	stdout     string
 	stderr     string
@@ -132,14 +111,12 @@ func Cmd(ctx context.Context, name string, args []string, opts Opts) Result {
 	})
 }
 
-// describe turns how a program stopped into the Result Conn reports.
 func describe(name string, args []string, end ending) Result {
 	result := Result{
 		Stdout: end.stdout, Stderr: end.stderr, Code: 0, Err: nil, Spawn: "",
 		Killed: false, Signal: "", Overflowed: "", OutputLeftOpen: false,
 	}
 
-	// An overflow fails the run even when the program exited by itself before its signal landed.
 	if end.overflowed != "" {
 		result.Code = codeNone
 		result.Killed = true
@@ -191,7 +168,6 @@ func describe(name string, args []string, end ending) Result {
 	return failed(name, args, result)
 }
 
-// exited fills in how a program that ran ended: its exit code, or the signal that stopped it.
 func exited(result Result, exitErr *exec.ExitError, limitHit bool) Result {
 	status, isWaitStatus := exitErr.Sys().(syscall.WaitStatus)
 	if !isWaitStatus {
@@ -212,7 +188,6 @@ func exited(result Result, exitErr *exec.ExitError, limitHit bool) Result {
 	return result
 }
 
-// failed adds the "Command failed" error, with the program's error output.
 func failed(name string, args []string, result Result) Result {
 	message := "Command failed: " + strings.Join(append([]string{name}, args...), " ")
 	if result.Stderr != "" {
@@ -251,7 +226,6 @@ func FirstLine(text string) string {
 	return line
 }
 
-// firstOverflow records which stream passed its cap first, and stops the program when one does.
 type firstOverflow struct {
 	mu     sync.Mutex
 	stream string
@@ -277,7 +251,6 @@ func (f *firstOverflow) name() string {
 	return f.stream
 }
 
-// capped collects at most maxBytes bytes of one stream and records when more came.
 type capped struct {
 	mu       sync.Mutex
 	text     strings.Builder
@@ -286,8 +259,6 @@ type capped struct {
 	first    *firstOverflow
 }
 
-// Write keeps what fits and drops the rest. It never fails, so the program is stopped by the
-// signal, not by a broken pipe.
 func (c *capped) Write(chunk []byte) (int, error) {
 	c.mu.Lock()
 
@@ -307,7 +278,6 @@ func (c *capped) Write(chunk []byte) (int, error) {
 	return len(chunk), nil
 }
 
-// String is what was kept of the stream.
 func (c *capped) String() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -15,9 +15,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// The review kinds' checks as the app composes them, from a real configuration and settings:
-// each row differs from a resumable world in one thing.
-
 const (
 	ownerClaude    = "/opt/conn-test/bin/claude"
 	ownerSessionID = "0b6c4f7e-2d1a-4c3b-9e8f-112233445566"
@@ -26,8 +23,6 @@ const (
 	selfName       = "self-widgets-12"
 )
 
-// ownerWorld is a data folder with a review worktree and a self-review worktree of acme/widgets,
-// each launched by its module, and the settings and environment the checks are built from.
 type ownerWorld struct {
 	data, settings string
 	env            map[string]string
@@ -67,19 +62,16 @@ func writeOwnerFile(t *testing.T, path, text string) {
 	}
 }
 
-// worktree is kind's worktree in the world.
 func (w *ownerWorld) worktree(kind string) string {
 	return filepath.Join(w.data, kind, "acme-widgets-12", "widgets")
 }
 
-// checks are the owners' checks the app builds over the world, with its modules' stores.
 func (w *ownerWorld) checks(t *testing.T) hosted.Checks {
 	t.Helper()
 
 	return w.checksWith(t, w.stores())
 }
 
-// checksWith are the owners' checks the app builds over the world, with stores.
 func (w *ownerWorld) checksWith(t *testing.T, stores launchStores) hosted.Checks {
 	t.Helper()
 
@@ -100,7 +92,6 @@ func (w *ownerWorld) checksWith(t *testing.T, stores launchStores) hosted.Checks
 	})
 }
 
-// stores are each module's open launch of its session in its worktree.
 func (w *ownerWorld) stores() launchStores {
 	pinned := ownerSessionID
 	reviewsFile := reviews.EmptyFile()
@@ -123,7 +114,6 @@ func (w *ownerWorld) stores() launchStores {
 	return launchStores{reviews: reviewsFile, myPrs: selfFile}
 }
 
-// record is the record of owner's session in folder's worktree.
 func (w *ownerWorld) record(owner, folder string) hosted.Record {
 	name := reviewName
 	if owner == hosted.OwnerMyPrs {
@@ -136,7 +126,6 @@ func (w *ownerWorld) record(owner, folder string) hosted.Record {
 	}
 }
 
-// The checks resume each kind's own session, on its model, under the rules its launch gives it.
 func TestOwnerChecksResumeEachKindAsItLaunched(t *testing.T) {
 	t.Parallel()
 
@@ -171,7 +160,6 @@ func TestOwnerChecksResumeEachKindAsItLaunched(t *testing.T) {
 	}
 }
 
-// ruleArgsOf are the arguments that pass rules to claude.
 func ruleArgsOf(rules []string) []string {
 	if len(rules) == 0 {
 		return nil
@@ -180,7 +168,6 @@ func ruleArgsOf(rules []string) []string {
 	return slices.Concat([]string{"--disallowedTools"}, rules)
 }
 
-// ownerRefusal changes a resumable world in one thing, and is the record to check.
 type ownerRefusal struct {
 	name    string
 	arrange func(world *ownerWorld) hosted.Record
@@ -199,7 +186,6 @@ func ownerRefusals() []ownerRefusal {
 		kindRefusals(hosted.OwnerMyPrs, "myprs", "CONN_MYPRS_DRY"))
 }
 
-// kindRefusals are owner's records refused for the module, the allowlist or a session beside.
 func kindRefusals(owner, folder, dry string) []ownerRefusal {
 	return []ownerRefusal{
 		{owner + " dry", func(world *ownerWorld) hosted.Record {
@@ -245,8 +231,6 @@ func TestOwnerChecksRefuse(t *testing.T) {
 	}
 }
 
-// A launch reads each module's store from its own file in the data folder: a review and a
-// self-review its module wrote there are resumed on the model they were launched with.
 func TestALaunchReadsTheModulesStoresFromTheDataFolder(t *testing.T) {
 	t.Parallel()
 
@@ -273,8 +257,6 @@ func TestALaunchReadsTheModulesStoresFromTheDataFolder(t *testing.T) {
 	}
 }
 
-// TestHistoryHoldsAReviewKindsSessionToItsRules: History resumes a session in a review's or a
-// self-review's worktree under that kind's rules, and any other session under none.
 func TestHistoryHoldsAReviewKindsSessionToItsRules(t *testing.T) {
 	t.Parallel()
 

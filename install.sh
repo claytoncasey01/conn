@@ -1,28 +1,18 @@
 #!/bin/sh
-# Install conn: download the release for this machine, check it against the release's checksums,
-# and put the binary in a folder. On macOS it also installs the Conn app (Conn.app), checked the
-# same way, unless the release has no app. It does nothing else: no sudo, no settings, no skills
-# (those are installed from conn's Settings page).
+# Installs conn, and Conn.app on macOS, from a release, checked against its checksums. No sudo.
 #
 #   curl -fsSL https://github.com/claytoncasey01/conn/releases/latest/download/install.sh | sh
 #
-# Option, passed after sh -s --, as in "... | sh -s -- --cli-only":
-#   --cli-only            install the command-line tool only, not the app
-#
+# Option, after sh -s --: --cli-only installs the command-line tool only.
 # Environment:
-#   CONN_INSTALL_VERSION  the release tag to install, such as v1.2.3 (default: the latest)
+#   CONN_INSTALL_VERSION  the release tag to install (default: the latest)
 #   CONN_INSTALL_DIR      where the binary goes (default: $HOME/.local/bin)
 #   CONN_INSTALL_APP_DIR  where Conn.app goes, on macOS (default: $HOME/Applications)
-#   CONN_INSTALL_BASE     the releases address (default: https://github.com/claytoncasey01/conn/releases)
+#   CONN_INSTALL_BASE     releases (default: https://github.com/claytoncasey01/conn/releases)
 #
-# Everything is inside main, which runs on the last line: a download cut short never runs half a
-# script.
+# Everything is inside main, run on the last line, so a cut-short download runs nothing.
 set -eu
 
-# Limits on every download, in seconds, so a server that stops answering is an error and not a
-# wait without end. Connecting must take less than connect_seconds_max. A whole transfer must take
-# less than small_seconds_max for a redirect or a checksums file, and download_seconds_max for an
-# archive or the app.
 connect_seconds_max=20
 small_seconds_max=60
 download_seconds_max=600
@@ -32,7 +22,6 @@ fail() {
 	exit 1
 }
 
-# platform prints "<os> <arch>" as the release files name them.
 platform() {
 	case $(uname -s) in
 	Darwin) os=darwin ;;
@@ -49,7 +38,6 @@ platform() {
 	printf '%s %s\n' "$os" "$arch"
 }
 
-# latest_tag prints the tag the latest release has: the address /latest redirects to ends in it.
 latest_tag() {
 	final=$(curl -fsSL --connect-timeout "$connect_seconds_max" --max-time "$small_seconds_max" \
 		-o /dev/null -w '%{url_effective}' "$1/latest") ||
@@ -62,7 +50,6 @@ latest_tag() {
 	esac
 }
 
-# sha256_of prints the SHA-256 of a file.
 sha256_of() {
 	if command -v sha256sum >/dev/null 2>&1; then
 		sha256sum "$1" | cut -d ' ' -f 1
@@ -73,12 +60,7 @@ sha256_of() {
 	fi
 }
 
-# app_is_running stops the install when Conn.app is running for this user: replacing a bundle under
-# a running program is not safe, and nothing has been changed yet at this point. Another user's
-# Conn.app is another bundle in another folder, so only this user's processes are asked about.
-# Without pgrep there is nothing to ask, so the check is skipped. The first letter is in brackets so that the pattern
-# does not match the command line of a process that merely holds it, such as this script run as
-# "sh -c" with the text in it. The bundle's names come from scripts/build-app.sh, which makes it.
+# The first letter is bracketed so the pattern does not match a process that merely holds it.
 app_is_running() {
 	command -v pgrep >/dev/null 2>&1 || return 0
 
@@ -87,13 +69,7 @@ app_is_running() {
 	fi
 }
 
-# fetch_app downloads the app's zip and checks it against the release's checksums-app.txt, then
-# unpacks it into $scratch/app. It sets app_ready to "no" when the release has no app, which only
-# a 404 for checksums-app.txt means: any other failure (a network fault, a 5xx) is an error, so a
-# transient fault is not reported as a statement about the release. curl -f cannot tell these
-# apart, so the status is read from -w instead. The file names (Conn_darwin_universal.zip,
-# checksums-app.txt, Conn.app/Contents/MacOS/conn-app) are those scripts/build-app.sh writes, and
-# internal/installscript fails when the two disagree.
+# Only a 404 for checksums-app.txt means no app; curl -f cannot tell it, so -w gives the status.
 fetch_app() {
 	app_zip=Conn_darwin_universal.zip
 	app_ready=no
@@ -135,9 +111,7 @@ fetch_app() {
 	app_ready=yes
 }
 
-# place_app puts $scratch/app/Conn.app at $1/Conn.app. The new bundle is copied next to its
-# place first, so that the last step is a rename inside one folder: a failure never leaves a
-# half-written Conn.app, and the old one is put back if the new one cannot be moved in.
+# The new bundle is copied next to its place first, so the last step is a rename in one folder.
 place_app() {
 	app_dir=$1
 	staged=$app_dir/.Conn.app.new.$$
@@ -158,8 +132,6 @@ place_app() {
 
 	if ! mv "$staged" "$app_dir/Conn.app"; then
 		rm -rf "$staged"
-		# With no old app there is nothing to put back. The old one is left where it is when it
-		# cannot be put back, so that it is not lost.
 		[ -e "$old" ] || fail "could not move the app into $app_dir"
 		mv "$old" "$app_dir/Conn.app" ||
 			fail "could not move the app into $app_dir, and the old one could not be put back: it is at $old"
@@ -198,7 +170,6 @@ main() {
 	*) fail "'$tag' is not a release tag (they look like v1.2.3)" ;;
 	esac
 
-	# The app is for macOS only, and it is asked for unless --cli-only.
 	want_app=no
 	if [ "$os" = darwin ]; then
 		if [ "$cli_only" = no ]; then
@@ -207,7 +178,6 @@ main() {
 	fi
 
 	if [ "$want_app" = yes ]; then
-		# HOME is needed for the app's folder only when the app is installed.
 		app_dir=${CONN_INSTALL_APP_DIR:-${HOME:?HOME is not set: set CONN_INSTALL_APP_DIR}/Applications}
 		app_is_running
 	fi

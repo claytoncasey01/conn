@@ -13,7 +13,6 @@ const g = globalThis as unknown as Record<string, unknown>
 const saved = { had: Object.hasOwn(g, 'document'), value: g.document }
 const stops: (() => void)[] = []
 afterEach(() => {
-  // a test that threw must not leave an effect held for the next one
   for (const s of stops.splice(0)) s()
   if (saved.had) g.document = saved.value
   else delete g.document
@@ -79,10 +78,8 @@ function rig(opts: { reduced?: boolean; hidden?: boolean } = {}) {
     env,
     stats,
     pending: () => pending.size,
-    // the queued frame callbacks, held by a caller that outlives a stop
     queued: () => [...pending.values()],
     docListeners: () => docListeners,
-    // advance the clock and run the queued frame, if any
     frame(ms: number) {
       clock += ms
       const run = [...pending.entries()]
@@ -92,7 +89,6 @@ function rig(opts: { reduced?: boolean; hidden?: boolean } = {}) {
   }
 }
 
-// a mount whose stop the afterEach also calls, so a failing assertion cannot leave the effect claimed
 function mountOf(m: Mount, r: ReturnType<typeof rig>, options: EffectOptions = {}) {
   const stop = m(r.root, options, tokens, r.env)
   stops.push(stop)
@@ -128,7 +124,6 @@ for (const [label, m] of MODULES) {
     assert.equal(r.rawRoot.children.length, 1)
     first()
     assert.equal(r.rawRoot.children.length, 0)
-    // released: a new mount draws again
     mountOf(m.mount, r)
     assert.equal(r.rawRoot.children.length, 1)
   })
@@ -140,7 +135,6 @@ for (const [label, m] of MODULES) {
     mountOf(m.mount, r)
     first()
     assert.equal(r.rawRoot.children.length, 1)
-    // still held: a third mount does not stack on the second
     mountOf(m.mount, r)
     assert.equal(r.rawRoot.children.length, 1)
   })
@@ -259,7 +253,6 @@ test('flicker: amount is capped at .06 and hz at 8, even when the options ask fo
   let draws = 0
   let max = 0
   let last = el.style.opacity
-  // one second of 60 Hz frames
   for (let i = 0; i < 60; i++) {
     r.frame(1000 / 60)
     if (el.style.opacity !== last) draws++
@@ -293,7 +286,6 @@ test('flicker: a negative amount is lifted to 0', () => {
   assert.equal(Number(el.style.opacity), 0)
 })
 
-// Without the clamp a non-positive hz reaches createLoop, where fps <= 0 falls back to 30 fps: the clamp is what holds it near 1 a second
 for (const hz of [-5, 0]) {
   test(`flicker: hz ${hz} is lifted to 1, so it steps about once a second`, () => {
     const r = rig()
@@ -301,7 +293,6 @@ for (const hz of [-5, 0]) {
     const el = r.rawRoot.children[0]
     let draws = 0
     let last = el.style.opacity
-    // one second of 60 Hz frames
     for (let i = 0; i < 60; i++) {
       r.frame(1000 / 60)
       if (el.style.opacity !== last) draws++
@@ -374,8 +365,6 @@ test('the three together: each one is capped on its own, whatever the options as
   assert.ok(Number(r.rawRoot.children[2].style.opacity) <= 0.06)
 })
 
-// ---- the tube (round 3): options on the existing effects, and roll. Flash safety: nothing here brightens or darkens the page by
-// more than a few percent, and nothing that moves steps faster than a slow drift; the caps hold whatever a theme asks.
 const pos = (el: { style: unknown }) => (el.style as Record<string, string>).backgroundPosition ?? ''
 
 test('scanlines: crawl drifts the lines down on a frame loop, and is still by default, under reduced motion and on a hidden tab', () => {
@@ -389,7 +378,6 @@ test('scanlines: crawl drifts the lines down on a frame loop, and is still by de
   assert.notEqual(pos(el), a, 'the lines moved')
   assert.match(pos(el), /^0 \d+(\.\d+)?px/)
   stop()
-  // each mount below must really draw: the effect is one at a time, so the one before is stopped first
   const still = rig({ reduced: true })
   const stopStill = mountOf(scanlines.mount, still, { crawl: 2.4 })
   assert.equal(still.rawRoot.children.length, 1, 'reduced motion still draws the lines')
@@ -445,7 +433,6 @@ test('roll: a soft band of the theme\'s light drifts down the screen, capped at 
   r.frame(1000)
   const b = pos(el)
   assert.notEqual(a, b)
-  // a pass takes at least 3 s whatever the theme asks: in one second the band moves at most a third of its way
   const y = (p: string) => Number(/^0 (-?[\d.]+)%$/.exec(p)![1])
   assert.ok(Math.abs(y(b) - y(a)) <= (185.7 / 3) + 0.01, `${a} -> ${b}`)
 })

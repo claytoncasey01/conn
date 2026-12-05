@@ -1,5 +1,4 @@
-// Package app is Conn's server put together: the data folder's lock, the settings, every tab
-// and the HTTP server over them, for `conn serve` and any other program that runs a Conn.
+// Package app puts Conn's server together: the lock, the settings, the tabs and the HTTP server.
 package app
 
 import (
@@ -34,9 +33,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/themes"
 )
 
-// seedDry seeds the dry settings into a temp folder when a dry switch is on and there is no
-// settings.json (see dryseed), and answers the configuration the run goes on with (every module
-// dry in a seeded run) and what removes the seed when the server stops.
 func seedDry(cfg config.Config, store *settings.Store, stderr io.Writer) (config.Config, func()) {
 	decision := dryseed.Decide(dryseed.FactsOf(cfg, store))
 	if !decision.Seed {
@@ -54,8 +50,6 @@ func seedDry(cfg config.Config, store *settings.Store, stderr io.Writer) (config
 		return cfg, func() {}
 	}
 
-	// Held for this run only: a save from the Settings page goes there too, and nothing is
-	// written into the data folder.
 	store.Reload(dir)
 
 	if why := dryseed.Seed(cfg.Dry, dir, store); why != "" {
@@ -67,9 +61,6 @@ func seedDry(cfg config.Config, store *settings.Store, stderr io.Writer) (config
 	return cfg, func() { _ = os.RemoveAll(dir) }
 }
 
-// loadSettings reads settings.json once, at boot: a hand edit or a deletion takes a restart, and
-// a PUT replaces it in memory and on disk. A bad file is the defaults (setup), never a failed
-// boot; what could not be read is said here and on the Settings page.
 func loadSettings(dataDir string, logger *log.Logger, stderr io.Writer) *settings.Store {
 	store := settings.NewStore(logger)
 	store.Reload(dataDir)
@@ -81,14 +72,10 @@ func loadSettings(dataDir string, logger *log.Logger, stderr io.Writer) *setting
 	return store
 }
 
-// newHandler builds the server and everything it reads, and starts the session list, which runs
-// until ctx ends. Every session a module starts is recorded through the hosted sessions' recorder
-// under that module as its owner; the hostedLife it returns resumes them at launch.
 func newHandler(
 	ctx context.Context, cfg config.Config, store *settings.Store, logger *log.Logger,
 	bundle fs.FS, host *pty.Host,
 ) (*server.Server, hostedLife) {
-	// Read before the modules run, so none has changed its store yet.
 	stores := readLaunchStores(cfg.DataDir)
 	reader := origin.NewReader()
 	opener := newOpener(cfg, store, host)
@@ -144,8 +131,6 @@ func newHandler(
 	}
 }
 
-// ownedOpeners are each module's opener: the settings' opener, with each session it starts
-// inside Conn recorded under the module as its owner.
 type ownedOpeners struct {
 	work, reviews, myPrs, history launch.Opener
 }
@@ -159,38 +144,28 @@ func ownedOpenersOf(recorder *hosted.Recorder, opener launch.Opener) ownedOpener
 	}
 }
 
-// tabParts are what the tabs beside the session list are made of: each module's sessions open
-// through its own of openers.
 type tabParts struct {
-	cfg     config.Config
-	store   *settings.Store
-	reader  *origin.Reader
-	logger  *log.Logger
-	host    *pty.Host
-	live    *sessions.Loop
-	openers ownedOpeners
-	// settled is when the launch finished resuming its last quit's sessions, and recorded
-	// whether its record named a session in a folder (resumeSettle).
+	cfg      config.Config
+	store    *settings.Store
+	reader   *origin.Reader
+	logger   *log.Logger
+	host     *pty.Host
+	live     *sessions.Loop
+	openers  ownedOpeners
 	settled  func() (float64, bool)
 	recorded func(folder string) bool
 }
 
-// newTabs makes Open work, Reviews and My PRs into running, starts them, and is the parts Reviews
-// was made from.
 func newTabs(ctx context.Context, made tabParts, running *tabs) reviewsParts {
 	cfg, store, live := made.cfg, made.store, made.live
 	runner := claude.Runner{Bin: cfg.ClaudeBin}
 	statuses := newStatuses(store, runner)
-	// Open work makes the runs folder at boot, even while it is off.
 	running.work = newWork(ctx, workParts{
 		cfg: cfg, store: store, reader: made.reader, runner: runner, statuses: statuses,
 		logger: made.logger, myPrRepos: func() []string { return running.myPrs.Repos() },
 		open: made.openers.work, host: made.host,
 	}, live)
 
-	// My PRs and Reviews poll GitHub as the same account: they share its hourly budget and a
-	// rate limit that either runs into. Reviews places an old record against the repos Conn has
-	// seen, My PRs' rows among them.
 	parts := reviewsParts{
 		cfg: cfg, store: store, reader: made.reader, statuses: statuses, budget: ghbudget.New(),
 		runner: runner, logger: made.logger,
@@ -206,14 +181,12 @@ func newTabs(ctx context.Context, made tabParts, running *tabs) reviewsParts {
 	return parts
 }
 
-// tabs are the parts of the server that tick beside the session list.
 type tabs struct {
 	reviews *reviews.Reviews
 	myPrs   *myprs.MyPrs
 	work    *openwork.Work
 }
 
-// newSettingsAPI is /api/settings over the store, the statuses and the repos Conn has seen.
 func newSettingsAPI(ctx context.Context, parts reviewsParts, live *sessions.Loop,
 	archived *historyParts, myPrRepos func() []string,
 ) *settingsapi.API {
@@ -234,20 +207,12 @@ func newSettingsAPI(ctx context.Context, parts reviewsParts, live *sessions.Loop
 	})
 }
 
-// startTabs has every settings save reach the snapshot and the tabs, and starts the session list
-// and the tabs, which run until ctx ends.
 func startTabs(ctx context.Context, store *settings.Store, live *sessions.Loop, running tabs) {
 	reviewsTab, myPrsTab := running.reviews, running.myPrs
-	// A change in Settings reaches Open work's next call: turned off, nothing Atlassian is
-	// running; other projects, no old list.
+
 	store.OnChange(func(settings.Settings) { running.work.SettingsChanged() })
-	// The snapshot is cached by version: a change of the allowlist must reach the page (the
-	// first-launch redirect) at once. A saved allowlist, source or channel reaches Reviews at
-	// once too (and the first allowlist migrates an old reviews.json).
 	store.OnChange(func(settings.Settings) { live.Bump() })
 	store.OnChange(func(settings.Settings) { reviewsTab.SettingsChanged() })
-	// A change of the allowlist or a switch reaches My PRs at once: a removed repo's PRs leave
-	// the list, and a poll runs for an added one.
 	store.OnChange(func(settings.Settings) { myPrsTab.SettingsChanged() })
 
 	go live.Run(ctx)
@@ -256,8 +221,6 @@ func startTabs(ctx context.Context, store *settings.Store, live *sessions.Loop, 
 	go running.work.Run(ctx)
 }
 
-// newStatuses are the module statuses: read from memory, filled by helper runs and by a CHECK
-// press, the only thing that runs a probe.
 func newStatuses(store *settings.Store, runner claude.Runner) *modules.Statuses {
 	return modules.NewStatuses(modules.Deps{
 		Enabled: func(name string) bool { return store.Get().Switch(name) },
@@ -270,7 +233,6 @@ func newStatuses(store *settings.Store, runner claude.Runner) *modules.Statuses 
 	})
 }
 
-// liveIDsOf answers the ids of the live sessions, read when it is called.
 func liveIDsOf(live *sessions.Loop) func(ctx context.Context) map[string]bool {
 	return func(ctx context.Context) map[string]bool {
 		ids := map[string]bool{}
@@ -282,7 +244,6 @@ func liveIDsOf(live *sessions.Loop) func(ctx context.Context) map[string]bool {
 	}
 }
 
-// liveFolders are the live sessions' folders, for the Settings page's repo suggestions.
 func liveFolders(ctx context.Context, live *sessions.Loop) func() []string {
 	return func() []string {
 		live := live.LiveSessions(ctx)
@@ -296,13 +257,10 @@ func liveFolders(ctx context.Context, live *sessions.Loop) func() []string {
 	}
 }
 
-// newThemes are the themes library and the gallery API over it.
 func newThemes(cfg config.Config, logger *log.Logger) (*themes.Library, *gallery.API) {
 	builtin := themes.Embedded(conn.Themes())
 	now := func() int64 { return time.Now().UnixMilli() }
 
-	// The gallery's deps are read per call (the built-in ids and Default), so nothing is fetched
-	// at boot, and with CONN_THEME_INDEX off the API answers before it calls any of them.
 	themesGallery := gallery.New(gallery.Deps{
 		Transport: nil, Now: now, Builtin: builtin, User: cfg.ThemesUser, Repo: cfg.ThemeIndex,
 		Timeout: 0, Files: nil,

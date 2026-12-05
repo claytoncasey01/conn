@@ -1,8 +1,5 @@
 package reviews_test
 
-// A post whose failure leaves unclear whether GitHub took the review is never pressed again on a
-// guess: it is held until a poll has read the PR and my reviews of it say.
-
 import (
 	"context"
 	"errors"
@@ -14,39 +11,28 @@ import (
 )
 
 const (
-	// uTookURL is where the check finds the review the unclear post left.
-	uTookURL = "https://github.com/acme/widgets/pull/7#pullrequestreview-9"
-	// uOtherCommit is a commit other than the one the draft reviewed.
+	uTookURL     = "https://github.com/acme/widgets/pull/7#pullrequestreview-9"
 	uOtherCommit = "fedcba9876543210fedcba9876543210fedcba98"
-	// uSentMin is when, in minutes after the launch, the post is sent.
-	uSentMin = 2
+	uSentMin     = 2
 )
 
-// errCheckFailed is the check's read of my reviews failing.
 var errCheckFailed = errors.New("gh: connection reset")
 
-// uMine is one review of mine on commit, submitted minutes after the launch.
 func uMine(commit string, minutes float64) []reviews.PostedReview {
 	return []reviews.PostedReview{{
 		Commit: commit, SubmittedAt: worldT0 + minutes*minuteMs, URL: uTookURL,
 	}}
 }
 
-// uRow is one failed post, the press again before a poll, the poll's check, and the press
-// after it.
 type uRow struct {
-	postErr error
-	mine    []reviews.PostedReview
-	mineErr error
-	// wantBefore and wantAfter are the answers to the press before the poll and after it.
+	postErr    error
+	mine       []reviews.PostedReview
+	mineErr    error
 	wantBefore string
 	wantAfter  string
-	// wantChecks is how often the check read my reviews.
 	wantChecks int
-	// wantPosts is how many reviews reached GitHub in all.
-	wantPosts int
-	// wantURL is the URL the draft holds at the end ("" for none).
-	wantURL string
+	wantPosts  int
+	wantURL    string
 }
 
 func uBusy(why string) string { return `{"error":"` + why + `"}` }
@@ -122,7 +108,6 @@ func TestAnUnclearFailureIsCheckedBeforeAnotherPost(t *testing.T) {
 	}
 }
 
-// uPress is Post review pressed again, answering want.
 func uPress(t *testing.T, run *bHarness, when, want string) {
 	t.Helper()
 
@@ -132,7 +117,6 @@ func uPress(t *testing.T, run *bHarness, when, want string) {
 	}
 }
 
-// uSettled checks what reached GitHub and what the draft holds at the end.
 func uSettled(t *testing.T, run *bHarness, row uRow) {
 	t.Helper()
 
@@ -157,14 +141,11 @@ func uSettled(t *testing.T, run *bHarness, row uRow) {
 		t.Errorf("url %q", url)
 	}
 
-	// A post recorded, by the check or by a press after it, keeps the verdict it was sent as.
 	if row.wantURL != "" && textValue(draft.PostedVerdict) != reviews.VerdictComment {
 		t.Errorf("posted as %q", textValue(draft.PostedVerdict))
 	}
 }
 
-// TestAPollDuringAPostDoesNotSetItAside: my review landing while the post is out is the post
-// itself, so the draft ends posted, not set aside as reviewed by hand.
 func TestAPollDuringAPostDoesNotSetItAside(t *testing.T) {
 	t.Parallel()
 
@@ -200,8 +181,6 @@ func TestAPollDuringAPostDoesNotSetItAside(t *testing.T) {
 	}
 }
 
-// TestGhMyReviews: the check reads my newest submitted reviews of one PR, with the PR and the
-// login as variables, and calls nothing for a login or repo that is not safe.
 func TestGhMyReviews(t *testing.T) {
 	t.Parallel()
 
@@ -268,17 +247,14 @@ func TestGhMyReviews(t *testing.T) {
 	}
 }
 
-// uLookupRow is one read of my reviews of a PR: what GitHub answers, and what it comes to.
 type uLookupRow struct {
 	repo, login, answer string
 	wantErr             error
-	// wantUnread is that the answer did not say what my reviews are: an error, never none.
-	wantUnread bool
-	wantFound  int
-	wantCalls  int
+	wantUnread          bool
+	wantFound           int
+	wantCalls           int
 }
 
-// uLookupError checks a read's error: it is row's, or an answer that did not read.
 func uLookupError(t *testing.T, err error, row uLookupRow) {
 	t.Helper()
 

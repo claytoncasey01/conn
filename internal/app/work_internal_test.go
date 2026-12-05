@@ -12,7 +12,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// gitClone is a folder whose git config names a GitHub origin, as far as origin can tell.
 func gitClone(t *testing.T, folder, url string) {
 	t.Helper()
 
@@ -70,8 +69,7 @@ func TestOpenWorkFindsASessionByNameOrFolderAndByFolderAloneWithNoName(t *testin
 
 	rows := []struct {
 		name, lookUp, cwd string
-		// want is the session id found, "" for none.
-		want string
+		want              string
 	}{
 		{"by name", "PROJ-1", "/nowhere", "s-70"},
 		{"by folder", "PROJ-9", "/work/gadgets-proj-1", "s-71"},

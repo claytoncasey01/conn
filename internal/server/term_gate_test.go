@@ -11,18 +11,13 @@ import (
 	"github.com/claytoncasey01/conn/internal/server"
 )
 
-// The terminal route's contract with the page: the subprotocol it asks for, which the server
-// echoes, and the prefix of the second one, which carries the secret and is never echoed.
 const (
 	terminalProtocol = "conn.term.v1"
 	keyProtocol      = "conn.key."
 	protocolHeader   = "Sec-WebSocket-Protocol"
-	// sessionText is a well-formed session id the gate tests ask for.
-	sessionText = "0123456789abcdef0123456789abcdef"
+	sessionText      = "0123456789abcdef0123456789abcdef"
 )
 
-// upgradeRequest is a browser's WebSocket handshake for the terminal of sessionText, from the
-// server's own page, with the secret where the page puts it.
 func upgradeRequest(t *testing.T, made secret.Secret) *http.Request {
 	t.Helper()
 
@@ -39,7 +34,6 @@ func upgradeRequest(t *testing.T, made secret.Secret) *http.Request {
 	return request
 }
 
-// terminalKnock is one change to the page's handshake, and what the gate must answer.
 type terminalKnock struct {
 	name   string
 	change func(request *http.Request, made, other secret.Secret)
@@ -171,8 +165,6 @@ func terminalKnocksKey() []terminalKnock {
 	}
 }
 
-// terminalKnocksElsewhere carry the secret in the protocol to where it proves nothing: a request
-// that is not a WebSocket handshake, or a path that is not the terminal route.
 func terminalKnocksElsewhere() []terminalKnock {
 	return []terminalKnock{
 		{"no upgrade header", func(r *http.Request, _, _ secret.Secret) {
@@ -211,15 +203,11 @@ func terminalKnocksElsewhere() []terminalKnock {
 	}
 }
 
-// setEscapedPath makes the request's path the one escaped, as a client could send it.
 func setEscapedPath(request *http.Request, escaped string) {
 	request.URL.RawPath = escaped
 	request.URL.Path = strings.ReplaceAll(strings.ReplaceAll(escaped, "%2F", "/"), "%72", "r")
 }
 
-// TestTheTerminalHandshakeNeedsTheSecretInItsProtocol runs every way a handshake can come to the
-// terminal route through the gate ServeHTTP uses: only the page's own, with the secret in the
-// subprotocol, reaches the handler, and the secret in the protocol proves nothing anywhere else.
 func TestTheTerminalHandshakeNeedsTheSecretInItsProtocol(t *testing.T) {
 	t.Parallel()
 
@@ -270,7 +258,6 @@ func TestTheTerminalHandshakeNeedsTheSecretInItsProtocol(t *testing.T) {
 	}
 }
 
-// A plain request to the terminal route, not a handshake, still goes by the bearer rule.
 func TestTheTerminalRouteTakesTheBearerOutsideAHandshake(t *testing.T) {
 	t.Parallel()
 

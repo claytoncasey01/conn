@@ -14,11 +14,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
-// newOpener is where the modules' sessions start, as the settings say at each start: on a
-// terminal host holds, in the terminal app the settings name (cmux or Rex), or as a line to
-// paste. A hosted session starts from this process's environment, which is the login shell's (the
-// desktop app loads it at launch, and conn serve runs in one); the host takes Conn's own
-// variables out of it.
 func newOpener(cfg config.Config, store *settings.Store, host *pty.Host) launch.Opener {
 	return launch.New(launch.Deps{
 		Sessions: func() settings.Sessions { return store.Get().Sessions },

@@ -15,8 +15,6 @@ const CSS = `/api/themes/x/theme.css?v=${SHA}`
 const FONTS = 'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap'
 
 test('FALLBACK_ID is the built-in that always exists, and today the first-run default is the same theme', () => {
-  // FALLBACK_ID is what reconcile and the loader fall back to: it must be a theme that is always listed, never a setting.
-  // A deliberate change of DEFAULT_ID (a first run on another built-in) must update the second line on purpose.
   assert.equal(FALLBACK_ID, 'default')
   assert.equal(DEFAULT_ID, FALLBACK_ID)
 })
@@ -55,7 +53,6 @@ test('readChoice drops an accent whose hue, chroma or name is not usable', () =>
     { name: 'X', hue: '200', chroma: 0.1 }, { name: 'X', hue: 200, chroma: null }, { name: 'X', hue: 200 },
     { name: 5, hue: 200, chroma: 0.1 }, { name: 'x'.repeat(200), hue: 200, chroma: 0.1 }, 'teal', [], 7,
   ]) assert.equal(read(bad), null, JSON.stringify(bad))
-  // JSON has no NaN or Infinity; a huge exponent parses to Infinity
   const s = fake({ [KEYS.choice]: '{"id":"default","mode":"system","accent":{"name":"X","hue":1e999,"chroma":0.1}}' })
   assert.equal(readChoice(s).accent, null)
 })
@@ -101,7 +98,6 @@ test('readCache keeps a valid stylesheet with its address and a fonts href, and 
   assert.deepEqual(readCache(s, 'x'), { ...entry, cssUrl: CSS, sheet: 'a{}', fontsUrl: FONTS })
   const old = fake({ [KEYS.css('x')]: JSON.stringify({ css: entry.css, attrs: entry.attrs, only: null }) })
   assert.deepEqual(readCache(old, 'x'), entry)
-  // an address cached before the text was kept (the stylesheet used to be a link) is dropped: it needs the secret now
   const linked = fake({ [KEYS.css('x')]: JSON.stringify({ ...entry, cssUrl: CSS }) })
   assert.deepEqual(readCache(linked, 'x'), entry)
 })
@@ -129,9 +125,7 @@ test('readCache drops a hostile or malformed href but keeps the tokens (today\'s
     'https://fonts.googleapis.com/css2?family=Evil+Font:wght@400&display=swap', FONTS + 'x', `https://fonts.googleapis.com/css2?family=${'A'.repeat(5000)}:wght@400&display=swap`,
   ]
   for (const h of hostileFonts) assert.deepEqual(got({ fontsUrl: h }), entry, String(h).slice(0, 60))
-  // a well-formed href for ANOTHER theme's stylesheet is as bad as a malformed one
   assert.deepEqual(got({ cssUrl: `/api/themes/y/theme.css?v=${SHA}`, sheet: 'a{}' }), entry)
-  // each field stands alone: a bad one never takes the good one down with it
   assert.deepEqual(got({ cssUrl: '//evil.com/x.css', sheet: 'a{}', fontsUrl: FONTS }), { ...entry, fontsUrl: FONTS })
   assert.deepEqual(got({ cssUrl: CSS, sheet: 'a{}', fontsUrl: 'javascript:1' }), { ...entry, cssUrl: CSS, sheet: 'a{}' })
 })
@@ -165,7 +159,6 @@ test('withPin: the pin overrides the stored choice key by key, and no pin is the
   assert.deepEqual(withPin(defaults, { id: 'matrix' }), { ...defaults, id: 'matrix' })
   assert.deepEqual(withPin(defaults, { mode: 'dark' }), { ...defaults, mode: 'dark' })
   assert.deepEqual(withPin(defaults, { id: 'matrix', mode: 'dark' }), { ...defaults, id: 'matrix', mode: 'dark' })
-  // the stored choice is not touched
   assert.equal(defaults.id, DEFAULT_ID)
 })
 

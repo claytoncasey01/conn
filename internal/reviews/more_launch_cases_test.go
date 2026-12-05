@@ -9,10 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
-// The rest of the launch tests, on the rig in more_launch_test.go.
-
-// TestDLaunchKeepsAQuotedPathWhole: a path with a space and a single quote reaches git and open
-// as one intact argument.
 func TestDLaunchKeepsAQuotedPathWhole(t *testing.T) {
 	t.Parallel()
 
@@ -44,7 +40,6 @@ func TestDLaunchKeepsAQuotedPathWhole(t *testing.T) {
 	}
 }
 
-// TestDLaunchWorktreeIsThePRsOwnFolder: whatever the clone's folder is called.
 func TestDLaunchWorktreeIsThePRsOwnFolder(t *testing.T) {
 	t.Parallel()
 
@@ -61,9 +56,6 @@ func TestDLaunchWorktreeIsThePRsOwnFolder(t *testing.T) {
 		[]string{"-C", "/work/code/checkout-2/", "fetch", "origin", "release/1.2"}, "")
 }
 
-// TestDLaunchRefusesHostileInputsBeforeAnyCall: a hostile ref, number, name, repo, model, sha,
-// clone or data folder makes zero calls. (The numbers 1.5, '12abc' and NaN cannot be an int64;
-// the route test sends them as JSON.)
 func TestDLaunchRefusesHostileInputsBeforeAnyCall(t *testing.T) {
 	t.Parallel()
 
@@ -117,7 +109,6 @@ func TestDLaunchRefusesHostileInputsBeforeAnyCall(t *testing.T) {
 	}
 }
 
-// TestDLaunchGitFailureIsTheFirstStderrLine: and cmux is never opened, nothing written.
 func TestDLaunchGitFailureIsTheFirstStderrLine(t *testing.T) {
 	t.Parallel()
 
@@ -159,7 +150,6 @@ func TestDLaunchGitFailureIsTheFirstStderrLine(t *testing.T) {
 	}
 }
 
-// TestDLaunchGoesOnWhenTheExcludeLookupFails: the exclude file is best effort.
 func TestDLaunchGoesOnWhenTheExcludeLookupFails(t *testing.T) {
 	t.Parallel()
 
@@ -199,7 +189,6 @@ func TestDLaunchCarriesWhatTheOpenerSaid(t *testing.T) {
 	}
 }
 
-// TestDLaunchCmuxFailureGivesTheManualCommand: the worktree is left, nothing is removed.
 func TestDLaunchCmuxFailureGivesTheManualCommand(t *testing.T) {
 	t.Parallel()
 
@@ -228,7 +217,6 @@ func TestDLaunchCmuxFailureGivesTheManualCommand(t *testing.T) {
 	}
 }
 
-// TestDLaunchPromptIsInTheFileOnly: the sha and the prompt's text never reach the command.
 func TestDLaunchPromptIsInTheFileOnly(t *testing.T) {
 	t.Parallel()
 

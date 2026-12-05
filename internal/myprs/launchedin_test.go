@@ -12,7 +12,6 @@ const (
 	launchedModel    = "opus"
 )
 
-// selfLaunch is a self-review round of launchedName in launchedWorktree that still runs.
 func selfLaunch() *myprs.Launch {
 	return &myprs.Launch{
 		At: 1, Model: launchedModel, Name: launchedName, Worktree: launchedWorktree,
@@ -28,7 +27,6 @@ func selfFile(launch *myprs.Launch) *myprs.File {
 	return file
 }
 
-// A launch resumes a self-review only as My PRs launched it, on the model it launched with.
 func TestLaunchedIn(t *testing.T) {
 	t.Parallel()
 

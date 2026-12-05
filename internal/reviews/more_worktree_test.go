@@ -8,11 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// The clone of a worktree, real and within, on folders made as git makes them: the worktree's
-// .git is a pointer file, and the gitdir's commondir leads back to <clone>/.git.
-
-// dWorktreeOf makes a clone folder with a gitdir for one worktree, and the worktree with pointer
-// as its .git file; commondir is written when not nil. It answers the clone and the worktree.
 func dWorktreeOf(t *testing.T, pointer func(gitDir string) string, commondir *string) (
 	string, string,
 ) {
@@ -37,8 +32,6 @@ func dWorktreeOf(t *testing.T, pointer func(gitDir string) string, commondir *st
 	return clone, worktree
 }
 
-// TestDWorktreeCloneFollowsThePointer: the clone a worktree was made from, or "" when the
-// folder is not such a worktree.
 func TestDWorktreeCloneFollowsThePointer(t *testing.T) {
 	t.Parallel()
 
@@ -88,7 +81,6 @@ func TestDWorktreeCloneFollowsThePointer(t *testing.T) {
 	}
 }
 
-// TestDWorktreeCloneOfAFolderGitDirIsNone: a clone's own .git folder is no pointer.
 func TestDWorktreeCloneOfAFolderGitDirIsNone(t *testing.T) {
 	t.Parallel()
 
@@ -99,8 +91,6 @@ func TestDWorktreeCloneOfAFolderGitDirIsNone(t *testing.T) {
 	}
 }
 
-// TestDRealResolvesLinksAndKeepsTheMissingTail: links are followed; a part that does not exist
-// is kept as written after the deepest part that does.
 func TestDRealResolvesLinksAndKeepsTheMissingTail(t *testing.T) {
 	t.Parallel()
 
@@ -127,7 +117,6 @@ func TestDRealResolvesLinksAndKeepsTheMissingTail(t *testing.T) {
 	}
 }
 
-// TestDWithinIsTheFolderOrBelowIt: never a sibling that shares its name's start.
 func TestDWithinIsTheFolderOrBelowIt(t *testing.T) {
 	t.Parallel()
 

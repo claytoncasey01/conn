@@ -1,10 +1,8 @@
-// The filter chips that would show nothing (count 0) are dimmed, never disabled, and an inactive control may be quiet, but not
-// unreadable: their text keeps 3:1 in every look, also over the rain behind the page (its near-white glyph head under the backing).
-// The backing exists only while an effect is mounted behind the page, so a theme without one is drawn exactly as it was.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { composite, contrast, parseColor, type Rgba } from '../src/lib/theme/color.ts'
+import { HEAD as RAIN_HEAD } from '../src/effects/rain.ts'
 import { CHIP_BACKING, CHIP_DIM } from '../src/lib/chipStyle.ts'
 import { looks, mixOklab, type Look } from './looks.ts'
 
@@ -16,21 +14,16 @@ const color = (l: Look, slot: string): Rgba => {
 }
 const bgOf = (l: Look) => composite(color(l, 'bg'), BLACK)
 
-// The brightest thing the rain draws is its column head, a fixed colour that is not a token: read from the effect itself
-const rainSrc = readFileSync(new URL('../src/effects/rain.ts', import.meta.url), 'utf8')
-const HEAD = parseColor(rainSrc.match(/const HEAD = '([^']+)'/)?.[1] ?? '')
+const HEAD = parseColor(RAIN_HEAD)
 assert.ok(HEAD, 'rain.ts names its head colour')
 
-// What a chip's text is read against: the plain page (no backing: no effect is mounted), or the backing over a rain head, opaque
 const surfaces = (l: Look): Rgba[] => [bgOf(l), composite({ ...color(l, 'bg'), a: CHIP_BACKING }, { ...HEAD, a: 1 })]
 
-// the text of an off chip is mu; of a selected chip, role-lead 30% into bright (FilterBar's textColor)
 const TEXTS: Record<string, (l: Look) => Rgba> = {
   off: (l) => color(l, 'mu'),
   selected: (l) => mixOklab(color(l, 'role-lead'), 30, color(l, 'bright')),
 }
 
-/** The lowest ratio of a dimmed chip's text at `alpha`, on the backing, over each thing that can be behind it */
 export function dimmedFloor(l: Look, text: (l: Look) => Rgba, alpha: number): number {
   return Math.min(...surfaces(l).map((surface) => contrast({ ...text(l), a: alpha }, surface)))
 }
@@ -61,12 +54,9 @@ test('FilterBar takes the dimming and the backing from chipStyle.ts, and the bac
   const bar = readFileSync(new URL('../src/lib/FilterBar.svelte', import.meta.url), 'utf8')
   assert.match(bar, /import \{ CHIP_BACKING, CHIP_DIM \} from '\.\/chipStyle\.ts'/)
   assert.doesNotMatch(bar, /dim \? 0\.45/)
-  // the colour is a variable on the bar; every chip-like button (chips, SHOW ALL, CLEAR) paints --chip-fill, which is transparent
-  // until the rule below sets it, so a theme without a canvas behind the page is drawn as it was (an unset fill must not become the UA grey)
   assert.match(bar, /class="chipbar" role="toolbar"[^>]*style="--chip-back: \{BACKING\};/)
   assert.equal(bar.match(/background-color: var\(--chip-fill, transparent\)/g)?.length, 3)
   assert.doesNotMatch(bar, /background-color: \{BACKING\}|background: transparent/)
-  // the effects layer behind the page holds a canvas only while one is mounted (the host drops it when effects are off or reduced)
   const layer = readFileSync(new URL('../src/effects/browser.ts', import.meta.url), 'utf8').match(/export const LAYER_ID = '([^']+)'/)?.[1]
   assert.ok(layer, 'browser.ts names the layer')
   assert.match(bar, new RegExp(`:global\\(html:has\\(#${layer} canvas\\)\\) \\.chipbar \\{\\s*--chip-fill: var\\(--chip-back\\);`))

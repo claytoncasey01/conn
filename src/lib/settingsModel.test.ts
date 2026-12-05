@@ -26,7 +26,6 @@ import {
   type ReposSettings,
 } from './settingsModel.ts'
 
-// One table for the grammar: the same cases the server's parsePattern is held to (testdata/answers/repomatch.json)
 const GOOD: [string, string][] = [
   ['acme/widgets', 'acme/widgets'],
   ['acme/*', 'acme/*'],
@@ -164,7 +163,6 @@ test('saving the clones sends the saved patterns, never an unsaved edit of them'
   const out = saveClones(SAVED, ['acme/infra', 'jane/widgets'], { 'acme/infra': ' /w/infra2 ', 'jane/widgets': '/w/widgets' }, '/w2')
   assert.deepEqual(out.allow, ['acme/*', 'jane/widgets'])
   assert.equal(out.cloneRoot, '/w2')
-  // a repo that has no row keeps its saved folder; a row's draft replaces it, trimmed
   assert.deepEqual(out.clones, { 'jane/old': '/w/old', 'acme/infra': '/w/infra2', 'jane/widgets': '/w/widgets' })
 })
 
@@ -194,8 +192,6 @@ test('howText says where a clone was found', () => {
   assert.equal(howText('something else'), '')
 })
 
-// The page mirrors the server's grammar so it can say "no" while the person types; the server stays the judge. Both are held to
-// one table here (the server's answers are in testdata/answers/repomatch.json).
 const PATTERN_CASES = [
   ...GOOD.map(([raw]) => raw),
   ...BAD,
@@ -219,7 +215,6 @@ test('covered agrees with the server\'s allowed() for every repo against several
 })
 
 test('after a row is removed, focus goes to the row that took its place, else the one before, else nowhere (the add box)', () => {
-  // `left` is how many rows remain, `at` the index the removed row had
   assert.equal(nextFocusIndex(3, 0), 0)
   assert.equal(nextFocusIndex(3, 1), 1)
   assert.equal(nextFocusIndex(2, 2), 1)

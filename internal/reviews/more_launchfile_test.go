@@ -12,9 +12,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// The launch file: writeLaunchFile on a temp folder, and the name tests the recorded answers do
-// not hold (the one-to-one sweep, the name pattern, the folder).
-
 func dMode(t *testing.T, path string) fs.FileMode {
 	t.Helper()
 
@@ -45,7 +42,6 @@ func dMust(t *testing.T, err error) {
 	}
 }
 
-// dLoose writes a file open to others (0644 whatever the umask).
 func dLoose(t *testing.T, path, content string) {
 	t.Helper()
 
@@ -53,8 +49,6 @@ func dLoose(t *testing.T, path, content string) {
 	dMust(t, os.Chmod(path, 0o644))
 }
 
-// TestDWriteLaunchFileMakesAPrivateFile: a new file with its folder, and an existing one that was
-// open to others, end up 0600 with the new text.
 func TestDWriteLaunchFileMakesAPrivateFile(t *testing.T) {
 	t.Parallel()
 
@@ -82,8 +76,6 @@ func TestDWriteLaunchFileMakesAPrivateFile(t *testing.T) {
 	}
 }
 
-// TestDWriteLaunchFileReplacesALink: a link left at the path, live or dangling, is replaced by a
-// file; what it pointed at is never written.
 func TestDWriteLaunchFileReplacesALink(t *testing.T) {
 	t.Parallel()
 
@@ -123,7 +115,6 @@ func TestDWriteLaunchFileReplacesALink(t *testing.T) {
 	}
 }
 
-// TestDWriteLaunchFileWritesASharedFileInPlace: the clone's exclude keeps its mode and its link.
 func TestDWriteLaunchFileWritesASharedFileInPlace(t *testing.T) {
 	t.Parallel()
 
@@ -161,8 +152,6 @@ func TestDWriteLaunchFileWritesASharedFileInPlace(t *testing.T) {
 
 func dNames() reviews.Names { return reviews.Names{Pattern: dConfig().ReviewNamePattern} }
 
-// TestDReviewNamesAreOneToOne: no two (owner, repo, number, launch) share a name, whatever dashes,
-// dots and digits they hold, and every name matches the pattern.
 func TestDReviewNamesAreOneToOne(t *testing.T) {
 	t.Parallel()
 
@@ -219,8 +208,6 @@ func dName5(t *testing.T, repo string, number int64, previous int) string {
 	return name
 }
 
-// TestDReviewNamePatternIsSyntactic: the new names and the old pr-<n> ones, nothing a shell would
-// read.
 func TestDReviewNamePatternIsSyntactic(t *testing.T) {
 	t.Parallel()
 
@@ -247,7 +234,6 @@ func TestDReviewNamePatternIsSyntactic(t *testing.T) {
 	}
 }
 
-// TestDReviewFolderIsTheFirstLaunchsName: so folders are one-to-one too.
 func TestDReviewFolderIsTheFirstLaunchsName(t *testing.T) {
 	t.Parallel()
 

@@ -9,13 +9,10 @@ import (
 	"strconv"
 )
 
-// maxEnvironmentBytes bounds a process's environment as read: past it, it is not read.
 const maxEnvironmentBytes = 4 << 20
 
-// errEnvironmentTooLarge is an environment past maxEnvironmentBytes.
 var errEnvironmentTooLarge = errors.New("the environment is too large to read")
 
-// environOf is a process's environment from /proc/<pid>/environ.
 func environOf(pid int) ([]string, error) {
 	file, err := os.Open("/proc/" + strconv.Itoa(pid) + "/environ")
 	if err != nil {

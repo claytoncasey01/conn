@@ -12,8 +12,6 @@ var (
 	errNoLimit   = errors.New("no descriptor limit")
 )
 
-// Where /dev/fd cannot be listed (a Linux without /proc), the sweep walks the descriptor numbers
-// up to the process's limit instead; it refuses the spawn only when it cannot learn even that.
 func TestTheSweepFallsBackToAWalkAndFailsClosedWithout(t *testing.T) {
 	t.Parallel()
 
@@ -49,7 +47,6 @@ func TestTheSweepFallsBackToAWalkAndFailsClosedWithout(t *testing.T) {
 	}
 }
 
-// The walk covers every number below the limit, the limit itself capped at maxDescriptorsSwept.
 func TestTheWalkStopsAtTheCappedLimit(t *testing.T) {
 	t.Parallel()
 

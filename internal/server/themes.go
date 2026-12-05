@@ -8,8 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/themes"
 )
 
-// themes answers /api/themes (the list) and /api/themes/<id>/theme.css. Every route takes GET
-// only, a path that names nothing included.
 func (s *Server) themes(w http.ResponseWriter, r *http.Request, route themes.Route) {
 	if r.Method != http.MethodGet {
 		sendJSON(w, http.StatusMethodNotAllowed, errorBody{Error: textMethod})
@@ -44,8 +42,6 @@ func (s *Server) themes(w http.ResponseWriter, r *http.Request, route themes.Rou
 	sendJSON(w, http.StatusNotFound, errorBody{Error: textNotFound})
 }
 
-// gallery answers /api/gallery: 404 for a path that names nothing, 405 for the wrong method,
-// then for an install or an uninstall the header guard and the body.
 func (s *Server) gallery(w http.ResponseWriter, r *http.Request, route gallery.RouteKind) {
 	if route == gallery.RouteNone {
 		sendJSON(w, http.StatusNotFound, errorBody{Error: textNotFound})
@@ -68,8 +64,7 @@ func (s *Server) gallery(w http.ResponseWriter, r *http.Request, route gallery.R
 		return
 	}
 
-	// Install writes files and fetches from GitHub, uninstall deletes a folder. A custom header
-	// forces a CORS preflight, so no page that is not Conn's can ask.
+	// A custom header forces a CORS preflight, so no page that is not Conn's can ask.
 	if r.Header.Get("X-Conn") != "1" {
 		sendJSON(w, http.StatusForbidden, errorBody{Error: textForbidden})
 

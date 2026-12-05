@@ -10,14 +10,12 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// aCallCounts are how many logins, searches, reads, scans and DM scans there were.
 func aCallCounts(fakes *world) []int {
 	got := fakes.snapshotCalls()
 
 	return []int{got.login, got.list, len(got.fetch), len(got.scan), len(got.dm)}
 }
 
-// aFileVersion is the version reviews.json has on disk.
 func aFileVersion(t *testing.T, path string) any {
 	t.Helper()
 
@@ -41,8 +39,6 @@ func aFileVersion(t *testing.T, path string) any {
 	return version
 }
 
-// In setup nothing is called at all: no gh, no scan, no DM scan, the file is not read, and
-// the tab says why.
 func TestInSetupNothingIsCalled(t *testing.T) {
 	t.Parallel()
 
@@ -70,7 +66,6 @@ func TestInSetupNothingIsCalled(t *testing.T) {
 		aFileVersion(t, fakes.file), float64(1))
 	aEqual(t, "start", aStart(t, tab, worldRepo, "7", aSonnet).Code, 409)
 
-	// The end of setup: the old file is migrated at once, and the next tick polls.
 	fakes.setSettings(settingsOf(settingsOpts{}))
 	tab.SettingsChanged()
 	aEqual(t, "version after", aFileVersion(t, fakes.file), float64(2))
@@ -85,8 +80,6 @@ func TestInSetupNothingIsCalled(t *testing.T) {
 	aEqual(t, "rows after", aNumbers(view(t, tab).Rows), []int64{7})
 }
 
-// GitHub off: no gh call and no scan of any kind, the tab says so, and turning it on polls
-// at once without a restart.
 func TestGitHubOffCallsNothing(t *testing.T) {
 	t.Parallel()
 
@@ -105,7 +98,6 @@ func TestGitHubOffCallsNothing(t *testing.T) {
 	aEqual(t, "logins, searches, scans and DM scans",
 		[]int{counts[0], counts[1], counts[3], counts[4]}, []int{0, 0, 0, 0})
 
-	// A REFRESH has nothing to wait for.
 	seq := aRefresh(t, tab)
 	aEqual(t, "refresh done", view(t, tab).Refresh.Done, seq)
 
@@ -115,7 +107,6 @@ func TestGitHubOffCallsNothing(t *testing.T) {
 	aEqual(t, "polls", fakes.snapshotCalls().list, 1)
 	aEqual(t, "enabled after", view(t, tab).Enabled, true)
 
-	// And off again: the rows go at once, and nothing more is called.
 	fakes.setSettings(settingsOf(settingsOpts{github: new(false)}))
 	aEqual(t, "rows off", len(view(t, tab).Rows), 0)
 	fakes.advance(pollMs * 3)
@@ -123,8 +114,6 @@ func TestGitHubOffCallsNothing(t *testing.T) {
 	aEqual(t, "polls off", fakes.snapshotCalls().list, 1)
 }
 
-// Slack off: no channel scan and no DM scan, "Requests me" still lists; Slack on with no
-// channel scans no channel; the DM switch alone runs only the DM scan.
 func TestSlackSwitchesDecideTheScans(t *testing.T) {
 	t.Parallel()
 
@@ -158,8 +147,6 @@ func TestSlackSwitchesDecideTheScans(t *testing.T) {
 	}
 }
 
-// One scan run reads every chosen channel, each from its own cursor, and the prompt is
-// given only the allowed repos.
 func TestOneScanReadsEveryChannelFromItsCursor(t *testing.T) {
 	t.Parallel()
 
@@ -179,10 +166,8 @@ func TestOneScanReadsEveryChannelFromItsCursor(t *testing.T) {
 		{Name: aCodeReview, SinceTS: nil}, {Name: aShipIt, SinceTS: nil},
 	})
 	aEqual(t, "allow", scans[0].Allow, []string{"acme/*"})
-	// Each cursor is the later of its newest post and the run's start less the overlap.
 	aEqual(t, "cursors", js.Stringify(reviews.LoadFile(fakes.file).Cursors),
 		`{"#code-review":"`+reviews.MsTS(aMinutes(-15))+`","#ship-it":"1799999100.000100"}`)
-	// The earliest post is the PR's link, and it remembers its channel.
 	aEqual(t, "channel", aText(aEntry(t, fakes, keyOf(7)).Slack.Channel), aCodeReview)
 
 	fakes.advance(10 * minuteMs)
@@ -194,14 +179,11 @@ func TestOneScanReadsEveryChannelFromItsCursor(t *testing.T) {
 	aEqual(t, "ship-it since", aSince(second, aShipIt), "1799999100.000100")
 }
 
-// A channel taken off the list no longer counts: its post stops listing the PR, and no
-// thread of it is read.
 func TestChannelOffTheListNoLongerCounts(t *testing.T) {
 	t.Parallel()
 
 	tab, fakes := setup(t, setupOpts{open: []*reviews.PR{aNumbered(7)}, discovery: true})
 
-	// No request: the post is what lists it.
 	fakes.with(func(fakes *world) { fakes.scanResult = aPosts(aPost(7, aTS)) })
 	tickAndSettle(tab)
 	aEqual(t, "rows", aNumbers(view(t, tab).Rows), []int64{7})
@@ -212,8 +194,6 @@ func TestChannelOffTheListNoLongerCounts(t *testing.T) {
 	aEqual(t, "rows back", aNumbers(view(t, tab).Rows), []int64{7})
 }
 
-// A repo taken off the list: its rows go at once, its records are neither read nor pruned,
-// and adding it back shows them again.
 func TestRepoOffTheListIsNeitherReadNorPruned(t *testing.T) {
 	t.Parallel()
 
@@ -233,7 +213,6 @@ func TestRepoOffTheListIsNeitherReadNorPruned(t *testing.T) {
 	before := fakes.snapshotCalls()
 	fakes.with(func(fakes *world) { fakes.open = []*reviews.PR{aRequested(3, aTools)} })
 
-	// Weeks pass: acme/widgets#7 is neither read nor forgotten.
 	for range 3 {
 		fakes.advance(7 * 86_400_000)
 		tickAndSettle(tab)
@@ -262,8 +241,6 @@ func TestRepoOffTheListIsNeitherReadNorPruned(t *testing.T) {
 	aRepoBack(t, tab, fakes)
 }
 
-// aRepoBack is the end of TestRepoOffTheListIsNeitherReadNorPruned: back on the list, the PR is
-// read by number again (GitHub no longer asks me), and listed again.
 func aRepoBack(t *testing.T, tab *reviews.Reviews, fakes *world) {
 	t.Helper()
 

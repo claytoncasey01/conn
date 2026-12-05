@@ -8,7 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// A new session starts on the advisor its start chose, else on the one Settings saved.
 func TestANewSessionStartsTheAdvisorItChoseElseTheSaved(t *testing.T) {
 	t.Parallel()
 

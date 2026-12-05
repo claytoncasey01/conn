@@ -1,14 +1,4 @@
-// Package dryseed is the dry seed of every dry switch (CONN_MYPRS_DRY, CONN_REVIEWS_DRY,
-// CONN_WORK_DRY) on a data folder that has no settings.json, so a dry UI is not stuck in setup.
-// The server writes it into a temp folder it then reads the settings from, never into the data
-// folder. It allows `acme/*` and turns on only the modules of the switches that are on, so a
-// module whose own switch is off makes no real call and writes nothing: GitHub only with
-// CONN_MYPRS_DRY or CONN_REVIEWS_DRY (every module runs dry in any seeded run), "Requests me"
-// only with CONN_REVIEWS_DRY, Slack never, Atlassian only with CONN_WORK_DRY, which also points
-// the default repository (acme/widgets) and a second one (acme/gadgets) at stand-in clones made in
-// that folder: a folder whose git config names that repo as origin and whose origin/HEAD names
-// main, so the real clone and default-branch lookups run and no git process is needed. Nothing
-// here is real.
+// Package dryseed is the dry seed of every dry switch on a data folder with no settings.json.
 package dryseed
 
 import (
@@ -29,20 +19,12 @@ const (
 
 // Facts are what the seed decision is made on.
 type Facts struct {
-	// Dry is that a dry switch is on.
-	Dry bool
-	// SeedFlag is CONN_DRY_SEED: "0" turns the seed off (a test's own no-file boot).
-	SeedFlag string
-	// Setup is that there is no allowlist.
-	Setup bool
-	// HasFile is that a settings.json is already in the data folder.
-	HasFile bool
-	// DataEnv is the CONN_DATA the process was started with: "" means the default folder,
-	// which is the real one.
-	DataEnv string
-	// DataDir is the data folder in use.
-	DataDir string
-	// DefaultDataDir is the real data folder: where Conn keeps its data when CONN_DATA is unset.
+	Dry            bool
+	SeedFlag       string
+	Setup          bool
+	HasFile        bool
+	DataEnv        string
+	DataDir        string
 	DefaultDataDir string
 }
 
@@ -52,8 +34,7 @@ type Decision struct {
 	Why  string
 }
 
-// Decide is whether to seed. It never seeds an unset CONN_DATA or the real data folder
-// (~/.config/conn), however it is reached.
+// Decide is whether to seed; it never seeds an unset CONN_DATA or the real data folder.
 func Decide(facts Facts) Decision {
 	if !facts.Dry {
 		return Decision{Seed: false, Why: ""}
@@ -122,8 +103,6 @@ func update(holder Holder, name, body string) string {
 	return result.Error
 }
 
-// cloneRepos are the repositories seedWork makes stand-in clones of, with the folder each is in.
-// The first is the default repository.
 func cloneRepos() [][2]string {
 	return [][2]string{
 		{"acme/widgets", "dry-clone"},
@@ -131,8 +110,6 @@ func cloneRepos() [][2]string {
 	}
 }
 
-// makeClone makes the stand-in clone of repo in dir/name and returns its folder. What went wrong
-// is the second result, or "".
 func makeClone(dir, name, repo string) (string, string) {
 	clone := filepath.Join(dir, name)
 	refs := filepath.Join(clone, ".git", "refs", "remotes", "origin")
@@ -155,7 +132,6 @@ func makeClone(dir, name, repo string) (string, string) {
 	return clone, ""
 }
 
-// seedWork makes the stand-in clones and points Open work at them. What went wrong, or "".
 func seedWork(dir string, holder Holder) string {
 	clones := js.NewObject()
 
@@ -178,10 +154,7 @@ func seedWork(dir string, holder Holder) string {
 		`{"enabled":true,"jira":{"projects":["PROJ"],"buildRepo":"acme/widgets"}}`)
 }
 
-// Seed writes the seed for the switches that are on, through holder, into the folder it reads
-// from: the allowlist, and only the modules those switches fake (Open work's clone and Atlassian
-// with Work; GitHub with MyPrs or Reviews; "Requests me" with Reviews). Every other module is
-// off. What went wrong, or "".
+// Seed writes the seed for the switches that are on, through holder.
 func Seed(flags config.Dry, dir string, holder Holder) string {
 	if flags.Work {
 		if why := seedWork(dir, holder); why != "" {
@@ -209,6 +182,5 @@ func Seed(flags config.Dry, dir string, holder Holder) string {
 		`,"allOpen":false}`)
 }
 
-// SeededDry is the dry switches in a seeded run: every module runs dry, whichever switches are
-// on and whatever is turned on later from its Settings page.
+// SeededDry is the dry switches of a seeded run: every module runs dry.
 func SeededDry() config.Dry { return config.Dry{MyPrs: true, Reviews: true, Work: true} }

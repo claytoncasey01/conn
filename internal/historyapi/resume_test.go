@@ -20,8 +20,6 @@ import (
 
 const resumedID = "0f8fad5b-d9cb-469f-a165-70867728950e"
 
-// resumeRig is an archive holding one ended session in folder, and an API whose opener records
-// the specs it is given and answers opened.
 type resumeRig struct {
 	api    *historyapi.API
 	specs  []pty.Spec
@@ -92,9 +90,6 @@ func (r *resumeRig) resume(t *testing.T) historyapi.Reply {
 	return reply
 }
 
-// TestAResumeStartsClaudeOnItsConversationInItsFolder: the archived session's folder is the
-// spec's folder (a hostile name included, never an argument), its name is reduced to a safe
-// word, and the arguments are golden.
 func TestAResumeStartsClaudeOnItsConversationInItsFolder(t *testing.T) {
 	t.Parallel()
 
@@ -149,8 +144,6 @@ func TestAResumeStartsClaudeOnItsConversationInItsFolder(t *testing.T) {
 	}
 }
 
-// TestAResumeThatDidNotStartGivesTheLineToPaste: a session set to open as a command (or one
-// that failed to start) answers ok:false with the opener's words and the line to paste.
 func TestAResumeThatDidNotStartGivesTheLineToPaste(t *testing.T) {
 	t.Parallel()
 

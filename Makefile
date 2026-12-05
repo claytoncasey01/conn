@@ -1,4 +1,3 @@
-# The Go build carries the page bundle, so the UI is built first.
 .PHONY: all ui build test lint fmt check serve dev clean
 
 all: build
@@ -13,16 +12,13 @@ ui: node_modules
 build: ui
 	go build -o bin/conn ./cmd/conn
 
-# Go tests run with the race detector, in random order.
 test: ui
 	bun run test
 	go test -race -shuffle=on ./...
 
-# golangci-lint with every linter on (.golangci.yml).
 lint: ui
 	golangci-lint run ./...
 
-# gofumpt and goimports.
 fmt:
 	golangci-lint fmt ./...
 

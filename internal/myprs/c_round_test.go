@@ -16,24 +16,16 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// The round and replying rigs: a listed PR with recorded launches, the newest round 2 at T0 - H
-// from head old, armed, whose worktree is cCloneWorktree.
-
 const (
-	cMinuteMs = 60_000
-	// cCloneWorktree is the worktree of every launch the round rig records.
+	cMinuteMs      = 60_000
 	cCloneWorktree = "/data/myprs/org-repo-7/self-repo-7"
-	// cRepliesPath is that worktree's replies file.
-	cRepliesPath = cCloneWorktree + "/.conn/replies.json"
-	cRepo        = "org/repo"
-	cNumber      = 7.0
-	cWaitMax     = 5 * time.Second
-	cWaitStep    = time.Millisecond
+	cRepliesPath   = cCloneWorktree + "/.conn/replies.json"
+	cRepo          = "org/repo"
+	cNumber        = 7.0
+	cWaitMax       = 5 * time.Second
+	cWaitStep      = time.Millisecond
 )
 
-// cRoundOpts are round()'s options: edits of the PR, of the newest launch and of each extra
-// (older) launch, the session live for the newest launch ("" none), its replies file's mtime,
-// and an edit of the dependencies before My PRs is made.
 type cRoundOpts struct {
 	pull    []func(pull *myprs.PR)
 	launch  []func(launch *myprs.Launch)
@@ -43,7 +35,6 @@ type cRoundOpts struct {
 	deps    func(deps *myprs.Deps)
 }
 
-// cRound is a round(): the world, My PRs over it, its file and the PR it lists now.
 type cRound struct {
 	t     *testing.T
 	world *World
@@ -52,31 +43,26 @@ type cRound struct {
 	cur   *myprs.PR
 }
 
-// cAt is value as a *float64 (an untyped constant would make new give an *int).
 func cAt(value float64) *float64 { return new(value) }
 
 func cSession(name, cwd, status string) sessions.LiveSession {
 	return sessions.LiveSession{Name: name, Cwd: cwd, Status: status, SessionID: "s1", PID: 1}
 }
 
-// cHead is a PR edit setting the head sha.
 func cHead(sha string) func(pull *myprs.PR) {
 	return func(pull *myprs.PR) { pull.HeadSha = sha }
 }
 
-// cReviewed is a PR edit: Greptile reviewed sha a minute after T0.
 func cReviewed(sha string) func(pull *myprs.PR) {
 	return func(pull *myprs.PR) {
 		pull.Reviews = []myprs.Review{{By: greptileBot, Sha: sha, At: worldT0 + cMinuteMs}}
 	}
 }
 
-// cBotThread is a PR edit: one open thread by the finding bot.
 func cBotThread(pull *myprs.PR) {
 	pull.Threads = []myprs.Thread{thread(func(one *myprs.Thread) { one.By = findingBot })}
 }
 
-// cAskedNew is a launch edit: disarmed, it asked for head new at T0.
 func cAskedNew(launch *myprs.Launch) {
 	launch.Armed = false
 	launch.AskedSha = new("new")
@@ -104,7 +90,6 @@ func cLaunchOf(at float64, name string, round float64) *myprs.Launch {
 	}
 }
 
-// cSeed writes the file round() starts from.
 func cSeed(t *testing.T, path string, opts cRoundOpts) {
 	t.Helper()
 
@@ -137,7 +122,6 @@ func cSave(t *testing.T, path string, file *myprs.File) {
 	}
 }
 
-// cNewRound is round(o): nothing is polled yet.
 func cNewRound(t *testing.T, opts cRoundOpts) *cRound {
 	t.Helper()
 
@@ -167,7 +151,6 @@ func cNewRound(t *testing.T, opts cRoundOpts) *cRound {
 	}
 }
 
-// cReadyRound is readyRound(o): the head new was asked for at T0 and Greptile reviewed it.
 func cReadyRound(t *testing.T, opts cRoundOpts) *cRound {
 	t.Helper()
 
@@ -177,14 +160,12 @@ func cReadyRound(t *testing.T, opts cRoundOpts) *cRound {
 	return cNewRound(t, opts)
 }
 
-// poll moves the clock on and runs a poll, waiting for all it started.
 func (r *cRound) poll(advanceMs float64) {
 	r.world.Advance(advanceMs)
 	r.myPrs.Refresh()
 	tick(r.myPrs)
 }
 
-// setPR makes the list answer pull from now on.
 func (r *cRound) setPR(pull *myprs.PR) {
 	r.cur = pull
 	r.world.SetList(pull)
@@ -204,7 +185,6 @@ func (r *cRound) setSessions(live ...sessions.LiveSession) {
 
 func (r *cRound) setDraft(result myprs.DraftResult) { cSetDraft(r.world, result) }
 
-// cSetDraft makes every Slack draft of world answer result.
 func cSetDraft(world *World, result myprs.DraftResult) {
 	world.Change(func(w *World) {
 		w.DraftResult = func() myprs.DraftResult { return result }
@@ -221,7 +201,6 @@ func (r *cRound) asks() []Ask {
 
 func (r *cRound) drafts() []DraftCall { return cDrafts(r.world) }
 
-// cDrafts are the Slack drafts world was asked for.
 func cDrafts(world *World) []DraftCall {
 	var drafts []DraftCall
 
@@ -238,7 +217,6 @@ func (r *cRound) readCalls() []string {
 	return calls
 }
 
-// entry is the saved record of org/repo#7.
 func (r *cRound) entry() *myprs.Entry { return cEntryOf(r.t, r.file) }
 
 func cEntryOf(t *testing.T, path string) *myprs.Entry {
@@ -258,7 +236,6 @@ func (r *cRound) savedDraft() *myprs.SlackDraft { return r.entry().Draft }
 
 func (r *cRound) proposals() []*myprs.Proposal { return r.entry().Proposals }
 
-// editFile changes the saved file (My PRs must have settled).
 func (r *cRound) editFile(edit func(entry *myprs.Entry)) {
 	file := myprs.LoadFile(r.file)
 	entry, _ := file.PRs.Get(myprs.EntryKey(cRepo, cNumber))
@@ -281,7 +258,6 @@ func (r *cRound) start() *js.Object {
 	return r.myPrs.Start(context.Background(), cRepo, cNumber, "sonnet", nil).Body
 }
 
-// cRestart is a new poller (a new world listing prs) on path.
 func cRestart(t *testing.T, path string, prs ...*myprs.PR) (*World, *myprs.MyPrs) {
 	t.Helper()
 
@@ -290,7 +266,6 @@ func cRestart(t *testing.T, path string, prs ...*myprs.PR) (*World, *myprs.MyPrs
 	return world, myprs.New(context.Background(), world.Deps(path))
 }
 
-// cSame fails when got and want differ, showing both as JSON.
 func cSame(t *testing.T, what string, got, want any) {
 	t.Helper()
 
@@ -314,7 +289,6 @@ func cExists(path string) bool {
 	return err == nil
 }
 
-// cWaitFor waits, bounded, until done is true.
 func cWaitFor(t *testing.T, what string, done func() bool) {
 	t.Helper()
 
@@ -328,15 +302,11 @@ func cWaitFor(t *testing.T, what string, done func() bool) {
 	}
 }
 
-// ---- replying() ----
-
-// cReplyEntry is one entry of a replies file.
 type cReplyEntry struct {
 	ThreadID string `json:"threadId"`
 	Text     string `json:"text"`
 }
 
-// cBody is a replies file listing entries.
 func cBody(entries ...cReplyEntry) string {
 	data, err := json.Marshal(struct {
 		Threads []cReplyEntry `json:"threads"`
@@ -348,7 +318,6 @@ func cBody(entries ...cReplyEntry) string {
 	return string(data)
 }
 
-// cProp is a stored proposal.
 func cProp(threadID, text, state string, launchAt float64) *myprs.Proposal {
 	return &myprs.Proposal{
 		ThreadID: threadID, Text: text, State: state, Error: nil, LaunchAt: launchAt,
@@ -356,12 +325,10 @@ func cProp(threadID, text, state string, launchAt float64) *myprs.Proposal {
 	}
 }
 
-// cProposed is cProp of the newest launch of round(), proposed.
 func cProposed(threadID, text string) *myprs.Proposal {
 	return cProp(threadID, text, "proposed", worldT0-hourMs)
 }
 
-// cThreads is a PR edit: open threads with these ids.
 func cThreads(ids ...string) func(pull *myprs.PR) {
 	return func(pull *myprs.PR) {
 		pull.Threads = []myprs.Thread{}
@@ -371,8 +338,6 @@ func cThreads(ids ...string) func(pull *myprs.PR) {
 	}
 }
 
-// cReplyOpts are replying()'s options. file nil is the default body (t1 fixed); noFile is no
-// replies file at all; at nil is T0.
 type cReplyOpts struct {
 	threads   []string
 	file      *string
@@ -384,7 +349,6 @@ type cReplyOpts struct {
 	extra     []func(launch *myprs.Launch)
 }
 
-// cReplying is replying(o).
 func cReplying(t *testing.T, opts cReplyOpts) *cRound {
 	t.Helper()
 
@@ -421,7 +385,6 @@ func cReplying(t *testing.T, opts cReplyOpts) *cRound {
 	return round
 }
 
-// cOrderedWrites are GitHub writes that record replies and resolves in one ordered list.
 type cOrderedWrites struct {
 	mu     *sync.Mutex
 	writes *[]string
@@ -447,8 +410,6 @@ func (x cOrderedWrites) ResolveThread(_ context.Context, threadID string) error 
 	return nil
 }
 
-// threadSide is the thread rig: the fresh read answers an open thread of PR 7, and the
-// writes are recorded in order; read them with the answer.
 func (r *cRound) threadSide() func() []string {
 	guard := &sync.Mutex{}
 	writes := &[]string{}

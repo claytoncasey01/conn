@@ -17,10 +17,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// The recorded answers in testdata/answers/openwork/pure.json.gz: ticket keys, the JQL, the move
-// steps, the site file, the sprint reads and the moves with every helper run's options and
-// outcome.
-
 func answers(t *testing.T) *js.Object {
 	t.Helper()
 
@@ -77,7 +73,6 @@ func cases(t *testing.T, section string) []any {
 
 func settingsOf(raw any) settings.Settings { return settings.Parse(raw, true) }
 
-// same compares two values as JSON text, key order included.
 func same(t *testing.T, label string, got, want any) {
 	t.Helper()
 
@@ -182,7 +177,6 @@ func TestSiteMatchesTheRecordedAnswers(t *testing.T) {
 	}
 }
 
-// optsOf is a helper run's options as the recorder wrote them.
 func optsOf(opts claude.Opts) *js.Object {
 	out := js.NewObject()
 	out.Set("name", opts.Name)

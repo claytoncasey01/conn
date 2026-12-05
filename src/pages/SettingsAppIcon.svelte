@@ -1,7 +1,4 @@
 <script lang="ts">
-  // App icon: the Dock icon of Conn.app, shown only inside the app (appIcon.svelte.ts). Match theme follows the theme, its
-  // variant and accent; Classic is the bundle's icon; each other choice pins one theme's look. Each is shown as the icon it
-  // would make, drawn by the same code that draws the one sent. Finder and Launchpad keep the bundle's icon.
   import { appIcon, chooseIcon, specFor, svgUrl } from '../lib/appIcon.svelte.ts'
   import { iconChoiceText, pinnable, type IconChoice } from '../lib/theme/appIcon.ts'
   import { theme } from '../lib/theme/theme.svelte.ts'
@@ -33,7 +30,6 @@
 {/if}
 
 <style>
-  /* Tokens only, so the block reads in every theme */
   h2 {
     margin: 0 0 4px;
     font-size: 15px;
@@ -89,7 +85,7 @@
     outline: 2px solid var(--ac);
     outline-offset: 2px;
   }
-  /* The radio stays in the page for the keyboard and screen readers; the tile shows which is picked */
+  /* The radio stays for the keyboard and screen readers; the tile shows which is picked */
   input {
     position: absolute;
     opacity: 0;

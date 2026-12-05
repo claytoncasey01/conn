@@ -15,7 +15,6 @@ import (
 
 var errProbe = errors.New("timed out after 60s\nstack line")
 
-// rig is a Statuses with switches, a clock and probes the test controls.
 type rig struct {
 	mu      sync.Mutex
 	on      map[string]bool
@@ -79,7 +78,6 @@ func (r *rig) clock() time.Time {
 	return r.now
 }
 
-// setSlack switches Slack on or off.
 func (r *rig) setSlack(on bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -339,7 +337,6 @@ func TestCheckOnAModuleThatIsOffMakesNoCall(t *testing.T) {
 	}
 }
 
-// waiting is a probe that answers detail once released.
 func waiting(release <-chan struct{}, detail string) modules.Probe {
 	return func(context.Context) (modules.ProbeResult, error) {
 		<-release

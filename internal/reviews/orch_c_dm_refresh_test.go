@@ -1,7 +1,5 @@
 package reviews_test
 
-// The DM scan's cursor, REFRESH and the DM scan, and the dry view's DM row.
-
 import (
 	"testing"
 
@@ -28,7 +26,6 @@ func TestOrchCOldDMCursorReadsBackOnlyTheFirstWindow(t *testing.T) {
 	cIs(t, "second since", cDMs(fakes)[1].since, reviews.MsTS(fakes.clock()-cWindowMs))
 	cIs(t, "a failure leaves the cursor", cText(reviews.LoadFile(fakes.file).DMCursorTS), old)
 
-	// A cursor inside the window reads from the cursor less 15 minutes.
 	fakes.with(func(state *world) { state.dmResult = cDMOnly() })
 	fakes.advance(cDMScanMs)
 	tickAndSettle(tab)
@@ -81,7 +78,6 @@ func TestOrchCRefreshMakesTheDMScanDueNow(t *testing.T) {
 	cIs(t, "DM scans after REFRESH", len(cDMs(fakes)), 2)
 }
 
-// cHeldDMs makes every DM scan wait at held, then find nothing.
 func cHeldDMs(fakes *world, held *gate) {
 	fakes.with(func(state *world) {
 		state.dmResult = func() ([]reviews.DMFind, error) {
@@ -92,7 +88,6 @@ func cHeldDMs(fakes *world, held *gate) {
 	})
 }
 
-// cPolledAt is whether the last poll finished at now.
 func cPolledAt(t *testing.T, tab *reviews.Reviews, now float64) func() bool {
 	t.Helper()
 
@@ -115,7 +110,6 @@ func TestOrchCRefreshWaitsForTheDMScanItStarted(t *testing.T) {
 	held := cGated(t)
 	cHeldDMs(fakes, held)
 	cRefresh(t, tab)
-	// A millisecond on, so the poll's end shows in lastPollAt.
 	fakes.advance(1)
 	tab.Tick()
 	held.reached(t)
@@ -139,7 +133,6 @@ func TestOrchCRefreshOfTheFirstPollWaitsForTheDMScanThatFollows(t *testing.T) {
 
 	cHeldDMs(fakes, held)
 	cRefresh(t, tab)
-	// The poll starts: no PR is known yet, so no DM scan starts in this tick.
 	tab.Tick()
 	tab.Settle()
 	cIs(t, "DM scans", len(cDMs(fakes)), 0)
@@ -191,12 +184,10 @@ func TestOrchCRefreshWhoseDMScanCanNoLongerStartIsLetGoNextTick(t *testing.T) {
 
 	tab, fakes := setup(t, setupOpts{})
 	cRefresh(t, tab)
-	// The poll starts: no PR is known yet.
 	tab.Tick()
 	tab.Settle()
 	cPressIs(t, tab, 0, "the DM scan is ready to start on the next tick")
 
-	// The dashboard closes between the poll and that tick.
 	fakes.with(func(state *world) { state.clients = false })
 
 	bumps := cBumps(fakes)
@@ -221,7 +212,6 @@ func TestOrchCFailingDMScanStillEndsTheRefresh(t *testing.T) {
 	cPressIs(t, tab, 1, "after a failed DM scan")
 }
 
-// cDryView is what the dry view's snapshot says, as the page reads it.
 type cDryView struct {
 	DMError *string       `json:"dmError"`
 	Rows    []reviews.Row `json:"rows"`

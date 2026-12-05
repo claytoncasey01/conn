@@ -1,17 +1,5 @@
 package reviews
 
-// What Conn itself remembers about reviews, in one small file: the Slack matches and the cursor
-// of each channel, per-PR scan schedules, one record per launch, and the PRs the scans found that
-// wait to be checked. Everything else is derived from GitHub, so the file can be rebuilt: losing
-// it must never hurt, and a bad one is read as empty, never an error.
-//
-// Version 2 keys every PR as `owner/repo#number` (lowercase), since a number alone is not unique
-// across repos. A version 1 file (keyed by number, from when Reviews read one repo) is migrated
-// once, when there is an allowlist to place its records against: the old file is copied to
-// `reviews.json.v1.bak` first (an older Conn reads any other version as empty, and its next save
-// would wipe the file), each record is re-keyed from its own evidence, and a record whose repo
-// cannot be known is kept in `legacy`, never shown and never deleted.
-
 import (
 	"errors"
 	"math"
@@ -23,19 +11,14 @@ import (
 	"github.com/claytoncasey01/conn/internal/repos"
 )
 
-// fileVersion is the version this Conn writes.
 const fileVersion = 2
 
 // Limits on what the file keeps.
 const (
-	// keepMs is how long a PR not open and untouched is kept; GitHub still knows it.
-	keepMs = 14 * 86_400_000
-	// foundKeepMs is how long a discovery not fetched is kept (the next scan finds it again if
-	// it is still asked for).
+	keepMs      = 14 * 86_400_000
 	foundKeepMs = 86_400_000
 	// MaxFound is the most discoveries kept waiting.
-	MaxFound = 300
-	// maxSafeInteger is Number.MAX_SAFE_INTEGER.
+	MaxFound       = 300
 	maxSafeInteger = 1<<53 - 1
 )
 
@@ -55,8 +38,7 @@ var (
 	errNotNumber = errors.New("not a PR number")
 )
 
-// SlackPost is the first post about a PR in a chosen channel; Channel is nil for a post kept
-// from before channels were chosen (it counts for any).
+// SlackPost is the first post about a PR in a chosen channel.
 type SlackPost struct {
 	TS        string  `json:"ts"`
 	Permalink string  `json:"permalink"`
@@ -73,23 +55,17 @@ type DMPost struct {
 
 // Launch is one REVIEW press.
 type Launch struct {
-	At       float64 `json:"at"`
-	Model    string  `json:"model"`
-	Name     string  `json:"name"`
-	HeadSha  string  `json:"headSha"`
-	Worktree string  `json:"worktree"`
-	// SessionID is Claude's session id, pinned once the session is seen.
-	SessionID *string  `json:"sessionId"`
-	ClosedAt  *float64 `json:"closedAt"`
-	// Clone is the clone the worktree was made from ("" for a launch from before this was
-	// recorded: its worktree's .git pointer says).
-	Clone string `json:"clone,omitempty"`
-	// Draft is the review the session wrote in its worktree's .conn/review.json, once read.
-	Draft *StoredDraft `json:"draft,omitempty"`
-	// DraftProblem is why the last write of that file could not be read; DraftProblemAt is that
-	// file's mtime (ms), so the same write is not read again. Both clear when a readable one is.
-	DraftProblem   []string `json:"draftProblem,omitempty"`
-	DraftProblemAt float64  `json:"draftProblemAt,omitempty"`
+	At             float64      `json:"at"`
+	Model          string       `json:"model"`
+	Name           string       `json:"name"`
+	HeadSha        string       `json:"headSha"`
+	Worktree       string       `json:"worktree"`
+	SessionID      *string      `json:"sessionId"`
+	ClosedAt       *float64     `json:"closedAt"`
+	Clone          string       `json:"clone,omitempty"`
+	Draft          *StoredDraft `json:"draft,omitempty"`
+	DraftProblem   []string     `json:"draftProblem,omitempty"`
+	DraftProblemAt float64      `json:"draftProblemAt,omitempty"`
 }
 
 // Why a stored draft is no longer the review to post.
@@ -100,31 +76,19 @@ const (
 	SetAsideNewer = "newer"
 )
 
-// StoredDraft is a draft as a launch keeps it: where its findings land on the diff, the file it
-// came from, whether it was posted, and whether it was set aside.
+// StoredDraft is a draft as a launch keeps it.
 type StoredDraft struct {
 	Draft
 
-	// Inline is, per finding, whether it lands on a line of the diff; nil when the diff could
-	// not be read, so every finding goes in the review's body.
-	Inline []bool `json:"inline"`
-	// DiffTries is how many reads of the diff failed for this write of the file (a read cut
-	// short by Conn stopping is not counted). It is kept so a restart does not start the tries
-	// over: the diff is read again only while it is under maxDiffTries.
-	DiffTries int `json:"diffTries,omitempty"`
-	// FileAt is the mtime (ms) of the file it was read from.
-	FileAt float64 `json:"fileAt"`
-	// PostedAt and URL are when the review was posted and where it is; nil until it is.
-	PostedAt *float64 `json:"postedAt"`
-	URL      *string  `json:"url"`
-	// PostedVerdict is the verdict the review was posted as (VerdictApprove or
-	// VerdictComment); nil until it is posted, and for a post recorded before Conn kept it.
+	Inline        []bool   `json:"inline"`
+	DiffTries     int      `json:"diffTries,omitempty"`
+	FileAt        float64  `json:"fileAt"`
+	PostedAt      *float64 `json:"postedAt"`
+	URL           *string  `json:"url"`
 	PostedVerdict *Verdict `json:"postedVerdict"`
-	// SetAside is SetAsideReviewed or SetAsideNewer; nil while the draft is live.
-	SetAside *string `json:"setAside"`
+	SetAside      *string  `json:"setAside"`
 }
 
-// liveDraft is whether a launch has a draft that was not set aside (posted or not).
 func liveDraft(launch *Launch) bool {
 	if launch.Draft == nil {
 		return false
@@ -146,36 +110,26 @@ type ThreadScan struct {
 	HeadSha string  `json:"headSha"`
 }
 
-// Ended is how a PR stopped being open, from its own fetch: merged, closed, or gone (GitHub no
-// longer finds it).
+// Ended is how a PR stopped being open: merged, closed or gone.
 type Ended struct {
 	How string  `json:"how"`
 	At  float64 `json:"at"`
 }
 
-// Entry is what the file keeps per PR: what Conn tracked, and when Slack was last asked about
-// it.
+// Entry is what the file keeps per PR.
 type Entry struct {
-	Slack *SlackPost `json:"slack"`
-	// SlackAskAt is when the author last asked again in the Slack thread.
-	SlackAskAt *float64 `json:"slackAskAt"`
-	DM         *DMPost  `json:"dm"`
-	// DMLastAt is when the last DM asking for a review was sent.
+	Slack       *SlackPost `json:"slack"`
+	SlackAskAt  *float64   `json:"slackAskAt"`
+	DM          *DMPost    `json:"dm"`
 	DMLastAt    *float64   `json:"dmLastAt"`
 	FirstSeenAt float64    `json:"firstSeenAt"`
 	Launches    []*Launch  `json:"launches"`
 	Scan        Scan       `json:"scan"`
 	ThreadScan  ThreadScan `json:"threadScan"`
-	// Requested is that the "Requests me" search has listed it (it stays so once GitHub drops
-	// the request after a review).
-	Requested bool `json:"requested"`
-	// Ended is set once the PR's own fetch says it is no longer open; cleared when a search or
-	// fetch finds it open again.
-	Ended *Ended `json:"ended"`
-	// SeenAt is when a search or a fetch last found it open.
-	SeenAt float64 `json:"seenAt"`
-	// PlacedAt is when the person placed this old record under a repo (Settings).
-	PlacedAt *float64 `json:"placedAt,omitempty"`
+	Requested   bool       `json:"requested"`
+	Ended       *Ended     `json:"ended"`
+	SeenAt      float64    `json:"seenAt"`
+	PlacedAt    *float64   `json:"placedAt,omitempty"`
 }
 
 // FoundSlack is a post a scan found.
@@ -185,16 +139,14 @@ type FoundSlack struct {
 	Channel   string `json:"channel"`
 }
 
-// FoundDM is the DMs a scan found about one PR: the earliest one's ts and link, the latest one's
-// ts.
+// FoundDM is the DMs a scan found about one PR.
 type FoundDM struct {
 	FirstTS   string `json:"firstTs"`
 	Permalink string `json:"permalink"`
 	LastTS    string `json:"lastTs"`
 }
 
-// Found is a PR a scan named that is not known yet: it is fetched ("exists, is open, repo
-// allowed") before it counts.
+// Found is a PR a scan named that is not known yet.
 type Found struct {
 	At    float64     `json:"at"`
 	Slack *FoundSlack `json:"slack"`
@@ -203,20 +155,12 @@ type Found struct {
 
 // File is reviews.json.
 type File struct {
-	Version int `json:"version"`
-	// Cursors are by channel (`#name`): the Slack ts of the newest post already read there.
-	Cursors *js.Map[string] `json:"cursors"`
-	// DMCursorTS is the Slack ts the DM scan has read up to (less its overlap); nil before the
-	// first one.
-	DMCursorTS *string `json:"dmCursorTs"`
-	// PRs are by key, `owner/repo#n` lowercase.
-	PRs *js.Map[*Entry] `json:"prs"`
-	// Found are by key: what the scans found and the fetches have not checked yet (at most
-	// MaxFound).
-	Found *js.Map[*Found] `json:"found"`
-	// Legacy are by old PR number: version 1 records whose repo could not be worked out. Kept,
-	// never shown, never fetched.
-	Legacy *js.Map[*Entry] `json:"legacy"`
+	Version    int             `json:"version"`
+	Cursors    *js.Map[string] `json:"cursors"`
+	DMCursorTS *string         `json:"dmCursorTs"`
+	PRs        *js.Map[*Entry] `json:"prs"`
+	Found      *js.Map[*Found] `json:"found"`
+	Legacy     *js.Map[*Entry] `json:"legacy"`
 }
 
 // EmptyFile is a file with nothing in it.
@@ -227,10 +171,7 @@ func EmptyFile() *File {
 	}
 }
 
-// ---- the key ----
-
-// PRKey is the key of a PR: `owner/repo#n`, lowercase. An error for a repo that is not
-// `owner/repo` or a number that is not a positive safe integer.
+// PRKey is the key of a PR: `owner/repo#n`, lowercase.
 func PRKey(repo string, number int64) (string, error) {
 	if !repos.IsName(repo) {
 		return "", errNotRepo
@@ -249,8 +190,7 @@ type KeyParts struct {
 	Number int64  `json:"number"`
 }
 
-// ParseKey is a key's repo and number, and false when it is not one (wrong shape, a bad repo, a
-// number that is not plain digits).
+// ParseKey is a key's repo and number, and false when it is not a key.
 func ParseKey(key string) (KeyParts, bool) {
 	match := keyShape.FindStringSubmatch(key)
 	if match == nil {
@@ -273,7 +213,6 @@ func ParseKey(key string) (KeyParts, bool) {
 	return KeyParts{Repo: match[1], Number: number}, true
 }
 
-// digitsNumber is Number(text) of plain digits, when that is a safe integer.
 func digitsNumber(text string) (int64, bool) {
 	value, err := strconv.ParseFloat(text, 64)
 	if err != nil {
@@ -295,8 +234,6 @@ func safeNumber(number int64) bool {
 	return number <= maxSafeInteger
 }
 
-// ---- reading ----
-
 func object(value any) *js.Object {
 	found, _ := value.(*js.Object)
 
@@ -313,7 +250,6 @@ func memberOf(value *js.Object, key string) any {
 	return found
 }
 
-// number is a finite number.
 func number(value any) (float64, bool) {
 	found, isNumber := value.(float64)
 	if !isNumber {
@@ -331,7 +267,6 @@ func number(value any) (float64, bool) {
 	return found, true
 }
 
-// numberOrNull reads a field that must be null or a finite number (absent is neither).
 func numberOrNull(value any, present bool) (*float64, bool) {
 	if !present {
 		return nil, false
@@ -428,7 +363,6 @@ func isModel(model string) bool {
 	return model == ModelOpus
 }
 
-// all is whether every check passed.
 func all(checks ...bool) bool {
 	for _, check := range checks {
 		if !check {
@@ -476,7 +410,6 @@ func asEnded(value any) *Ended {
 	return nil
 }
 
-// asSlack reads an entry's post: nil for null, false for a bad one (or none at all).
 func asSlack(value any, present bool) (*SlackPost, bool) {
 	if !present {
 		return nil, false
@@ -499,8 +432,6 @@ func asSlack(value any, present bool) (*SlackPost, bool) {
 		return nil, false
 	}
 
-	// A version 1 post has no channel: it came from the one channel Conn read then, so it counts
-	// for whichever channel is chosen.
 	var channel *string
 
 	name, _ := text(memberOf(raw, "channel"))
@@ -511,8 +442,6 @@ func asSlack(value any, present bool) (*SlackPost, bool) {
 	return &SlackPost{TS: stamp, Permalink: permalink, PostedAt: postedAt, Channel: channel}, true
 }
 
-// asDM reads an entry's DM: nil for null or absent (a file from before the DM scan), false for a
-// bad one.
 func asDM(value any) (*DMPost, bool) {
 	if value == nil {
 		return nil, true

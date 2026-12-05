@@ -6,12 +6,10 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// MarshalShown is an exported struct to embed.
 type MarshalShown struct {
 	A string `json:"a"`
 }
 
-// marshalInner is an unexported struct to embed.
 type marshalInner struct {
 	A string `json:"a"`
 	B int    `json:"b"`

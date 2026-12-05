@@ -7,8 +7,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// spend is one frame offered to a budget: after advancing the clock, size bytes of input (or a
-// resize), and whether it should be let through.
 type spend struct {
 	advance time.Duration
 	size    int
@@ -16,7 +14,6 @@ type spend struct {
 	resize  bool
 }
 
-// repeatSpend is count copies of one spend.
 func repeatSpend(count int, one spend) []spend {
 	spends := make([]spend, count)
 	for index := range spends {
@@ -88,8 +85,6 @@ func TestSpendInputKeepsBothRates(t *testing.T) {
 			append(repeatSpend(inputResizesBurst, spend{0, 0, true, true}),
 				spend{0, 1, true, false}),
 		},
-		// A refused frame is not charged: the connection that sent it is closed, and the
-		// session's other viewers keep what was left.
 		{
 			"a refused frame costs nothing",
 			append(repeatSpend(framesInBurst-1, spend{0, maxFrame, true, false}),
@@ -120,9 +115,6 @@ func TestSpendInputKeepsBothRates(t *testing.T) {
 	}
 }
 
-// The budget is the session's, not the connection's: two viewers of one session share it, and a
-// session's entry is gone once its last viewer has left, so the table never outgrows the
-// connections open.
 func TestBudgetsAreSharedPerSessionAndForgotten(t *testing.T) {
 	t.Parallel()
 
@@ -159,7 +151,6 @@ func TestBudgetsAreSharedPerSessionAndForgotten(t *testing.T) {
 	held.leave(first)
 	held.leave(second)
 
-	// Leaving does not give a fresh budget: a viewer that comes back finds what was left.
 	held.join(first)
 
 	if held.spend(first, inputCost{bytes: 1, resize: false}) {
@@ -168,8 +159,6 @@ func TestBudgetsAreSharedPerSessionAndForgotten(t *testing.T) {
 
 	held.leave(first)
 
-	// The second session's budget refills in under a second, the first's once a second has
-	// passed; a budget is forgotten only once it is full and nobody holds it.
 	if held.count() != 2 {
 		t.Fatalf("%d sessions held while their budgets refill, want 2", held.count())
 	}
@@ -184,7 +173,6 @@ func TestBudgetsAreSharedPerSessionAndForgotten(t *testing.T) {
 	}
 }
 
-// A budget nobody holds is kept while a viewer still holds another, and only full ones go.
 func TestOnlyFullBudgetsAreForgotten(t *testing.T) {
 	t.Parallel()
 
@@ -207,7 +195,6 @@ func TestOnlyFullBudgetsAreForgotten(t *testing.T) {
 	}
 }
 
-// Spending for a session nobody joined is a mistake in the server's code, not a client's.
 func TestSpendingWithoutJoiningIsABug(t *testing.T) {
 	t.Parallel()
 

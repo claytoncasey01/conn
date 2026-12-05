@@ -1,9 +1,3 @@
-/* Neon's motion, which no token can say: the lead's spinning ring and its pulse, the live pulse, the beam running round the
-   summary and the glint running along the top bar. The tree's dashes, orbits and beating nodes are the look's (the wire tokens),
-   so a theme of tokens alone has them too. Everything that stands still (the backdrop, the cards, the brackets, the stripes,
-   the stage, the glyphs, the meters, the chrome) is tokens in theme.json. Scoped with :where() so a component's own scoped rule still wins over it.
-   The still frame of each moving piece comes first; the motion runs only while Effects are on (data-fx) and the OS does not ask
-   for less motion, so Effects off holds Neon on that still frame. */
 @property --ang{syntax:'<angle>';initial-value:0deg;inherits:false}
 
 :where([data-theme="neon"]) .ring{border:1px solid transparent !important;background:linear-gradient(#150f0b,#1c120b) padding-box, conic-gradient(from var(--ang), #ff9a5a, #ffd9c2, #ff5f6d, #ff9a5a) border-box !important}

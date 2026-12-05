@@ -18,11 +18,6 @@ import (
 	command "github.com/claytoncasey01/conn/internal/run"
 )
 
-// Open work's gates and its pipeline against stand-ins for everything
-// outside it (git, gh, the helper runs, cmux), recorded call by call: what must not happen while
-// a module is off, a key is not the project's or a repository is not allowed, and the whole run
-// for a repository whose only branch is main.
-
 const (
 	atlassianOff = `{"enabled":false,"jira":{"projects":["PROJ"],"buildRepo":"acme/widgets"}}`
 	atlassianOn  = `{"enabled":true,"jira":{"projects":["PROJ"],"buildRepo":"acme/widgets"}}`
@@ -32,7 +27,6 @@ const (
 	sessionUUIDText = "0f8fad5b-d9cb-469f-a165-70867728950e"
 )
 
-// gitEnv is git with no global or system config, so nothing of this machine reaches a test.
 func gitEnv() []string {
 	return append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t",
@@ -54,7 +48,6 @@ func gitRun(t *testing.T, dir string, args ...string) string {
 	return string(out)
 }
 
-// realSh runs a command over real processes, without a shell, with git's config kept out.
 func realSh(ctx context.Context, name string, args []string, dir string,
 	timeout time.Duration,
 ) (string, error) {
@@ -73,8 +66,6 @@ func realSh(ctx context.Context, name string, args []string, dir string,
 	return result.Stdout, fakeError(js.Slice(js.Trim(why), 400))
 }
 
-// gitClone is a folder named widgets that is a clone of acme/widgets as far as Conn can tell
-// (origin and its default branch), made with git init.
 func gitClone(t *testing.T, base, defaultBranch string) string {
 	t.Helper()
 
@@ -118,7 +109,6 @@ func cacheOf(tickets ...any) *js.Object {
 	return reordered(cache, "tickets")
 }
 
-// runRecord is a run as the server keeps it on disk, building by default.
 func runRecord(t *testing.T, key, extra string) *js.Object {
 	t.Helper()
 
@@ -152,7 +142,6 @@ func runRecord(t *testing.T, key, extra string) *js.Object {
 	return record
 }
 
-// startable is a world whose list holds PROJ-2 in category, with a clone to build in.
 func startable(t *testing.T, category string) *world {
 	t.Helper()
 
@@ -182,7 +171,6 @@ func (w *world) countPrefix(prefix string) int {
 	return count
 }
 
-// latch is a call held until it is let go.
 type latch struct{ done chan struct{} }
 
 func newLatch() *latch { return &latch{done: make(chan struct{})} }
@@ -320,7 +308,6 @@ func TestTurningAtlassianOffWhileTheMoveIsOutStopsTheRun(t *testing.T) {
 	}
 }
 
-// fetchHeld is a world whose git fetch waits for the latch.
 func fetchHeld(t *testing.T) (*world, *latch) {
 	t.Helper()
 
@@ -417,7 +404,6 @@ func TestASettingsReloadNobodyWasToldAboutStopsThePipelineAtItsNextStep(t *testi
 	made.work.Start("PROJ-2", body(t, `{"model":"haiku"}`))
 	until(t, "the fetch", func() bool { return made.has("sh git fetch") })
 
-	// The store is reloaded from a file that has Atlassian off: no listener hears of it.
 	folder := t.TempDir()
 	writeJSON(t, filepath.Join(folder, "settings.json"),
 		workSettings(filepath.Join(folder, "unused"), `,"atlassian":`+atlassianOff))
@@ -532,7 +518,6 @@ func TestRetryFailsBeforeAnyCallWhenItMayNotRun(t *testing.T) {
 	}
 }
 
-// askingRecord is a run waiting for the answer to one question.
 func askingRecord(t *testing.T, clone, extra string) *js.Object {
 	t.Helper()
 

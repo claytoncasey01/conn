@@ -22,17 +22,11 @@ import (
 )
 
 const (
-	// privateDirMode and privateFileMode keep the file and its folder the owner's alone.
 	privateDirMode  = 0o700
 	privateFileMode = 0o600
-	// maxBackups is how many copies are kept under one name before Conn gives up and keeps the
-	// file as it is.
-	maxBackups = 100
-	// randomBytes is how much randomness a temp file's name carries.
-	randomBytes = 6
-	// retryText is what a person can do about a store that could not be opened: Conn opens it
-	// again on those, no restart needed.
-	retryText = "Nothing is saved and REVIEW waits until it can be: fix that, then save " +
+	maxBackups      = 100
+	randomBytes     = 6
+	retryText       = "Nothing is saved and REVIEW waits until it can be: fix that, then save " +
 		"Settings or press REFRESH on Reviews to try again"
 )
 
@@ -52,7 +46,6 @@ func (f *File) Marshal() []byte {
 	return out.Bytes()
 }
 
-// tempName is a name beside path that nothing else uses: the process and some randomness.
 func tempName(path string) string {
 	random := make([]byte, randomBytes)
 	_, _ = rand.Read(random)
@@ -60,10 +53,7 @@ func tempName(path string) string {
 	return path + "." + strconv.Itoa(os.Getpid()) + "." + hex.EncodeToString(random) + ".tmp"
 }
 
-// SaveFile writes the file atomically: a temp file in the same folder, then a rename, so a crash
-// or a failed write leaves the previous file whole. Owner-only (0700 folder, 0600 file). An
-// error when it cannot write; the old file is then untouched and no temp file is left. rename is
-// a seam for tests (nil is os.Rename).
+// SaveFile writes the file atomically, so a failed write leaves the old file whole.
 func SaveFile(path string, file *File, rename func(from, to string) error) error {
 	if rename == nil {
 		rename = os.Rename
@@ -92,7 +82,6 @@ func writePrivate(folder, temp string, data []byte) error {
 		return fmt.Errorf("making the folder: %w", err)
 	}
 
-	// The mode only applies to a folder this call creates; one made earlier may be looser.
 	err = os.Chmod(folder, privateDirMode)
 	if err != nil {
 		return fmt.Errorf("making the folder private: %w", err)
@@ -111,20 +100,12 @@ func writePrivate(folder, temp string, data []byte) error {
 	return nil
 }
 
-// ---- the migration ----
-
 // MigrateContext is what placing a version 1 file needs.
 type MigrateContext struct {
-	// Allow is the allowlist as saved: every candidate repo must be on it, and its exact
-	// patterns are candidates themselves.
-	Allow []string
-	// Seen are repos Conn has seen (live sessions, My PRs, History): candidates too, when the
-	// list covers them.
-	Seen []string
-	// OriginOf is a folder's GitHub origin, lowercase, from its git config ("" for none).
+	Allow    []string
+	Seen     []string
 	OriginOf func(folder string) string
-	// Exists is whether a path exists (nil: os.Stat).
-	Exists func(path string) bool
+	Exists   func(path string) bool
 }
 
 func exists(path string) bool {
@@ -133,11 +114,7 @@ func exists(path string) bool {
 	return err == nil
 }
 
-// PlaceFile is the one repo a version 1 file was about, or "". Version 1 read a single review
-// repo, so the file is placed whole, never record by record: (1) the origins of the launch
-// worktrees still on disk, when there is at least one and they all agree; (2) with no origin at
-// all, the clone folder names the launch paths hold (`reviews/pr-<n>/<folder>`), matched against
-// the repo segment of the candidates, when exactly one repo matches for the whole file.
+// PlaceFile is the one repo a version 1 file was about, or "".
 func PlaceFile(legacy *V1File, ctx MigrateContext) string {
 	isThere := ctx.Exists
 	if isThere == nil {
@@ -192,8 +169,6 @@ func placeable(worktree string, isThere func(string) bool) bool {
 	return isThere(worktree)
 }
 
-// placeCandidates are the repos a version 1 file may be about, lowercase, in the order found:
-// the allowlist's exact patterns, then the repos Conn has seen.
 func placeCandidates(ctx MigrateContext) *js.Map[bool] {
 	candidates := js.NewMap[bool]()
 
@@ -216,8 +191,6 @@ func placeCandidates(ctx MigrateContext) *js.Map[bool] {
 	return candidates
 }
 
-// placeByFolder matches the clone folder names the launch paths hold against the repo segment of
-// the candidates.
 func placeByFolder(launches []*Launch, ctx MigrateContext) string {
 	candidates := placeCandidates(ctx)
 
@@ -250,10 +223,7 @@ func placeByFolder(launches []*Launch, ctx MigrateContext) string {
 	return ""
 }
 
-// MigrateV1 is a version 1 file as version 2. The whole file goes under its one repo
-// (PlaceFile), or every record goes to legacy under its old number. Nothing migrated is marked
-// as requested of the reviewer: what lists a placed record is what GitHub says at its next read.
-// The one channel cursor is dropped; the DM cursor carries over.
+// MigrateV1 is a version 1 file as version 2.
 func MigrateV1(legacy *V1File, ctx MigrateContext) (*File, error) {
 	out := EmptyFile()
 	out.DMCursorTS = legacy.DMCursorTS
@@ -289,8 +259,7 @@ func V1Backup(path string) string { return path + ".v1.bak" }
 // UnreadableBackup is where a file Conn cannot read is kept before it is replaced.
 func UnreadableBackup(path string) string { return path + ".unreadable.bak" }
 
-// NthBackup is the name of the nth copy kept under bak: bak itself, then `<name>.2.bak`,
-// `<name>.3.bak`, ...
+// NthBackup is the name of the nth copy kept under bak.
 func NthBackup(bak string, nth int) string {
 	if nth == 1 {
 		return bak
@@ -299,10 +268,6 @@ func NthBackup(bak string, nth int) string {
 	return strings.TrimSuffix(bak, ".bak") + "." + strconv.Itoa(nth) + ".bak"
 }
 
-// backUp copies path aside and answers where it went: bak, or the first free numbered name after
-// it, so an earlier copy is never overwritten. A copy already there that is byte for byte this
-// file is the copy. Written through a temp file and a hard link, so a crash never leaves a half
-// copy under a backup's name. An error when no copy can be made.
 func backUp(path, bak string) (string, error) {
 	temp := tempName(bak)
 
@@ -357,7 +322,6 @@ func sameFile(name string, data []byte) bool {
 	return bytes.Equal(have, data)
 }
 
-// copyExclusive copies from to a new file to, made 0600.
 func copyExclusive(from, dest string) error {
 	source, err := os.Open(from)
 	if err != nil {
@@ -385,9 +349,7 @@ func copyExclusive(from, dest string) error {
 	return asIs(os.Chmod(dest, privateFileMode))
 }
 
-// Opened is a store as it was opened: the file, whether it may be written, how many version 1
-// records were migrated (nil when there was no version 1 file), where an old file was kept, and
-// why it is not writable.
+// Opened is a store as it was opened.
 type Opened struct {
 	File     *File
 	Writable bool
@@ -396,12 +358,7 @@ type Opened struct {
 	Error    string
 }
 
-// OpenFile is the file at path, migrated first when it is version 1: the old file is copied to
-// reviews.json.v1.bak (or .v1.2.bak and on), then the version 2 file is written over it. A file
-// that is there but cannot be used is copied to reviews.json.unreadable.bak and then starts
-// empty. When a copy cannot be made, nothing is migrated or written: the file comes back empty
-// and not writable, so no save can wipe the old one. An error only when a version 1 record has a
-// number no key can hold.
+// OpenFile is the file at path, migrated first when it is version 1.
 func OpenFile(path string, ctx MigrateContext) (Opened, error) {
 	read := ReadFile(path)
 
@@ -446,12 +403,9 @@ func notWritable(why string) Opened {
 	return Opened{File: EmptyFile(), Writable: false, Migrated: nil, KeptAs: "", Error: why}
 }
 
-// placeAll places every legacy record at once.
 const placeAll = "all"
 
-// PlaceLegacy moves legacy records to repo (the person placed them on the Settings page): one
-// number, or every one at once ("all"). A record whose key is already taken stays in legacy.
-// Each record placed is stamped placedAt. Returns how many moved; 0 when the repo is not one.
+// PlaceLegacy moves legacy records to repo: one number, or every one ("all").
 func PlaceLegacy(file *File, which, repo string, now float64) (int, error) {
 	if !repos.IsName(repo) {
 		return 0, nil
@@ -510,11 +464,8 @@ func TrackOf(file *File, key string, now float64) *Entry {
 	return entry
 }
 
-// touchedFixed is how many times touched reads from a record before its launches.
 const touchedFixed = 8
 
-// touched is the last time anything touched a record: seen open, a post, a DM, a re-ask, a launch
-// or its close, the read that found it ended, a placing.
 func touched(entry *Entry) float64 {
 	values := make([]float64, 0, touchedFixed+2*len(entry.Launches))
 	values = append(values,
@@ -556,11 +507,7 @@ func valueOr(value *float64, fallback float64) float64 {
 	return *value
 }
 
-// Prune forgets the records of allowed repos that are known not to be open now and that nothing
-// has touched for 14 days, and the discoveries a day old. isOpen(key) is true for a record that
-// is open, or whose state this poll could not decide: only a read that answered may let a record
-// go. keep holds any other record back (a worktree still on disk). A repo that is not allowed
-// keeps every record as it is: hidden, not forgotten.
+// Prune forgets the stale records of allowed repos that are known not to be open.
 func Prune(file *File, isOpen func(key string) bool, allow []string, now float64,
 	keep func(key string, entry *Entry) bool,
 ) {
@@ -600,5 +547,4 @@ func Prune(file *File, isOpen func(key string) bool, allow []string, now float64
 	}
 }
 
-// nodeError is a file error worded as Node words it, so a message that quotes it reads the same.
 func nodeError(err error) error { return failure(settings.NodeError(err)) }

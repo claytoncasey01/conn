@@ -17,15 +17,12 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// Exit codes the fake program reports when it is stopped.
 const (
 	fakeTerminatedCode = 143
 	fakeKilledCode     = 137
-	// fakePID is every fake program's process id: above 1, as the host requires.
-	fakePID = 4242
+	fakePID            = 4242
 )
 
-// waitLimit bounds every wait in the terminal tests, and waitPoll is how often a poll looks.
 const (
 	waitLimit = 5 * time.Second
 	waitPoll  = 5 * time.Millisecond
@@ -33,8 +30,6 @@ const (
 
 var errFakeClosed = errors.New("the fake terminal is closed")
 
-// fakeProgram is a scripted program on a terminal for a real pty.Host: a test feeds what it
-// prints, reads what was typed into it and the sizes it was given, and ends it.
 type fakeProgram struct {
 	output    chan []byte
 	closed    chan struct{}
@@ -42,11 +37,8 @@ type fakeProgram struct {
 	exited    chan struct{}
 	exitOnce  sync.Once
 
-	// writeErr, when set, is what every Write fails with; writeGate, when set, holds every
-	// Write until it is closed.
-	writeErr  error
-	writeGate chan struct{}
-	// writeReplies, when set, answers each Write in turn: nil takes it, an error fails it.
+	writeErr     error
+	writeGate    chan struct{}
 	writeReplies chan error
 
 	mu       sync.Mutex
@@ -90,7 +82,6 @@ func (f *fakeProgram) Write(data []byte) (int, error) {
 	case <-f.closed:
 		return 0, errFakeClosed
 	case <-f.exited:
-		// As a real terminal does once nothing holds the program's side.
 		return 0, fmt.Errorf("write: %w", syscall.EIO)
 	default:
 	}
@@ -169,7 +160,6 @@ func (f *fakeProgram) Close() error {
 	return nil
 }
 
-// exit ends the program with code; the first call wins.
 func (f *fakeProgram) exit(code int) {
 	f.exitOnce.Do(func() {
 		f.mu.Lock()
@@ -179,15 +169,11 @@ func (f *fakeProgram) exit(code int) {
 	})
 }
 
-// finish ends the program with code after what it has printed so far, as a program that exits
-// by itself does. Call it once.
 func (f *fakeProgram) finish(code int) {
 	f.exit(code)
 	close(f.output)
 }
 
-// feed hands the host one chunk of output, failing the test if the host's reader does not take
-// it in time: the reader must never block, whatever a viewer does.
 func (f *fakeProgram) feed(t *testing.T, chunk []byte) {
 	t.Helper()
 
@@ -208,7 +194,6 @@ func (f *fakeProgram) writtenSoFar() []byte {
 	return slices.Clone(f.written)
 }
 
-// attemptsSoFar is how many Writes the program was given, taken or not.
 func (f *fakeProgram) attemptsSoFar() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -223,8 +208,6 @@ func (f *fakeProgram) sizesSoFar() []pty.Size {
 	return slices.Clone(f.sizes)
 }
 
-// fakePrograms is a Spawner of fakePrograms that keeps the last one for the test; each program's
-// writes fail with writeErr, or wait for writeGate, when they are set.
 type fakePrograms struct {
 	writeErr     error
 	writeGate    chan struct{}
@@ -250,8 +233,6 @@ func (f *fakePrograms) lastStarted() *fakeProgram {
 	return f.last
 }
 
-// countedHost is the host behind the terminal route, counting every call the route makes to
-// it: a refused handshake must make none.
 type countedHost struct {
 	host  *pty.Host
 	calls atomic.Int64
@@ -290,19 +271,12 @@ func (c *countedHost) Resize(sessionID pty.ID, columns, rows uint16) error {
 	return nil
 }
 
-// scriptedHost is a host with no programs: every Subscribe gets replay and an Output the test
-// closes, saying why with end. Input and resizes are taken and forgotten.
 type scriptedHost struct {
-	replay []byte
-	// freshReplayBytes, when set, gives each viewer a replay of its own of that many bytes,
-	// which the host keeps only weakly, so a test can see when it is collected.
+	replay           []byte
 	freshReplayBytes int
 	weakReplays      []weak.Pointer[byte]
 
-	// writeErr, when set, is what every Write answers.
-	writeErr error
-	// firstGate, when set, holds the first Write until it is closed; that Write then answers
-	// firstErr, and later ones nil. written keeps what each Write was given.
+	writeErr  error
 	firstGate chan struct{}
 	firstErr  error
 	written   []string
@@ -351,7 +325,6 @@ func (s *scriptedHost) Write(_ pty.ID, data []byte) error {
 
 func (s *scriptedHost) Resize(pty.ID, uint16, uint16) error { return nil }
 
-// writtenSoFar is what each Write was given, in order.
 func (s *scriptedHost) writtenSoFar() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -366,7 +339,6 @@ func (s *scriptedHost) ending() pty.ViewerEnd {
 	return s.end
 }
 
-// closeAll closes every viewer's Output, saying why with end.
 func (s *scriptedHost) closeAll(end pty.ViewerEnd) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -387,7 +359,6 @@ func (s *scriptedHost) subscribed() int {
 	return s.subscribes
 }
 
-// replayCollected says whether the replay of the viewer at index has been collected.
 func (s *scriptedHost) replayCollected(index int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

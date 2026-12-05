@@ -14,7 +14,6 @@ import (
 )
 
 const (
-	// maxShownUnits is how much of a folder name an entry or a message quotes.
 	maxShownUnits = 40
 
 	defaultID = "default"
@@ -25,11 +24,9 @@ const (
 
 // Entry is one theme in the list: valid with its manifest, or invalid with the reason.
 type Entry struct {
-	// ID is the folder name; JSON clips it to 40 UTF-16 units, as an invalid entry's id is.
-	ID     string
-	Source theme.Source
-	HasCSS bool
-	// CSSSha256 is the hex sha256 of the stylesheet as served, or "" (null) when there is none.
+	ID        string
+	Source    theme.Source
+	HasCSS    bool
 	CSSSha256 string
 	Manifest  *theme.Manifest
 	Invalid   string
@@ -57,27 +54,22 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 	return []byte(js.Stringify(object)), nil
 }
 
-// clip is an id as JSON: a name over 40 UTF-16 units is cut and marked, exactly as
-// s.slice(0, 40) + "..." would be.
 type clip string
 
 func (c clip) MarshalJSON() ([]byte, error) {
 	return []byte(js.QuoteClip(string(c), maxShownUnits)), nil
 }
 
-// show quotes a name for a message, clipped.
 func show(name string) string { return js.QuoteClip(name, maxShownUnits) }
 
-// Base is what every theme is judged against: the built-in ids a user folder may not reuse, and
-// Default, which every theme's missing slots read from.
+// Base is what every theme is judged against: the built-in ids and Default.
 type Base struct {
 	Folders  []Folder
 	IDs      map[string]bool
 	Fallback theme.Manifest
 }
 
-// BaseOf reads the built-in shelf's ids and Default. Without a usable Default nothing can be
-// contrast-checked, so everything lists invalid rather than guessed at.
+// BaseOf reads the built-in shelf's ids and Default.
 func BaseOf(builtin Shelf) Base {
 	folders := []Folder{}
 	ids := map[string]bool{}
@@ -89,8 +81,6 @@ func BaseOf(builtin Shelf) Base {
 
 		folders = append(folders, folder)
 
-		// A built-in folder whose name is not an id is listed invalid, and is no id a user
-		// folder is kept from.
 		if folder.IsID {
 			ids[folder.Name] = true
 		}
@@ -124,8 +114,7 @@ type Library struct {
 	logged map[string]bool
 }
 
-// New makes the list over the built-in shelf and the user's shelf. Problems nobody planned for
-// go to logger, each line once.
+// New makes the list over the built-in shelf and the user's shelf.
 func New(builtin, user Shelf, logger *log.Logger) *Library {
 	return &Library{
 		builtin: builtin,
@@ -136,8 +125,7 @@ func New(builtin, user Shelf, logger *log.Logger) *Library {
 	}
 }
 
-// List is the built-in themes, then the user's, each sorted by id. A user folder past
-// theme.MaxUserThemes is left out, and one entry says how many were.
+// List is the built-in themes, then the user's, each sorted by id.
 func (l *Library) List() []Entry {
 	base := BaseOf(l.builtin)
 	entries := []Entry{}
@@ -174,8 +162,7 @@ func (l *Library) List() []Entry {
 	return entries
 }
 
-// UserFolderCount is how many user folders the list counts toward its limit: an install of a new
-// id at the limit would never be listed.
+// UserFolderCount is how many user folders count toward the list's limit.
 func UserFolderCount(user Shelf) int { return len(user.Folders()) }
 
 func userFolders(user Shelf) ([]Folder, int) {
@@ -187,10 +174,7 @@ func userFolders(user Shelf) ([]Folder, int) {
 	return folders[:theme.MaxUserThemes], len(folders) - theme.MaxUserThemes
 }
 
-// CSS is a valid theme's own stylesheet: a built-in's, or a user folder's without a
-// .source.json. A user theme's is served only when version is the sha256 of the bytes on disk
-// now: consent was given to that hash, and a file edited after the list was read must not ride
-// on it. A built-in's ships with Conn, so its version is only a cache buster.
+// CSS is a valid theme's own stylesheet: a built-in's, or a user folder's without a .source.json.
 func (l *Library) CSS(themeID, version string) (string, bool) {
 	if !IsFolderName(themeID) {
 		return "", false
@@ -198,8 +182,7 @@ func (l *Library) CSS(themeID, version string) (string, bool) {
 
 	base := BaseOf(l.builtin)
 
-	// A built-in id is only ever read from the built-in shelf: a user folder of that name never
-	// gets a look.
+	// A built-in id is only read from the built-in shelf: a user folder of that name is ignored.
 	if base.IDs[themeID] {
 		loaded := l.load(l.builtin, themeID, theme.SourceBuiltin, base)
 
@@ -256,17 +239,13 @@ func served(entry Entry) bool {
 	return entry.HasCSS
 }
 
-// loaded is one folder judged, with its stylesheet's text when it is served-safe.
 type loaded struct {
 	entry Entry
 	css   string
 }
 
-// load judges one folder. An invalid entry's id is the folder name; a valid one equals a
-// manifest id, at most 40 characters anyway.
 func (l *Library) load(shelf Shelf, name string, source theme.Source, base Base) loaded {
-	// A problem nobody planned for leaves this fixed reason: its own text can carry a path, so
-	// the list gets this and the log the detail.
+	// A problem's own text can carry a path: the list gets a fixed reason, the log the detail.
 	result := invalid(name, source, "unreadable theme folder")
 
 	l.guarded(source, name, func() { result = l.judge(shelf, name, source, base) })
@@ -274,7 +253,6 @@ func (l *Library) load(shelf Shelf, name string, source theme.Source, base Base)
 	return result
 }
 
-// guarded runs judge, logging a panic in it once instead of letting it stop the list.
 func (l *Library) guarded(source theme.Source, name string, judge func()) {
 	defer func() {
 		recovered := recover()
@@ -292,8 +270,7 @@ func invalid(name string, source theme.Source, reason string) loaded {
 }
 
 func (l *Library) judge(shelf Shelf, name string, source theme.Source, base Base) loaded {
-	// Checked before any path is built: an id has no separator and no dot, so the path stays
-	// inside the shelf.
+	// Checked before any path is built, so the path stays inside the shelf.
 	if !IsFolderName(name) {
 		return invalid(name, source, "folder name must be a-z, 0-9 and -")
 	}
@@ -357,8 +334,7 @@ func judgeFiles(shelf Shelf, name string, kind theme.Source, gallery bool, base 
 
 	switch why {
 	case Read:
-		// The hash is of the text as served, so a browser that remembers it sees what it
-		// accepted.
+		// The hash is of the text as served, so a browser that remembers it sees what it accepted.
 		css := js.DecodeUTF8(style, false)
 		sum := sha256.Sum256([]byte(css))
 		entry.HasCSS = true

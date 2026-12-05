@@ -14,69 +14,34 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// The terminal route: GET /api/term/<session id>, upgraded to a WebSocket over which a page
-// views a hosted session and types into it. The gate (gate.go) admits the handshake only from
-// the server's own page, with the secret in its subprotocols; this file then refuses everything
-// else that is not a well-formed handshake for a session the host holds, before it asks the host
-// anything, and bounds everything after.
 const (
-	// terminalPrefix is the route's path before the session's id.
 	terminalPrefix = "/api/term/"
 
-	// maxInputFrameBytes is the most input one client frame carries; it is also the most the
-	// host types in one Write.
-	maxInputFrameBytes = 64 << 10
-	// maxFrameEnvelopeBytes is the most a client frame's JSON adds around its input, so
-	// maxFrameBytes is the most one client frame may be: the WebSocket's read limit. A page
-	// sends a paste whole in one frame, escaped as JSON, or refuses it.
+	maxInputFrameBytes    = 64 << 10
 	maxFrameEnvelopeBytes = 256
 	maxFrameBytes         = maxInputFrameBytes + maxFrameEnvelopeBytes
-	// maxOutputFrameBytes is the most one binary frame of output holds; the replay and a large
-	// batch go in several.
-	maxOutputFrameBytes = 64 << 10
-	// maxConnections is the most terminals open at once over all sessions: more than the host's
-	// sessions times their viewers, so it only refuses a flood of handshakes for ended sessions.
-	maxConnections = 64
-	// replaysInFlightFull is how many full replays may be written at once.
-	replaysInFlightFull = 8
-	// maxReplayBytesInFlight bounds the replays being written at once, in bytes: eight full
-	// replays, each a mode preamble and a full scrollback. With the viewers' queues (at most
-	// 2 MiB for each of the host's 48 viewers) it bounds what viewers that do not read can make
-	// the server hold.
+	maxOutputFrameBytes   = 64 << 10
+	// maxConnections exceeds the host's sessions times their viewers, so it only refuses a flood.
+	maxConnections         = 64
+	replaysInFlightFull    = 8
 	maxReplayBytesInFlight = replaysInFlightFull * pty.MaxReplayBytes
-	// maxInputQueueFrames is how many of a viewer's frames may wait for the program while it
-	// takes the one before. A frame past it is dropped, as input the program does not take is:
-	// the program is not reading, and the terminal stays open. The frames are typed on their own
-	// goroutine, so a program that is slow to take input never holds up the reading of pongs.
-	maxInputQueueFrames = 16
+	maxInputQueueFrames    = 16
 
-	// frameWriteTimeout bounds the writing of each frame: a viewer that takes longer is closed.
-	frameWriteTimeout = 5 * time.Second
-	// replayWriteTimeout bounds the writing of a whole replay, so a viewer that reads it just fast
-	// enough for each frame holds its share of maxReplayBytesInFlight for no longer than this.
-	// A full scrollback over loopback takes milliseconds.
+	frameWriteTimeout  = 5 * time.Second
 	replayWriteTimeout = 30 * time.Second
-	// pingInterval is how often a viewer is pinged, and pingTimeout how long its answer may
-	// take: a dead peer is dropped within both.
-	pingInterval = 15 * time.Second
-	pingTimeout  = 20 * time.Second
+	pingInterval       = 15 * time.Second
+	pingTimeout        = 20 * time.Second
 
-	// websocketVersion is the one WebSocket version there is; keyBytes is the size of a
-	// handshake's nonce.
 	websocketVersion = "13"
 	keyBytes         = 16
 )
 
-// HandshakeTimeout is the terminal's handshake deadline: the route gives its answer this long to
-// be written, and Conn's HTTP server reads a request's headers, the handshake's included, within
-// it too.
+// HandshakeTimeout is the terminal handshake's deadline, for the route and the header read.
 const HandshakeTimeout = 5 * time.Second
 
-// TerminalsCloseTimeout bounds Terminals.Close: quitting waits this long at most for the
-// terminals open to close, so it is exported for the quit's own bound.
+// TerminalsCloseTimeout bounds how long quitting waits for open terminals to close.
 const TerminalsCloseTimeout = 2 * time.Second
 
-// The route's refusals, in its own words.
 const (
 	textUpgradeRequired = "this route takes a WebSocket handshake only"
 	textTooManyViewers  = "the session has too many viewers"
@@ -92,7 +57,6 @@ type TerminalHost interface {
 	Resize(sessionID pty.ID, columns, rows uint16) error
 }
 
-// terminalTimes are the route's waits.
 type terminalTimes struct {
 	replayWriteTimeout time.Duration
 	handshakeTimeout   time.Duration
@@ -103,27 +67,17 @@ type terminalTimes struct {
 
 // Terminals answers the terminal route for a host's sessions.
 type Terminals struct {
-	host    TerminalHost
-	times   terminalTimes
-	budgets *budgets
-	// interrupts holds when each session was last sent an interrupt.
-	interrupts *interrupts
-	// ended, when a test sets it, is told each session whose terminal has been told to end (its
-	// goroutines' context cancelled), before they have; nil does nothing.
-	ended func(pty.ID)
-	// open holds a value for each terminal open, at most maxConnections.
-	open chan struct{}
-	// replayMu guards replayBytes, the bytes of the replays being written.
+	host        TerminalHost
+	times       terminalTimes
+	budgets     *budgets
+	interrupts  *interrupts
+	ended       func(pty.ID)
+	open        chan struct{}
 	replayMu    sync.Mutex
 	replayBytes int
-	// stopping is closed when the terminals' context ends, or Close is called: every terminal
-	// open is closed. A connection the HTTP server has handed over outlives the server's own
-	// shutdown otherwise. stop ends that context.
-	stopping <-chan struct{}
-	stop     context.CancelFunc
-	// activeMu guards active, the terminals being served (each counted only while the terminals
-	// are not stopping), and closing, set by Close; drained is closed once closing is set and
-	// active is none.
+	// A hijacked connection outlives the HTTP server's shutdown, so Close ends it.
+	stopping      <-chan struct{}
+	stop          context.CancelFunc
 	activeMu      sync.Mutex
 	active        int
 	closing       bool
@@ -131,8 +85,7 @@ type Terminals struct {
 	drainedClosed bool
 }
 
-// NewTerminals answers the terminal route for host's sessions until ctx ends or Close is
-// called, when it closes every terminal open.
+// NewTerminals answers the terminal route for host's sessions until ctx ends or Close.
 func NewTerminals(ctx context.Context, host TerminalHost) *Terminals {
 	if host == nil {
 		panic("server: NewTerminals needs a host")
@@ -166,13 +119,8 @@ func NewTerminals(ctx context.Context, host TerminalHost) *Terminals {
 	}
 }
 
-// Close closes every terminal open, each as going away, and waits, at most
-// TerminalsCloseTimeout (a viewer that does not answer the close is not waited for longer),
-// until each has been closed; from then on none is served. Quitting calls it before the
-// sessions are stopped, so no viewer sees its program stopped instead.
+// Close closes every open terminal as going away, waiting at most TerminalsCloseTimeout.
 func (t *Terminals) Close() {
-	// Stopping first: a terminal not yet counted is refused from now on (enter), and a counted
-	// one is closed and waited for.
 	t.stop()
 
 	t.activeMu.Lock()
@@ -189,7 +137,6 @@ func (t *Terminals) Close() {
 	}
 }
 
-// enter counts a terminal as served, and is false once the terminals are stopping.
 func (t *Terminals) enter() bool {
 	t.activeMu.Lock()
 	defer t.activeMu.Unlock()
@@ -205,7 +152,6 @@ func (t *Terminals) enter() bool {
 	return true
 }
 
-// leave counts a terminal as no longer served.
 func (t *Terminals) leave() {
 	t.activeMu.Lock()
 	defer t.activeMu.Unlock()
@@ -214,8 +160,6 @@ func (t *Terminals) leave() {
 	t.drainIfIdle()
 }
 
-// drainIfIdle closes drained once Close has been called and no terminal is served. The caller
-// holds activeMu.
 func (t *Terminals) drainIfIdle() {
 	if !t.closing {
 		return
@@ -233,8 +177,6 @@ func (t *Terminals) drainIfIdle() {
 	close(t.drained)
 }
 
-// terminalID is the session id a terminal route's path names, and whether it is one: exactly
-// /api/term/ and an id of the host's shape, as sent.
 func terminalID(urlPath string) (pty.ID, bool) {
 	text, found := strings.CutPrefix(urlPath, terminalPrefix)
 	if !found {
@@ -249,9 +191,6 @@ func terminalID(urlPath string) (pty.ID, bool) {
 	return sessionID, true
 }
 
-// terminal answers a path under the terminal route, and is false for any other path: the
-// page's terminal background, a session's interrupt, or a session's terminal. A route that names
-// no session, or a server with no terminals, is not found.
 func (s *Server) terminal(w http.ResponseWriter, r *http.Request, urlPath string) bool {
 	if !strings.HasPrefix(urlPath, terminalPrefix) {
 		return false
@@ -293,10 +232,6 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request, urlPath string
 	return true
 }
 
-// serve takes a handshake for the session's terminal and runs the terminal until either side
-// ends it. Everything is refused before the host is asked anything, but for the session itself:
-// the host's Subscribe both finds it and takes one of its viewers' places, which is given back
-// on every way out.
 func (t *Terminals) serve(w http.ResponseWriter, r *http.Request, sessionID pty.ID) {
 	if !wellFormedHandshake(r) {
 		w.Header().Set("Upgrade", "websocket")
@@ -331,7 +266,6 @@ func (t *Terminals) serve(w http.ResponseWriter, r *http.Request, sessionID pty.
 		return
 	}
 
-	// The replay is handed on alone, so nothing here keeps it once it has been written.
 	replay := viewer.Replay
 	viewer.Replay = nil
 
@@ -340,8 +274,6 @@ func (t *Terminals) serve(w http.ResponseWriter, r *http.Request, sessionID pty.
 	t.serveViewer(w, r, viewer, replay, sessionID)
 }
 
-// serveViewer runs the terminal for a viewer the host gave, once its replay fits within
-// maxReplayBytesInFlight.
 func (t *Terminals) serveViewer(
 	w http.ResponseWriter, r *http.Request, viewer pty.Viewer, replay []byte, sessionID pty.ID,
 ) {
@@ -363,14 +295,11 @@ func (t *Terminals) serveViewer(
 		return
 	}
 
-	// Every way out ends here, so the connection is always closed; a close already made does
-	// nothing.
 	defer func() { _ = conn.CloseNow() }()
 
 	t.run(conn, viewer, sessionID, replay, replayWritten)
 }
 
-// takeReplay counts size bytes of replay as being written, if they fit.
 func (t *Terminals) takeReplay(size int) bool {
 	t.replayMu.Lock()
 	defer t.replayMu.Unlock()
@@ -384,7 +313,6 @@ func (t *Terminals) takeReplay(size int) bool {
 	return true
 }
 
-// giveReplay counts size bytes of replay as written.
 func (t *Terminals) giveReplay(size int) {
 	t.replayMu.Lock()
 	defer t.replayMu.Unlock()
@@ -392,7 +320,6 @@ func (t *Terminals) giveReplay(size int) {
 	t.replayBytes -= size
 }
 
-// refuseViewer answers a handshake whose session the host would not give a viewer.
 func refuseViewer(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, pty.ErrNoSession):
@@ -404,10 +331,7 @@ func refuseViewer(w http.ResponseWriter, err error) {
 	}
 }
 
-// wellFormedHandshake says whether a request is a WebSocket handshake the library will take: a
-// GET asking to upgrade, of the one version, with one nonce of the right size. It is checked
-// here so that a malformed one is refused in the server's own words: the library's refusals
-// quote the request's headers.
+// The library's refusals quote the request's headers, so refuse in the server's own words.
 func wellFormedHandshake(r *http.Request) bool {
 	if r.Method != http.MethodGet {
 		return false
@@ -439,9 +363,7 @@ func wellFormedHandshake(r *http.Request) bool {
 	return len(nonce) == keyBytes
 }
 
-// accept completes the handshake, or answers it with a refusal and returns nil. The answer must
-// be written within HandshakeTimeout; taking the connection over clears that deadline, and any
-// the HTTP server had set, so the terminal lives as long as its viewer.
+// Taking the connection over clears the server's deadlines, so the terminal outlives them.
 func (t *Terminals) accept(w http.ResponseWriter, r *http.Request) *websocket.Conn {
 	err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(t.times.handshakeTimeout))
 	if err != nil {
@@ -451,10 +373,8 @@ func (t *Terminals) accept(w http.ResponseWriter, r *http.Request) *websocket.Co
 	}
 
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		// Only the protocol's name is offered, so it is the only one echoed: the secret's
-		// protocol is never chosen.
-		Subprotocols: []string{terminalProtocol},
-		// The gate has checked the Origin exactly; the library checks it again.
+		// Only the protocol's name is offered, so the secret's protocol is never echoed.
+		Subprotocols:         []string{terminalProtocol},
 		InsecureSkipVerify:   false,
 		OriginPatterns:       nil,
 		CompressionMode:      websocket.CompressionDisabled,
@@ -463,7 +383,7 @@ func (t *Terminals) accept(w http.ResponseWriter, r *http.Request) *websocket.Co
 		OnPongReceived:       nil,
 	})
 	if err != nil {
-		// Accept has answered the request; its error quotes the request, so it is not logged.
+		// Accept's error quotes the request, so it is not logged.
 		return nil
 	}
 

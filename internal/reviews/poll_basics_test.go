@@ -24,8 +24,6 @@ func TestFirstPollBuildsRowsFromRequestsMeAndSavesPrivately(t *testing.T) {
 	checkFirstCalls(t, fixture)
 }
 
-// checkFirstView checks the view after the first poll: #7 asks me on GitHub; #8 asks nobody;
-// #9 is my own.
 func checkFirstView(t *testing.T, tab *reviews.Reviews) {
 	t.Helper()
 
@@ -56,7 +54,6 @@ func checkFirstView(t *testing.T, tab *reviews.Reviews) {
 	}
 }
 
-// checkFirstCalls checks what the first poll asked gh, and the file it saved privately.
 func checkFirstCalls(t *testing.T, fixture *world) {
 	t.Helper()
 

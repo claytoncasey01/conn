@@ -1,5 +1,3 @@
-// The Services half of the Settings page's pure parts: channel and key grammar (held to the server's), the card drafts, the build-repo
-// choices, the status line and the "Lists: ..." sentence for every combination of switches.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseBranch, validateSection } from './serverAnswers.ts'
@@ -43,7 +41,6 @@ test('a channel the page accepts, the server accepts as stored; and one the serv
       assert.ok(serverChannel(r.name), `${JSON.stringify(raw)} -> ${r.name}`)
       assert.match(r.name, /^#[a-z0-9._-]+$/)
     }
-    // the server's own form is never refused by the page
     if (serverChannel(raw)) assert.deepEqual(parseChannel(raw), { ok: true, name: raw }, JSON.stringify(raw))
   }
   assert.deepEqual(parseChannel('  Code-Review '), { ok: true, name: '#code-review' })
@@ -68,7 +65,6 @@ test('a Jira key the page accepts, the server accepts as stored; and one the ser
   for (const bad of ['', 'A', '1AB', 'AB-1', 'A B', 'PRÖJ', 'AK', 'ABCDEFGHIJK', '<b>']) assert.equal(parseJiraKey(bad).ok, false, JSON.stringify(bad))
 })
 
-// The server's own base-branch cases and a few typed forms
 const BRANCHES = ['main', 'trunk', 'release/2.1', 'feature/a_b-c.d', 'v1', 'A', 'x'.repeat(100), ' main ', 'Main', '', '   ', '-x', '--upload-pack=x', '/x', '.x', 'a..b', 'a//b', 'a/.b', 'a b', 'a\tb', 'a\nb', 'a/', 'a.', 'x.lock', 'a@{1}', 'a~1', 'a^', 'a:b', 'a?', 'a*', 'a[0]', 'a\\b', 'é', 'x'.repeat(101), 'a‮b']
 const serverBase = (b: string | null) => validateSection('atlassian', { enabled: false, jira: { projects: [], baseBranch: b } }).ok
 
@@ -76,7 +72,6 @@ test('a base branch the page accepts, the server accepts as stored; one the serv
   for (const raw of BRANCHES) {
     const r = parseBaseBranch(raw)
     const trimmed = raw.trim()
-    // the page and the server agree on every name, trimmed as the page trims it
     assert.equal(r.ok, trimmed === '' || parseBranch(trimmed) !== null, JSON.stringify(raw))
     if (r.ok) assert.ok(serverBase(r.branch), `${JSON.stringify(raw)} -> ${r.branch}`)
     else assert.ok(r.reason.length > 0)
@@ -94,7 +89,6 @@ test('the Atlassian save sends the base branch: trimmed, none when empty, and th
   const sent = validateSection('atlassian', atlassianSection(a))
   assert.ok(sent.ok)
   assert.equal((sent.value as { jira: { baseBranch: string | null } }).jira.baseBranch, 'develop')
-  // a changed base branch is a change of the card; none and a missing field are the same
   const saved = { enabled: true, jira: { projects: ['PROJ'], buildRepo: null, baseBranch: null, baseBranches: {}, reviewMove: 'all' as const, sessionLayout: 'shared' as const } }
   assert.ok(sameAtlassian(saved, { enabled: true, jira: { projects: ['PROJ'], buildRepo: null, baseBranches: {}, reviewMove: 'all' as const, sessionLayout: 'shared' as const } }))
   assert.ok(!sameAtlassian(saved, { ...saved, jira: { ...saved.jira, baseBranch: 'develop' } }))
@@ -130,7 +124,6 @@ test('a save never sends a draft channel that is not one of the channels (removi
   assert.deepEqual(s.channels, ['#a', '#b'])
   assert.equal(slackSection({ ...s, draftChannel: '#gone' }).draftChannel, null)
   assert.equal(slackSection(s).draftChannel, '#b')
-  // what a save sends is accepted by the server
   assert.ok(validateSection('slack', slackSection({ ...s, draftChannel: '#gone' })).ok)
   assert.ok(validateSection('atlassian', atlassianSection({ enabled: true, jira: { projects: ['PROJ'], buildRepo: null, baseBranches: {}, reviewMove: 'all' as const, sessionLayout: 'shared' as const } })).ok)
 })
@@ -147,7 +140,6 @@ test('a card is changed when any of its fields differs from what was saved', () 
   assert.ok(!sameAtlassian(a, { ...a, jira: { ...a.jira, baseBranches: { 'acme/app': 'develop' } } }))
   assert.ok(!sameAtlassian(a, { ...a, jira: { ...a.jira, reviewMove: 'never' } }))
   assert.ok(!sameAtlassian(a, { ...a, jira: { ...a.jira, sessionLayout: 'split' } }))
-  // a repository box left empty is the same as none
   assert.ok(sameAtlassian(a, { ...a, jira: { ...a.jira, baseBranches: { 'acme/app': '  ' } } }))
 })
 
@@ -183,8 +175,6 @@ test('how long ago: just now, minutes, hours, days; nothing for a status with no
   assert.equal(statusLine({ state: 'off', detail: 'Off: conn makes no calls', at: null }, now), 'Off: conn makes no calls')
   assert.equal(stateWord('ok'), 'Working')
 })
-
-// ---- "Lists: ..." ----
 
 const base: SourcesInput = { github: true, slackOn: false, channels: [], dms: false, requested: true, allOpen: false }
 
@@ -244,19 +234,12 @@ test('every combination of the switches: a sentence that matches the rules', () 
                 assert.match(s, /^Lists: nothing\. GitHub is off/, at)
                 continue
               }
-              // a channel is named exactly when it is read (a channel on a Slack that is off is never named)
               for (const c of channels) assert.equal(s.includes(c), r.channel, `${c} in ${at}`)
-              // a DM is mentioned exactly when it is scanned
               assert.equal(/\bDM\b/.test(s), r.dm, at)
-              // "Slack" is said only to say that a read happens, or that none is made
               if (!r.channel && !r.dm) assert.ok(!/Slack links|"not in a channel"|only ready for review/.test(s), at)
-              // the left-out rule is stated exactly when a message is needed to list a ready-for-review PR: a Slack read on and not every open PR
               assert.equal(/only ready for review/.test(s), (r.channel || r.dm) && !allOpen, at)
-              // every open PR is stated exactly when it is on
               assert.equal(/every open, non-draft PR/.test(s), allOpen, at)
-              // the request source is stated exactly when it is on and not folded into every open PR
               assert.equal(/request your review/.test(s), requested && !allOpen, at)
-              // no Slack read and no every-open: the sentence says Reviews makes no Slack call (or that nothing is on)
               if (!r.channel && !r.dm && !allOpen) assert.ok(/makes no Slack call|^Lists: nothing\./.test(s), at)
               if (!requested && !allOpen && !r.channel && !r.dm) assert.match(s, /^Lists: nothing\./, at)
             }
@@ -279,12 +262,10 @@ test('the Atlassian save sends the per-repository branches, the review move and 
     jira: { projects: ['PROJ'], buildRepo: null, baseBranch: null, baseBranches: { 'acme/web': '  ', 'acme/api': ' develop ' }, reviewMove: 'first' as const, sessionLayout: 'split' as const },
   }
   const sent = atlassianSection(a)
-  // an empty box is no entry, the others are trimmed
   assert.deepEqual(sent.jira, { projects: ['PROJ'], buildRepo: null, baseBranch: null, baseBranches: { 'acme/api': 'develop' }, reviewMove: 'first', sessionLayout: 'split' })
   const checked = validateSection('atlassian', sent)
   assert.ok(checked.ok)
   assert.deepEqual(checked.value, sent)
-  // a typed branch the server would refuse is said by repository, and is not sent
   const bad = { ...a, jira: { ...a.jira, baseBranches: { 'acme/api': 'a..b', 'acme/web': 'main' } } }
   assert.deepEqual(Object.keys(baseBranchProblems(bad.jira.baseBranches)), ['acme/api'])
   assert.deepEqual(atlassianSection(bad).jira.baseBranches, { 'acme/web': 'main' })

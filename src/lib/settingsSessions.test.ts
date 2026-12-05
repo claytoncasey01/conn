@@ -1,5 +1,3 @@
-// The "Where sessions open" card's pure parts: the section as the server sends it, the body a save sends (held to the server's own
-// answers in testdata/answers/settings.json) and the line a save leaves. No setting names a program.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { validateSection } from './serverAnswers.ts'

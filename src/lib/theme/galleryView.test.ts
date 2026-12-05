@@ -21,7 +21,6 @@ test('a preview uses the installed manifest when there is one, else the index en
   assert.equal(manifestOf(card({ id: 'frost', source: 'community', entry: idx }), [])?.version, '1.1.0')
   assert.equal(manifestOf(card({ id: 'default', source: 'builtin', action: 'Use' }), [entry('default', 'builtin')])?.id, 'default')
   assert.equal(manifestOf(card({ id: 'gone', source: 'gallery', modes: [], invalid: 'broken' }), [{ id: 'gone', source: 'gallery', hasCss: false, cssSha256: null, invalid: 'broken' }]), null)
-  // a user folder and a gallery install can share an id in the list: the card's own source picks its manifest
   const both = [entry('dup', 'user', { version: '9.0.0' }), entry('dup', 'gallery', { version: '2.0.0' })]
   assert.equal(manifestOf(card({ id: 'dup', source: 'gallery' }), both)?.version, '2.0.0')
 })
@@ -72,7 +71,6 @@ test('a repo with no index.json yet says so, naming it; offline and a server err
   for (const error of ['Could not reach raw.githubusercontent.com to read the theme index', 'GitHub answered 500 for the theme index', 'The theme index timed out after 10 s']) {
     assert.equal(notice(answer({ error }))?.text, 'The theme index cannot be reached. Installed themes still work.')
   }
-  // no repo to name: the general wording
   assert.equal(notice(answer({ error: missing, repo: null }))?.text, 'The theme index cannot be reached. Installed themes still work.')
 })
 
@@ -82,6 +80,5 @@ test('the index line names the repo and when it was checked, and copes with an u
   assert.equal(indexLine(answer({ enabled: false, repo: null }), now), null)
   assert.deepEqual(indexLine(answer({ checkedAt: now - 125_000 }), now), { repo: 'me/conn-themes', when: 'checked 2m 05s ago' })
   assert.deepEqual(indexLine(answer({ error: 'down' }), now), { repo: 'me/conn-themes', when: 'not read just now' })
-  // a failed fetch in the browser has no repo: the line is left out rather than reading "from null"
   assert.equal(indexLine(answer({ repo: null, error: 'Failed to fetch' }), now), null)
 })

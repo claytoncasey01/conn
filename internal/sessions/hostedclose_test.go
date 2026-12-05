@@ -11,10 +11,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
-// TestReviewsCanCloseAHostedSessionThroughTheHost: the input state and the close Reviews uses to
-// end a finished review reach a hosted session by its issued id: the box read from the host's
-// screen, and the close a stop through the host, refused while the box holds anything. Nothing
-// goes through cmux.
 func TestReviewsCanCloseAHostedSessionThroughTheHost(t *testing.T) {
 	t.Parallel()
 
@@ -69,12 +65,8 @@ func TestReviewsCanCloseAHostedSessionThroughTheHost(t *testing.T) {
 	}
 }
 
-// testSettle is longer than the host's settle window for input, so a screen read counts.
 func testSettle() time.Duration { return settledAfter() }
 
-// TestAHostedCloseIsRefusedUnlessTheReadStillStands: a hosted review is not closed while a program
-// it started holds its terminal, when something was typed into it just before, or while it runs
-// but has not registered; none of them is signalled.
 func TestAHostedCloseIsRefusedUnlessTheReadStillStands(t *testing.T) {
 	t.Parallel()
 
@@ -121,8 +113,6 @@ func TestAHostedCloseIsRefusedUnlessTheReadStillStands(t *testing.T) {
 	}
 }
 
-// TestARefusedHostedCloseSaysWhyInAClosesWords: every refusal the host gives a close is a plain
-// answer, never a 500 holding the host's error.
 func TestARefusedHostedCloseSaysWhyInAClosesWords(t *testing.T) {
 	t.Parallel()
 

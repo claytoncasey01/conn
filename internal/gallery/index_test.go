@@ -178,7 +178,6 @@ func redirect(request *http.Request) (*http.Response, error) {
 	return response, nil
 }
 
-// stalled answers the headers, then a body that never sends a byte.
 func stalled(request *http.Request) (*http.Response, error) {
 	return respond(request, http.StatusOK, io.NopCloser(waitReader{request: request}), -1), nil
 }
@@ -216,7 +215,6 @@ func TestASlowHostTimesOut(t *testing.T) {
 	}
 }
 
-// stream is an endless body of chunk-byte pieces that counts its reads and notes a close.
 type stream struct {
 	guard  sync.Mutex
 	chunk  int
@@ -276,7 +274,6 @@ func TestAnEndlessBodyIsCutOffAtTheCap(t *testing.T) {
 		t.Error("the body was not closed")
 	}
 
-	// Reading stops the moment the cap is passed: at most one chunk past it is ever read.
 	if read > gallery.MaxIndexBytes+64*1024 {
 		t.Errorf("read %d bytes", read)
 	}
@@ -335,7 +332,6 @@ func TestBadEntriesAreDroppedAndCounted(t *testing.T) {
 
 	expectList(t, indexIDs(index), "ok1", "twin", "nofiles", "ok2")
 
-	// The first twin is kept, its repeat dropped.
 	if index.Dropped != len(bad)-1 {
 		t.Errorf("dropped = %d, want %d", index.Dropped, len(bad)-1)
 	}

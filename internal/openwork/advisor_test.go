@@ -7,7 +7,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/openwork"
 )
 
-// A START's advisor is the run's; with none, the build takes the one Settings has when it starts.
 func TestARunsAdvisorIsItsStartsElseTheSettings(t *testing.T) {
 	t.Parallel()
 
@@ -50,7 +49,6 @@ func TestARunsAdvisorIsItsStartsElseTheSettings(t *testing.T) {
 	}
 }
 
-// A START whose advisor is not a choice is refused, and no run starts.
 func TestAStartWithAnAdvisorThatIsNoChoiceIsRefused(t *testing.T) {
 	t.Parallel()
 
@@ -72,7 +70,6 @@ func TestAStartWithAnAdvisorThatIsNoChoiceIsRefused(t *testing.T) {
 	}
 }
 
-// A START with a bad layout and a bad advisor is told of both at once.
 func TestAStartWithABadLayoutAndAdvisorIsToldOfBoth(t *testing.T) {
 	t.Parallel()
 
@@ -93,9 +90,6 @@ func TestAStartWithABadLayoutAndAdvisorIsToldOfBoth(t *testing.T) {
 	same(t, "state", made.state("PROJ-2"), "")
 }
 
-// A run file whose advisor is not a choice (edited by hand) is read with none, so its sessions take
-// the one Settings has, and nothing from the file reaches a command line. The next save writes
-// none, so the file heals.
 func TestARunFilesAdvisorThatIsNoChoiceIsNone(t *testing.T) {
 	t.Parallel()
 
@@ -126,7 +120,6 @@ func TestARunFilesAdvisorThatIsNoChoiceIsNone(t *testing.T) {
 
 			same(t, "advisor", openwork.AdvisorOf(made.work, "PROJ-7"), row.want)
 
-			// The file starts with the hand-edited advisor, so a nil here is the save's.
 			openwork.TouchAll(made.work)
 			until(t, "the saved advisor", func() bool {
 				saved, isSaved := savedAdvisor(made, "PROJ-7")
@@ -137,8 +130,6 @@ func TestARunFilesAdvisorThatIsNoChoiceIsNone(t *testing.T) {
 	}
 }
 
-// savedAdvisor is the advisor key's value in key's run file, nil when it has none, and false when
-// there is no such file to read.
 func savedAdvisor(made *world, key string) (any, bool) {
 	text, isText := made.files().Get(key + ".json")
 	if !isText {
@@ -160,8 +151,6 @@ func savedAdvisor(made *world, key string) (any, bool) {
 	return value, true
 }
 
-// A START's advisor is written to the run's file and read back from it, so a restart between
-// START and the build keeps it.
 func TestARunsAdvisorOutlastsARestart(t *testing.T) {
 	t.Parallel()
 

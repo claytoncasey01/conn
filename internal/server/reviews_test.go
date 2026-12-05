@@ -17,13 +17,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// The Reviews routes through a server: here the handler with a dry Reviews over a temp data
-// folder, so nothing it can launch is real and nothing is written.
-
 const reviewsT0 = 1_800_000_000_000
 
-// reviewsRig is a server answering /api/reviews from a dry Reviews, and the folder it would write
-// into.
 type reviewsRig struct {
 	handler *server.Server
 	tab     *reviews.Reviews
@@ -49,13 +44,11 @@ func newReviewsRig(t *testing.T) reviewsRig {
 	}
 }
 
-// reviewsCall is one request: the method, path, raw body and headers it is sent with.
 type reviewsCall struct {
 	method, path, body string
 	headers            map[string]string
 }
 
-// postOwn is a POST with Conn's header from its own page.
 func postOwn(path, body string) reviewsCall {
 	return reviewsCall{
 		method: http.MethodPost, path: path, body: body,
@@ -87,8 +80,6 @@ func (r reviewsRig) send(t *testing.T, call reviewsCall) (int, string) {
 	return recorder.Code, recorder.Body.String()
 }
 
-// TestReviewsRoutesOutsideTheThreeAreNotFound: any other path under the prefix is a 404 JSON,
-// whatever the method and header, before the guard.
 func TestReviewsRoutesOutsideTheThreeAreNotFound(t *testing.T) {
 	t.Parallel()
 
@@ -119,8 +110,6 @@ func TestReviewsRoutesOutsideTheThreeAreNotFound(t *testing.T) {
 	}
 }
 
-// TestReviewsPostsAreGuarded: refused without x-conn: 1, with a wrong method, and with a foreign
-// Origin or Host.
 func TestReviewsPostsAreGuarded(t *testing.T) {
 	t.Parallel()
 
@@ -160,7 +149,6 @@ func TestReviewsPostsAreGuarded(t *testing.T) {
 	}
 }
 
-// TestReviewsRefreshAnswersOK: the first press is seq 1, and the dry snapshot has it done.
 func TestReviewsRefreshAnswersOK(t *testing.T) {
 	t.Parallel()
 
@@ -181,8 +169,6 @@ func TestReviewsRefreshAnswersOK(t *testing.T) {
 	}
 }
 
-// TestReviewsStartAnswersOKAndWritesNothing: REVIEW on an open dry row is a launch name, and
-// neither reviews.json nor settings.json appears in the data folder.
 func TestReviewsStartAnswersOKAndWritesNothing(t *testing.T) {
 	t.Parallel()
 
@@ -207,8 +193,6 @@ func TestReviewsStartAnswersOKAndWritesNothing(t *testing.T) {
 	}
 }
 
-// TestReviewsStartRefusals: the validation refusals through the route, every body as raw
-// JSON (a body that is not JSON, or not an object, is {}).
 func TestReviewsStartRefusals(t *testing.T) {
 	t.Parallel()
 
@@ -265,8 +249,6 @@ func TestReviewsStartRefusals(t *testing.T) {
 	}
 }
 
-// TestReviewsLegacyReachesTheTab: the number and repo go to PlaceLegacy, which the dry view
-// refuses.
 func TestReviewsLegacyReachesTheTab(t *testing.T) {
 	t.Parallel()
 

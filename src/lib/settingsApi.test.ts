@@ -212,7 +212,6 @@ test('withSavedRepos puts what was sent in the view, ends setup for a list, and 
   assert.deepEqual(next.settings.slack, r.view.settings.slack)
   assert.deepEqual(next.seen, r.view.seen)
   assert.deepEqual(r.view.settings.repos.allow, null, 'the old view is not changed')
-  // an empty list does not end setup: the server refuses it, and the page never sends one
   assert.equal(withSavedRepos(r.view, { allow: [], clones: {}, cloneRoot: null }).setup, true)
 })
 

@@ -9,10 +9,7 @@ import (
 	"github.com/claytoncasey01/conn/internal/realpath"
 )
 
-// newProvided brings the provided agents and skills up to date and returns the API the Settings
-// page installs skills with. It links agents at start only for the real data folder: a dev or
-// dry server has a scratch folder, and linking Claude Code's folder to that would leave links
-// that break. A problem is logged, never fatal: the server runs without the provided files.
+// newProvided brings the provided agents and skills up to date; only the real folder links agents.
 func newProvided(cfg config.Config, logger *log.Logger) *provided.API {
 	items, err := provided.ReadCatalog(conn.Agents(), conn.Skills())
 	if err != nil {
@@ -44,8 +41,6 @@ func newProvided(cfg config.Config, logger *log.Logger) *provided.API {
 	return provided.New(provided.Deps{Layout: layout, Items: items, Writable: !cfg.Dry.Any()})
 }
 
-// linksAtStart is whether this server links agents on start: only for the real data folder, and
-// never in a dry run.
 func linksAtStart(cfg config.Config) bool {
 	if cfg.Dry.Any() {
 		return false

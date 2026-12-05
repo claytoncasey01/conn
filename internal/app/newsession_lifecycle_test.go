@@ -12,7 +12,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/secret"
 )
 
-// startNewSession presses New session for repo on server and is the status it answered.
 func startNewSession(t *testing.T, server *app.Server, repo string) int {
 	t.Helper()
 
@@ -36,8 +35,6 @@ func startNewSession(t *testing.T, server *app.Server, repo string) int {
 	return response.StatusCode
 }
 
-// startedRecord checks that the one session a New session press opened is in clone and recorded
-// under History with the conversation id it was started on, and is that record.
 func startedRecord(t *testing.T, world lifeWorld, opened []pty.Spec, clone string) hosted.Record {
 	t.Helper()
 
@@ -66,7 +63,6 @@ func startedRecord(t *testing.T, world lifeWorld, opened []pty.Spec, clone strin
 	return recorded[0]
 }
 
-// resumedOn checks that a launch opened one session in clone, resuming conversation.
 func resumedOn(t *testing.T, resumed []pty.Spec, clone, conversation string) {
 	t.Helper()
 
@@ -87,9 +83,6 @@ func resumedOn(t *testing.T, resumed []pty.Spec, clone, conversation string) {
 	}
 }
 
-// TestANewSessionResumesOnItsConversationAfterAQuit: a session started from the page, through the
-// whole app, is recorded under the conversation id Conn chose; once claude has written a
-// transcript for it, the next launch resumes it there, on that conversation.
 func TestANewSessionResumesOnItsConversationAfterAQuit(t *testing.T) {
 	t.Parallel()
 
@@ -110,7 +103,6 @@ func TestANewSessionResumesOnItsConversationAfterAQuit(t *testing.T) {
 
 	quit()
 
-	// Claude wrote a transcript while the session ran.
 	world.sessions = []archived{{id: record.ClaudeSessionID, name: record.Name, folder: folder}}
 	world.archive(t)
 

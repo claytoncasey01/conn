@@ -8,7 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/hosted"
 )
 
-// A record's name and folder are bounded, and its folder is written plainly.
 func TestCheckRecord(t *testing.T) {
 	t.Parallel()
 

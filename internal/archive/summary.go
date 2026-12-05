@@ -13,10 +13,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// The At a Glance summary of an archived session, written by a short helper run. The transcript
-// text is untrusted input: the run gets no tools and no MCP servers, so nothing in it can make the
-// helper do anything but answer.
-
 const summaryAsk = "Write an \"At a Glance\" summary of the Claude Code session described " +
 	"between the <session> tags, for someone who is deciding whether to open it.\n" +
 	"Reply with 3 to 5 plain lines of text, one short sentence each, no markdown, no " +
@@ -36,11 +32,9 @@ const (
 	nameCap      = 120
 	ellipsis     = "…"
 	thirds       = 3
-	// minSpare is the least room the prompt and the final message are given.
-	minSpare = 2
+	minSpare     = 2
 )
 
-// head keeps the start, and marks the cut.
 func head(text string, units int) string {
 	if js.Len(text) <= units {
 		return text
@@ -49,7 +43,6 @@ func head(text string, units int) string {
 	return js.Cut(text, max(units-1, 0)) + ellipsis
 }
 
-// ends keeps the start and the end, which is where an answer states what came of the work.
 func ends(text string, units int) string {
 	length := js.Len(text)
 	if length <= units {
@@ -67,7 +60,6 @@ func ends(text string, units int) string {
 
 func oneLine(value any) string { return js.Trim(js.CollapseSpace(textOf(value))) }
 
-// textOf is String(value ?? ”).
 func textOf(value any) string {
 	if value == nil {
 		return ""
@@ -76,7 +68,6 @@ func textOf(value any) string {
 	return js.String(value)
 }
 
-// count is Number.isFinite(n) ? n : 0, as text.
 func count(value float64) string { return js.Number(value) }
 
 func or(text, fallback string) string {
@@ -87,9 +78,7 @@ func or(text, fallback string) string {
 	return text
 }
 
-// SummaryInput is what a summary is written from: the opening prompt, each agent's type, task and
-// result, the counts and the final message. When it has to be cut the longest agents go first,
-// and the prompt and the final message are shortened but never to nothing.
+// SummaryInput is what a summary is written from.
 func SummaryInput(stored history.Stored, firstPrompt, finalMessage string, maxChars int) string {
 	row := stored.Row
 	place := []string{}
@@ -115,7 +104,6 @@ func SummaryInput(stored history.Stored, firstPrompt, finalMessage string, maxCh
 		js.Len(agentLabel)-labelsSlack, minSpare)
 	prompt := or(js.Trim(firstPrompt), "(none)")
 	final := or(js.Trim(finalMessage), "(none)")
-	// Each may take a third of what there is, and a short one leaves its share to the other.
 	third := max(spare/thirds, 1)
 	promptText := head(prompt, third+max(0, third-js.Len(final)))
 	finalText := ends(final, third+max(0, third-js.Len(prompt)))
@@ -147,7 +135,6 @@ func joinNonEmpty(parts []string, separator string) string {
 	return strings.Join(kept, separator)
 }
 
-// agentLines are each agent's type, task and result, shortest first.
 func agentLines(detail *js.Object) []string {
 	raw, _ := detail.Get("agents")
 	list, _ := raw.([]any)
@@ -173,12 +160,10 @@ func value(object *js.Object, key string) any {
 	return found
 }
 
-// keptAgents are the agent lines that fit in room, and a note of how many did not.
 func keptAgents(lines []string, room int) []string {
 	kept := []string{}
 
 	for _, line := range lines {
-		// +1 for the newline; the omission note needs a little room too.
 		if js.Len(line)+1 > room-omissionRoom {
 			break
 		}
@@ -203,8 +188,7 @@ func keptAgents(lines []string, room int) []string {
 // SummaryRun writes a summary from a prompt with a model.
 type SummaryRun func(ctx context.Context, prompt, model string) (string, error)
 
-// ClaudeSummary runs the helper with no tools and no MCP servers (it would otherwise inherit the
-// user's claude.ai connectors).
+// ClaudeSummary runs the helper with no tools and no MCP servers, as the transcript is untrusted.
 func ClaudeSummary(runner claude.Runner, budget float64, timeout time.Duration) SummaryRun {
 	return func(ctx context.Context, prompt, model string) (string, error) {
 		answer, err := runner.Run(ctx, claude.Opts{
@@ -213,7 +197,7 @@ func ClaudeSummary(runner claude.Runner, budget float64, timeout time.Duration) 
 			Lenient: false, NoMCP: true, OnDenied: nil, OnProgress: nil,
 		})
 		if err != nil {
-			// The message is kept as it is: it is the summary error the page shows.
+			// The page shows this message, so it is not wrapped.
 			return answer.Text, fmt.Errorf("%w", err)
 		}
 
@@ -225,8 +209,7 @@ type job struct {
 	id, model string
 }
 
-// Summarizer writes summaries one at a time, in the order asked. An entry in a repo off the list
-// is never summarised, and is checked again when its turn comes.
+// Summarizer writes summaries one at a time, in the order asked.
 type Summarizer struct {
 	mutex   sync.Mutex
 	db      *history.DB
@@ -251,10 +234,7 @@ func NewSummarizer(db *history.DB, run SummaryRun, gate *Gate, model string,
 	}
 }
 
-// Enqueue queues a summary of the entry by model ("" for the default). Cheap and safe from a
-// request: it ignores an id already queued or running or not in the archive. follow is for a
-// session captured again: if it is running now, one more run follows it. The queue outlives the
-// request that fills it: ctx ending cancels nothing.
+// Enqueue queues a summary of the entry by model ("" for the default).
 func (s *Summarizer) Enqueue(ctx context.Context, sessionID, model string, follow bool) {
 	detached := context.WithoutCancel(ctx)
 
@@ -303,8 +283,7 @@ func (s *Summarizer) Enqueue(ctx context.Context, sessionID, model string, follo
 		return
 	}
 
-	// The first job starts before Enqueue returns: its state is running by the
-	// time the request that queued it reads the entry back.
+	// The first job starts before Enqueue returns, so its state is running on read-back.
 	s.busy = true
 	next := s.pop()
 	s.mutex.Unlock()
@@ -316,8 +295,7 @@ func (s *Summarizer) Enqueue(ctx context.Context, sessionID, model string, follo
 	go s.drain(detached, next, run)
 }
 
-// Captured is what the archive reports: a session captured live is summarised, a resumed one again;
-// a ready summary written after the entry's end is current, so a repeat capture costs no run.
+// Captured queues a summary for a session captured live, unless it has a current one.
 func (s *Summarizer) Captured(sessionID, source string) {
 	if source != sourceLive {
 		return
@@ -359,7 +337,6 @@ func (s *Summarizer) hidden(ctx context.Context, id string) bool {
 	return !s.gate.admitsRepo(repo)
 }
 
-// pop takes the next job and marks it running; the mutex is held.
 func (s *Summarizer) pop() job {
 	next := s.queue[0]
 	s.queue = s.queue[1:]
@@ -368,7 +345,6 @@ func (s *Summarizer) pop() job {
 	return next
 }
 
-// current is whether the entry's summary is ready and was written after the entry's end.
 func (s *Summarizer) current(sessionID string) bool {
 	stored, found, err := s.db.Get(s.ctx(), sessionID)
 	if err != nil {
@@ -386,8 +362,6 @@ func (s *Summarizer) current(sessionID string) bool {
 	return stored.Summary.At >= stored.Row.EndedAt
 }
 
-// drain finishes a started job, then runs the rest of the queue one at a time, in ctx (the
-// server's lifetime).
 func (s *Summarizer) drain(ctx context.Context, current job, run func()) {
 	for {
 		run()
@@ -419,8 +393,6 @@ func (s *Summarizer) drain(ctx context.Context, current job, run func()) {
 	}
 }
 
-// start is a job up to its claude run (the entry read, the repo check, the running state), and
-// the rest of it to finish.
 func (s *Summarizer) start(ctx context.Context, current job) func() {
 	stored, prompt, final, found, err := s.db.Material(ctx, current.id)
 	if err == nil {
@@ -430,8 +402,7 @@ func (s *Summarizer) start(ctx context.Context, current job) func() {
 	}
 
 	if err == nil {
-		// Its repo left the list while it waited: no claude run over text the page may not
-		// show.
+		// A repo that left the list while the job waited gets no claude run.
 		if s.hidden(ctx, current.id) {
 			_ = s.db.SetSummary(ctx, current.id, history.SummaryUpdate{
 				State: history.SummaryNone, Text: nil, Model: nil, Error: nil, SetError: false,
@@ -467,7 +438,6 @@ func (s *Summarizer) failed(ctx context.Context, id string, err error) {
 	})
 }
 
-// finish runs claude and keeps what it wrote.
 func (s *Summarizer) finish(ctx context.Context, current job, input string) error {
 	raw, err := s.run(ctx, summaryAsk+"\n\n<session>\n"+input+"\n</session>", current.model)
 	if err != nil {
@@ -484,7 +454,7 @@ func (s *Summarizer) finish(ctx context.Context, current job, input string) erro
 		Text:  &out, Model: &current.model, Error: nil, SetError: true,
 	})
 	if err != nil {
-		// The message is kept as it is: it is the summary error the page shows.
+		// The page shows this message, so it is not wrapped.
 		return fmt.Errorf("%w", err)
 	}
 

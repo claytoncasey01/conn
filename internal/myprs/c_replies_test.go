@@ -11,9 +11,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/myprs"
 )
 
-// The session's proposed replies.
-
-// cReplyThreadIDs are the thread ids of proposals.
 func cReplyThreadIDs(proposals []*myprs.Proposal) []string {
 	out := make([]string, 0, len(proposals))
 	for _, proposal := range proposals {
@@ -23,7 +20,6 @@ func cReplyThreadIDs(proposals []*myprs.Proposal) []string {
 	return out
 }
 
-// cRowThreads are a row's threads as `id outdated=… text=… state=…`, null for no proposal.
 func cRowThreads(row *myprs.Row) []string {
 	out := make([]string, 0, len(row.Threads))
 
@@ -63,11 +59,9 @@ func TestCDisarmedRoundWithAnOpenSessionHasItsRepliesTaken(t *testing.T) {
 		file: cBodyText(cReplyEntry{ThreadID: "t1", Text: reply}),
 	})
 	round.setSessions(cSession("self-repo-7-2", cCloneWorktree, "idle"))
-	// First seen idle.
 	round.poll(0)
 	round.world.Advance(cMinuteMs)
 	tick(round.myPrs)
-	// Quiet a minute after its replies file, the head unchanged: disarmed.
 	round.poll(0)
 	cSame(t, "armed", round.saved()[0].Armed, false)
 	cSame(t, "proposals", round.proposals(), []*myprs.Proposal{cProposed("t1", reply)})
@@ -216,7 +210,6 @@ func TestCEditedProposalKeepsItsText(t *testing.T) {
 	})
 	round.poll(0)
 	cSame(t, "proposals", round.proposals(), []*myprs.Proposal{edited})
-	// A second read after a new proposal was added keeps both.
 	round.world.Change(func(w *World) {
 		w.Files[cRepliesPath] = cBody(cReplyEntry{ThreadID: "t1", Text: "from the file"},
 			cReplyEntry{ThreadID: "t2", Text: "new"})
@@ -249,15 +242,13 @@ func TestCNewerRoundsFileReplacesOnlyUnpostedReplies(t *testing.T) {
 		},
 	})
 	round.poll(0)
-	// A failed one keeps the time of its try: that reply may be on GitHub, and Jane may still
-	// post its text.
+
 	retried := cProposed("t2", "new t2")
 	retried.TriedAt = cAt(old + cMinuteMs)
 	cSame(t, "proposals", round.proposals(), []*myprs.Proposal{
 		cProposed("t1", "new t1"), retried, cProposed("t3", "new t3"),
 		cProp("t4", "old 4", "replied", old), cProp("t5", "old 5", "posted", old),
 	})
-	// And the same round's file read again changes nothing.
 	cGone(t, round.file)
 	round.poll(pollMs)
 	cSame(t, "written", cExists(round.file), false)
@@ -335,12 +326,10 @@ func TestCFixedThreadsReplyIsTakenListedOutdatedAndPosted(t *testing.T) {
 		[]*myprs.Proposal{cProposed(fixed, fixedText), cProposed(wont, wontText)})
 
 	row := round.row()
-	// The current thread first, then the outdated one, each with its proposal.
 	cSame(t, "row threads", cRowThreads(row), []string{
 		wont + " outdated=false text=" + wontText + " state=proposed",
 		fixed + " outdated=true text=" + fixedText + " state=proposed",
 	})
-	// The open-findings count still leaves the outdated thread out.
 	cSame(t, "open bot", row.OpenBot, 1)
 	cSame(t, "outdated", row.Outdated, 1)
 
@@ -457,8 +446,6 @@ func TestCEntriesNotTakenAreCountedOnTheRow(t *testing.T) {
 	round.poll(0)
 	cSame(t, "proposals", cReplyThreadIDs(round.proposals()), []string{"t1", "t3"})
 	cSame(t, "ignored", round.row().IgnoredReplies, 3)
-	// Jane posts and resolves t1: the next read of the same file finds it resolved, and that is
-	// not one more ignored entry.
 	next := *round.cur
 	next.Threads = []myprs.Thread{
 		thread(func(one *myprs.Thread) { one.ID, one.Resolved = "t1", true }),
@@ -468,8 +455,6 @@ func TestCEntriesNotTakenAreCountedOnTheRow(t *testing.T) {
 	round.setPR(&next)
 	round.poll(pollMs)
 	cSame(t, "ignored after a resolve", round.row().IgnoredReplies, 3)
-	// A file that is no longer the newest round's (older than its launch) is not read, and its
-	// count goes with it.
 	round.world.Change(func(w *World) { w.Replies[cCloneWorktree] = worldT0 - 2*hourMs })
 	round.poll(pollMs)
 	cSame(t, "ignored of an older file", round.row().IgnoredReplies, 0)

@@ -1,8 +1,5 @@
 package reviews_test
 
-// The row of a PR whose review session left a draft: the REVIEW READY state, the draft shown on
-// the row, and the cases where the draft is shown but is not the state.
-
 import (
 	"slices"
 	"testing"
@@ -16,7 +13,6 @@ const (
 	rLaunchAt = 1_799_990_000_000.0
 )
 
-// rDraft is a stored draft of two findings, the second outside the diff, live and unposted.
 func rDraft(change func(stored *reviews.StoredDraft)) *reviews.StoredDraft {
 	stored := &reviews.StoredDraft{
 		Inline: []bool{true, false}, FileAt: rLaunchAt + 1, PostedAt: nil, URL: nil, SetAside: nil,
@@ -35,7 +31,6 @@ func rDraft(change func(stored *reviews.StoredDraft)) *reviews.StoredDraft {
 	return stored
 }
 
-// rLaunch is a launch at the given time with what the test changes.
 func rLaunch(at float64, change func(launch *reviews.Launch)) *reviews.Launch {
 	launch := &reviews.Launch{
 		At: at, Model: reviews.ModelSonnet, Name: "pr-7", HeadSha: "aaa", Worktree: "/w",
@@ -63,7 +58,6 @@ func rDerive(pull *reviews.PR, tracking *reviews.Entry, live bool) *reviews.Row 
 	return rDeriveAt(pull, tracking, live, worldT0)
 }
 
-// rDeriveAt is rDerive with pull read from GitHub by a read that started at readAt.
 func rDeriveAt(pull *reviews.PR, tracking *reviews.Entry, live bool, readAt float64,
 ) *reviews.Row {
 	var session *reviews.RowSession
@@ -95,7 +89,6 @@ func rPosted(stored *reviews.StoredDraft) {
 	stored.PostedAt = &postedAt
 }
 
-// rPostedAs is rPosted with the verdict the review was sent as.
 func rPostedAs(verdict reviews.Verdict) func(stored *reviews.StoredDraft) {
 	return func(stored *reviews.StoredDraft) {
 		rPosted(stored)
@@ -108,7 +101,6 @@ func rSetAside(stored *reviews.StoredDraft) {
 	stored.SetAside = &why
 }
 
-// rMarker is what is kept of a posted draft that no longer reads back: no commit, no findings.
 func rMarker(stored *reviews.StoredDraft) {
 	rPosted(stored)
 	stored.Draft = reviews.Draft{
@@ -323,10 +315,6 @@ func TestReadyIsListedAfterRereview(t *testing.T) {
 	}
 }
 
-// TestARowJustPostedIsMyReview: right after a post, before a poll has read the PR again, the row
-// takes its state from the review Conn sent, as it will from GitHub's copy once a poll reads it:
-// an approval is done and a comment waits, whatever request the earlier read held. Once a poll
-// has read the PR after the post, GitHub's word is the state again.
 func TestARowJustPostedIsMyReview(t *testing.T) {
 	t.Parallel()
 
@@ -385,8 +373,6 @@ func TestARowJustPostedIsMyReview(t *testing.T) {
 	}
 }
 
-// TestARereviewRequestBesideALiveDraftIsReady: a draft waiting to be posted is the news even
-// when the author has asked again meanwhile, and the row says whether the head moved past it.
 func TestARereviewRequestBesideALiveDraftIsReady(t *testing.T) {
 	t.Parallel()
 

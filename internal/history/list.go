@@ -21,8 +21,7 @@ const (
 
 var digitsOnly = regexp.MustCompile(`^[0-9]+$`)
 
-// Row is one line of the History list: everything the list shows, nothing that needs the
-// stored detail.
+// Row is one line of the History list: everything the list shows.
 type Row struct {
 	ID           string   `json:"id"`
 	Name         string   `json:"name"`
@@ -49,7 +48,6 @@ const rowColumns = `e.id, e.name, e.kind, e.project, e.repo, e.branch, e.started
   e.model, e.cost_usd, e.agents, e.advisor_calls, e.errors, e.outcome, e.pr_number, e.ticket_key,
   e.source, e.glance, e.summary_state`
 
-// scanner is a row or rows to scan from.
 type scanner interface {
 	Scan(dest ...any) error
 }
@@ -85,26 +83,18 @@ func scanRow(from scanner, extra ...any) (Row, error) {
 	return row, nil
 }
 
-// Query is what the History list is filtered by. A nil field filters nothing.
+// Query is what the History list is filtered by.
 type Query struct {
-	// From and To bound when sessions started (ms).
 	From, To                          *float64
 	Kinds, Outcomes, Models, Projects []string
-	// Repos are lowercase owner/repo names.
-	Repos []string
-	// Allow is the allowlist: given (even empty), a row shows only when it is in no repo or in a
-	// repo it allows, in the rows, the total, every count and every facet. Nil holds nothing back.
-	Allow *[]string
-	// Branch is a case-insensitive substring of the branch name.
-	Branch string
-	// Ref is a PR number (42 or #42) or a ticket key, any case.
-	Ref     string
-	MinCost *float64
-	// Text is free text over the search text and the summary; blank is no text filter.
-	Text          string
-	Limit, Offset *float64
-	// ExcludeIDs are left out of the rows, the total and every count: the sessions still running.
-	ExcludeIDs []string
+	Repos                             []string
+	Allow                             *[]string
+	Branch                            string
+	Ref                               string
+	MinCost                           *float64
+	Text                              string
+	Limit, Offset                     *float64
+	ExcludeIDs                        []string
 }
 
 // List is one page of the History list.
@@ -122,9 +112,7 @@ type Facets struct {
 	Repos    []string `json:"repos"`
 }
 
-// FTSPhrase is every whitespace-separated token as a quoted FTS5 phrase, with embedded quotes
-// doubled, joined by spaces (an implicit AND). Quoting makes operators, NEAR(, a lone * or ^ and
-// unbalanced quotes plain text. Blank input gives "" and the caller must then skip the MATCH.
+// FTSPhrase is every token as a quoted FTS5 phrase, embedded quotes doubled, joined by spaces.
 func FTSPhrase(text string) string {
 	words := strings.FieldsFunc(strings.ReplaceAll(text, "\x00", ""), js.IsSpace)
 	quoted := make([]string, 0, len(words))
@@ -150,7 +138,6 @@ func likeEscape(text string) string {
 	return builder.String()
 }
 
-// clause is SQL with its parameters.
 type clause struct {
 	sql    []string
 	params []any
@@ -176,8 +163,7 @@ func (c *clause) in(column string, values []string) {
 	c.add(column+" IN ("+marks+")", params...)
 }
 
-// statement joins fixed SQL text: the columns, clauses and placeholders this package writes.
-// Values never go into it; they go to the driver as parameters.
+// Values never go into the statement; they go to the driver as parameters.
 func statement(parts ...string) string {
 	return strings.Join(parts, "")
 }
@@ -190,16 +176,13 @@ func (c *clause) where() string {
 	return "WHERE " + strings.Join(c.sql, " AND ")
 }
 
-// visibleClause keeps the rows in no repo and those in one of visible: one JSON parameter, so the
-// list's length never meets SQLite's variable limit.
+// One JSON parameter keeps the list's length clear of SQLite's variable limit.
 func visibleClause(visible []string, alias string) (string, string) {
 	return "(" + alias + "repo IS NULL OR " + alias + "repo IN (SELECT value FROM json_each(?)))",
 		string(js.Marshal(visible))
 }
 
-// filters are a query's WHERE clauses, leaving out one group's own filter (for that group's
-// counts). The allowlist is never left out: no count and no facet may speak of a row the page may
-// not show.
+// The allowlist is never left out: no count or facet may speak of a row the page may not show.
 func filters(query Query, visible []string, skip string) clause {
 	var where clause
 
@@ -250,7 +233,6 @@ func lowered(values []string) []string {
 	return out
 }
 
-// refine adds the branch, ref, cost and text filters.
 func refine(where *clause, query Query) {
 	if branch := js.Trim(query.Branch); branch != "" {
 		where.add(`e.branch LIKE ? ESCAPE '\'`, "%"+likeEscape(branch)+"%")
@@ -275,7 +257,6 @@ func refine(where *clause, query Query) {
 	}
 }
 
-// whole is a number SQLite can take as an integer, else the default: 1e20 or NaN is junk.
 func whole(value *float64, fallback float64) float64 {
 	if value == nil {
 		return fallback
@@ -371,8 +352,6 @@ func (d *DB) page(ctx context.Context, query Query, visible []string) ([]Row, fl
 	return page, total, nil
 }
 
-// counts are, per group, the count of each value under every filter but that group's own. A row
-// in no repo has no chip: it is counted in no repo's number.
 func (d *DB) counts(ctx context.Context, query Query, visible []string) (*js.Object, error) {
 	counts := js.NewObject()
 
@@ -388,7 +367,6 @@ func (d *DB) counts(ctx context.Context, query Query, visible []string) (*js.Obj
 	return counts, nil
 }
 
-// countBy is the count of each value of one column under a clause.
 func (d *DB) countBy(ctx context.Context, group string, where clause) (*js.Object, error) {
 	values := js.NewObject()
 
@@ -460,8 +438,7 @@ func (d *DB) facets(ctx context.Context, visible []string) (Facets, error) {
 	return Facets{Models: models, Projects: projects, Repos: repoFacet}, nil
 }
 
-// Repos are every repo any row holds, for the Settings page's suggestions: it must offer a repo
-// that is hidden now, so it can be added back.
+// Repos are every repo any row holds, for Settings' suggestions, hidden ones included.
 func (d *DB) Repos(ctx context.Context) ([]string, error) {
 	return strings1(ctx, d.db,
 		"SELECT DISTINCT repo FROM entries WHERE repo IS NOT NULL ORDER BY repo")

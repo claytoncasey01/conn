@@ -18,8 +18,6 @@ import (
 
 var digits = regexp.MustCompile(`^\d+$`)
 
-// poll is one poll, on its own goroutine holding the mutex. Whatever happens, the poll is over
-// at its end: the press it was started for is settled.
 func (m *MyPrs) poll() {
 	defer func() {
 		m.polling = false
@@ -33,8 +31,6 @@ func (m *MyPrs) poll() {
 	}
 
 	if limited, ok := errors.AsType[*ghbudget.RateLimitError](err); ok {
-		// Not a failure of the list: it is kept as it was, and nothing more is asked until
-		// GitHub says the limit is back.
 		now := m.now()
 		until := now + ghbudget.RatePauseMs
 
@@ -56,14 +52,11 @@ func (m *MyPrs) poll() {
 	m.record(moduleGitHub, false, "My PRs could not read GitHub")
 }
 
-// pollRead is what one poll read, and what it speaks for.
 type pollRead struct {
 	found    Search
 	searched []string
 	current  Scope
-	// covers is whether a repo was searched by this poll (and not failed) and is allowed now:
-	// anything else is left alone, never swept or pruned.
-	covers func(repo string) bool
+	covers   func(repo string) bool
 }
 
 func (m *MyPrs) pollOnce() error {
@@ -74,8 +67,6 @@ func (m *MyPrs) pollOnce() error {
 		return nil
 	}
 
-	// The patterns this poll searches: what it may say about the file's entries is limited to
-	// repos they cover.
 	searched := SearchPatterns(before.Allow)
 
 	login, err := m.login()
@@ -83,8 +74,6 @@ func (m *MyPrs) pollOnce() error {
 		return err
 	}
 
-	// The list is searched for the same login the thread and ask checks compare with, so the
-	// three cannot disagree.
 	var found Search
 
 	m.outside(func() { found, err = m.deps.Gh.PRs(m.ctx, login, searched) })
@@ -93,7 +82,6 @@ func (m *MyPrs) pollOnce() error {
 		return fmt.Errorf("%w", err)
 	}
 
-	// The settings are read again: a change made while gh ran decides what is kept.
 	current := m.scope()
 	if offOf(current) != "" {
 		m.idle()
@@ -116,7 +104,6 @@ func (m *MyPrs) pollOnce() error {
 	return nil
 }
 
-// login is my login: CONN_REVIEW_ME, else gh's, asked once.
 func (m *MyPrs) login() (string, error) {
 	if m.me != nil {
 		return *m.me, nil
@@ -157,8 +144,6 @@ func sameSet(first, second []string) bool {
 	return slices.Equal(left, right)
 }
 
-// coverage says which repos a poll speaks for: searched by a pattern whose search did not fail,
-// and allowed now.
 func coverage(searched []string, failed []SearchFailure, allow []string) func(string) bool {
 	read := []string{}
 
@@ -178,11 +163,7 @@ func coverage(searched []string, failed []SearchFailure, allow []string) func(st
 	}
 }
 
-// apply makes what the poll read the list: the records stamped, pruned and saved, the PRs a
-// failed search would have listed carried over, and the sweep started for those that left.
 func (m *MyPrs) apply(read pollRead) {
-	// GitHub's answer is checked once more: a PR of a repo outside the list is never kept,
-	// whatever the search was.
 	open := js.NewMap[*PR]()
 
 	for _, pull := range read.found.PRs {
@@ -218,14 +199,12 @@ func (m *MyPrs) apply(read pollRead) {
 
 	m.record(moduleGitHub, true, detail)
 
-	// Only a whole list proves a PR has left it: a capped one may have cut it off or missed it.
+	// Only a whole list proves a PR has left it: a capped one may have cut it off.
 	if !read.found.Capped {
 		m.startSweep(gone)
 	}
 }
 
-// track records the listed PRs in the file, prunes and saves it, and answers the entries of
-// covered repos that are off the list.
 func (m *MyPrs) track(open *js.Map[*PR], read pollRead) []keyedEntry {
 	now := m.now()
 
@@ -241,8 +220,6 @@ func (m *MyPrs) track(open *js.Map[*PR], read pollRead) []keyedEntry {
 		if !file.PRs.Has(key) {
 			changed = true
 		} else if now-m.savedSeen[key] >= seenSaveMs {
-			// The stamp is kept in memory every poll but written about once a day: a restart
-			// must not read a PR that has stayed open as long gone.
 			changed = true
 		}
 
@@ -251,8 +228,6 @@ func (m *MyPrs) track(open *js.Map[*PR], read pollRead) []keyedEntry {
 
 	before := file.PRs.Len()
 
-	// An entry is swept before it can be pruned: this poll is the last chance for one that has
-	// been off the list for 14 days. Only an entry of a repo this poll covers can have left.
 	gone := []keyedEntry{}
 
 	for _, key := range file.PRs.Keys() {
@@ -277,8 +252,6 @@ func (m *MyPrs) track(open *js.Map[*PR], read pollRead) []keyedEntry {
 	return gone
 }
 
-// stamp prunes, or, when the list is capped (it may have cut a PR off or missed it, and such a
-// PR may still be open), only stamps the listed ones.
 func (m *MyPrs) stamp(open *js.Map[*PR], read pollRead, now float64) {
 	if read.found.Capped {
 		for _, key := range open.Keys() {
@@ -297,8 +270,6 @@ func (m *MyPrs) stamp(open *js.Map[*PR], read pollRead, now float64) {
 	Prune(m.file, listed, now, func(key string) bool { return read.covers(repoOfKey(key)) })
 }
 
-// carry makes the list: what was read, then the PRs a failed search would have listed, as the
-// last poll had them (stale: nothing is asked, drafted or read for them).
 func (m *MyPrs) carry(open *js.Map[*PR], read pollRead) {
 	failedOn := make([]string, 0, len(read.found.Failed))
 
@@ -341,8 +312,6 @@ type keyedEntry struct {
 	entry *Entry
 }
 
-// listed are the PRs on the list now with their keys, in order: what an iteration over the
-// list sees, since the list is only ever replaced, never changed in place.
 func (m *MyPrs) listed() []keyedPR {
 	out := make([]keyedPR, 0, m.prs.Len())
 
@@ -359,8 +328,6 @@ type keyedPR struct {
 	pull *PR
 }
 
-// ingestRounds takes the session's proposed replies for the listed PRs, and drops those whose
-// thread is closed. One PR's failure must not stop the others or fail the poll.
 func (m *MyPrs) ingestRounds() {
 	if m.file == nil {
 		return
@@ -389,13 +356,6 @@ func (m *MyPrs) ingestRounds() {
 	}
 }
 
-// ingestOne reads the proposals of one PR. A proposal whose thread is no longer unresolved
-// (resolved, or gone from a list that was not cut off) is dropped, whatever its state. Then the
-// newest launch's replies file is read, but only when its worktree is one Conn made and the file
-// is newer than the launch. An entry for a thread whose proposal came from this same launch is
-// not taken again; one from an earlier launch (or a click, stamped 0) is replaced while it is
-// proposed, failed or skipped; a replied or posted one is never touched, since its text is on
-// GitHub. It answers whether the proposals changed.
 func (m *MyPrs) ingestOne(key string, pull *PR, entry *Entry) bool {
 	delete(m.ignored, key)
 
@@ -413,12 +373,12 @@ func (m *MyPrs) ingestOne(key string, pull *PR, entry *Entry) bool {
 		}
 	}
 
-	// A cut-off thread list says nothing about a thread that is not on it.
 	kept := []*Proposal{}
 
 	for _, proposal := range entry.Proposals {
 		if open[proposal.ThreadID] {
 			kept = append(kept, proposal)
+			// A cut-off thread list says nothing about a thread that is not on it.
 		} else if pull.Partial {
 			if !listed[proposal.ThreadID] {
 				kept = append(kept, proposal)
@@ -440,8 +400,6 @@ func (m *MyPrs) ingestOne(key string, pull *PR, entry *Entry) bool {
 	return changed
 }
 
-// takeReplies adds the replies of the newest launch's file to kept, and answers whether it took
-// any.
 func (m *MyPrs) takeReplies(key string, entry *Entry, kept []*Proposal,
 	open, settled map[string]bool,
 ) ([]*Proposal, bool) {
@@ -471,8 +429,6 @@ func (m *MyPrs) takeReplies(key string, entry *Entry, kept []*Proposal,
 		case index == -1:
 			kept = append(kept, fresh)
 		case replaceable(kept[index], newest.At):
-			// A failed reply's try may be on GitHub, and its text still in the box: the time of
-			// the try goes with the thread.
 			fresh.TriedAt = kept[index].TriedAt
 			kept[index] = fresh
 		default:
@@ -485,8 +441,6 @@ func (m *MyPrs) takeReplies(key string, entry *Entry, kept []*Proposal,
 	return kept, changed
 }
 
-// takeSummary keeps summary on launch, and answers whether that changed it. A file without a
-// summary leaves the one already kept alone.
 func takeSummary(launch *Launch, summary *string) bool {
 	if summary == nil {
 		return false
@@ -516,8 +470,6 @@ func replaceable(proposal *Proposal, launchAt float64) bool {
 	return true
 }
 
-// repliesOf is the parsed replies file of the newest launch and that launch, when its worktree
-// is Conn's and the file is newer than the launch; a nil launch when there is nothing to read.
 func (m *MyPrs) repliesOf(entry *Entry) (any, *Launch) {
 	if len(entry.Launches) == 0 {
 		return nil, nil
@@ -548,17 +500,12 @@ func (m *MyPrs) repliesOf(entry *Entry) (any, *Launch) {
 
 	parsed, err := js.Parse([]byte(content))
 	if err != nil {
-		// Not JSON: nothing to take.
 		parsed = nil
 	}
 
 	return parsed, newest
 }
 
-// ---- the Greptile ask ----
-
-// askRounds asks Greptile for the PRs whose round is over, one at a time. One PR's failure must
-// not stop the others or fail the poll.
 func (m *MyPrs) askRounds() {
 	if m.file == nil {
 		return
@@ -574,13 +521,6 @@ func (m *MyPrs) askRounds() {
 	}
 }
 
-// askOne is the Greptile ask for the newest launch of one PR (an older one is never looked at:
-// the press that recorded the newest disarmed it). The ask is made once per pushed head: on
-// success the launch records the head and the time and is disarmed. Each try is saved on the
-// launch before the call, since a failure (gh gives up after 30 s) may be a comment GitHub took:
-// a later list with a comment of mine made since the try settles the round without posting, a
-// failed try is made again no sooner than a minute later, and after MaxAskTries for one head
-// nothing more is posted for it.
 func (m *MyPrs) askOne(key string, pull *PR, entry *Entry) {
 	if entry == nil {
 		return
@@ -595,13 +535,12 @@ func (m *MyPrs) askOne(key string, pull *PR, entry *Entry) {
 		return
 	}
 
-	// The ask is a GitHub write: never for a repo that is not allowed now, or while GitHub is
-	// off (the round stays armed for later).
 	if !m.permitted(pull.Repo) {
 		return
 	}
 
 	now := m.now()
+	// gh gives up after 30 s on a comment GitHub may have taken, so a try may have landed.
 	tried := triedFor(launch, pull.HeadSha)
 
 	if tried != nil {
@@ -634,7 +573,6 @@ func triedFor(launch *Launch, head string) *AskTry {
 	return launch.AskTry
 }
 
-// asked records the ask of head on the launch and disarms it.
 func (m *MyPrs) asked(launch *Launch, head string, at float64) {
 	sha := head
 	when := at
@@ -645,17 +583,11 @@ func (m *MyPrs) asked(launch *Launch, head string, at float64) {
 	m.save()
 }
 
-// askFacts are the facts of the launch's round, and whether there is nothing to ask now: a
-// round to paste that was never pasted, or a round that ended without a push (it is disarmed
-// then).
 func (m *MyPrs) askFacts(launch *Launch, pull *PR, now float64) (RoundFacts, bool) {
 	live := m.deps.Sessions()
 	m.markSeen(live)
 	session := launchSession(live, launch)
 
-	// A round to paste has no time by which its session must show up. Until its session has
-	// been seen nothing of the round has run, so a head that moves meanwhile is someone else's
-	// push: the round is disarmed and that push never asked for.
 	if m.notPasted(launch, session) {
 		if pull.HeadSha != launch.HeadSha {
 			launch.Armed = false
@@ -668,8 +600,6 @@ func (m *MyPrs) askFacts(launch *Launch, pull *PR, now float64) (RoundFacts, boo
 
 	facts := m.roundFacts(launch, session, now)
 
-	// A round that ended without a push never asks: it is disarmed. Only a list fetched a minute
-	// or more after the round's last step proves nothing was pushed.
 	if m.endedUnpushed(facts, pull, now) {
 		launch.Armed = false
 
@@ -681,7 +611,6 @@ func (m *MyPrs) askFacts(launch *Launch, pull *PR, now float64) (RoundFacts, boo
 	return facts, false
 }
 
-// notPasted is whether a round to paste has had no session seen yet: nothing of it has run.
 func (m *MyPrs) notPasted(launch *Launch, session *sessions.LiveSession) bool {
 	if !launch.Manual {
 		return false
@@ -694,10 +623,6 @@ func (m *MyPrs) notPasted(launch *Launch, session *sessions.LiveSession) bool {
 	return !m.seen[launch]
 }
 
-// endedUnpushed is whether the round is over, its head is still the one it started from, and
-// the list was fetched a minute or more after its last step: after the session was last live
-// when it is gone (a restart forgets when it was, which reads as long ago), or after the replies
-// file was written when it stays open (the push comes first).
 func (m *MyPrs) endedUnpushed(facts RoundFacts, pull *PR, now float64) bool {
 	if !RoundOver(facts) {
 		return false
@@ -774,13 +699,9 @@ func (m *MyPrs) askIfDue(key string, pull *PR, launch *Launch, tried *AskTry,
 	m.bump()
 
 	delete(m.askError, key)
-	// The first try for this head may be the one that reached Greptile (its answer was lost):
-	// its review is judged from then.
 	m.asked(launch, pull.HeadSha, launch.AskTry.FirstAt)
 }
 
-// roundFacts are what decides whether a launch's round is over, as the ask and the row both
-// read it; session is the launch's live session, if any.
 func (m *MyPrs) roundFacts(launch *Launch, session *sessions.LiveSession, now float64,
 ) RoundFacts {
 	facts := RoundFacts{
@@ -788,8 +709,6 @@ func (m *MyPrs) roundFacts(launch *Launch, session *sessions.LiveSession, now fl
 		QuietMs: 0, RepliesAt: nil,
 	}
 
-	// A session that has not shown up yet is not gone: a push by anyone else in that wait must
-	// not read as the end of the round.
 	if session == nil {
 		facts.SessionGone = m.sessionGone(launch, now)
 	} else {
@@ -801,7 +720,6 @@ func (m *MyPrs) roundFacts(launch *Launch, session *sessions.LiveSession, now fl
 		}
 	}
 
-	// Never a path outside <dataDir>/myprs: the file only records where the worktree was.
 	if m.owned(launch.Worktree) {
 		facts.RepliesAt = m.deps.RepliesAt(launch.Worktree)
 	}
@@ -809,9 +727,6 @@ func (m *MyPrs) roundFacts(launch *Launch, session *sessions.LiveSession, now fl
 	return facts
 }
 
-// sessionGone is whether launch's session, not live now, is gone: seen before, or not shown up
-// within appearMs. While this launch of Conn resumes its last quit's sessions, and for appearMs
-// after, it may be one the launch resumes: it is not gone yet.
 func (m *MyPrs) sessionGone(launch *Launch, now float64) bool {
 	if m.resumeHeld(now) {
 		return false
@@ -824,8 +739,6 @@ func (m *MyPrs) sessionGone(launch *Launch, now float64) bool {
 	return now-launch.At >= appearMs
 }
 
-// resumeHeld is whether this launch of Conn has not finished resuming its last quit's sessions,
-// or did less than appearMs ago: a session not live may be one it resumes.
 func (m *MyPrs) resumeHeld(now float64) bool {
 	settledAt, settled := m.deps.Settled()
 	if !settled {
@@ -835,8 +748,6 @@ func (m *MyPrs) resumeHeld(now float64) bool {
 	return now-settledAt < appearMs
 }
 
-// askLanded is whether a try of the ask shows on the PR: my own ask made since the first try for
-// this head, less the skew of the clocks.
 func (m *MyPrs) askLanded(pull *PR, tried *AskTry) bool {
 	if m.me == nil {
 		return false
@@ -855,11 +766,6 @@ func (m *MyPrs) askLanded(pull *PR, tried *AskTry) bool {
 	return false
 }
 
-// ---- sessions ----
-
-// isLaunchSession is whether a live session is this launch's: its exact name, working in the
-// launch's worktree or a folder under it, links resolved. The name is compared first, so only a
-// likely match costs a path lookup.
 func isLaunchSession(session sessions.LiveSession, launch *Launch) bool {
 	if session.Name != launch.Name {
 		return false
@@ -878,8 +784,6 @@ func launchSession(live []sessions.LiveSession, launch *Launch) *sessions.LiveSe
 	return nil
 }
 
-// markSeen remembers each launch whose session is up now, so one that came and went is not
-// waited for as if it never appeared, and since when it has been idle.
 func (m *MyPrs) markSeen(live []sessions.LiveSession) {
 	if m.file == nil {
 		return
@@ -908,8 +812,7 @@ func (m *MyPrs) markSeen(live []sessions.LiveSession) {
 	}
 }
 
-// owned is whether path is strictly inside <dataDir>/myprs, links and `..` resolved: the file is
-// only a record, so it never decides what git is pointed at.
+// owned keeps the file, which is only a record, from deciding what git is pointed at.
 func (m *MyPrs) owned(path string) bool {
 	if !strings.HasPrefix(path, "/") {
 		return false
@@ -925,7 +828,6 @@ func (m *MyPrs) owned(path string) bool {
 	return reviews.Within(resolved, root)
 }
 
-// absolute is path.resolve(path): against the working folder, cleaned.
 func absolute(path string) string {
 	out, err := filepath.Abs(path)
 	if err != nil {
@@ -935,15 +837,11 @@ func absolute(path string) string {
 	return out
 }
 
-// openRound is the live session of a PR and whether its round is over.
 type openRound struct {
 	name string
 	over bool
 }
 
-// openSession is the live session of this PR, and whether its round is over: a session of one
-// of its launches is over by RoundOver, or once the launch is disarmed and the session sits
-// idle. One of its rounds that Conn has no record of says nothing of its end, so it never is.
 func (m *MyPrs) openSession(pull *PR, entry *Entry, live []sessions.LiveSession, now float64,
 ) *openRound {
 	if launch := liveLaunch(entry, live); launch != nil {
@@ -966,8 +864,7 @@ func (m *MyPrs) openSession(pull *PR, entry *Entry, live []sessions.LiveSession,
 	return nil
 }
 
-// liveLaunch is the live session's launch among this PR's own: its name exactly, and its
-// worktree. A name alone says nothing (self-web-12-3 is two PRs).
+// liveLaunch matches the name and the worktree: self-web-12-3 alone is two PRs.
 func liveLaunch(entry *Entry, live []sessions.LiveSession) *Launch {
 	if entry == nil {
 		return nil
@@ -982,9 +879,6 @@ func liveLaunch(entry *Entry, live []sessions.LiveSession) *Launch {
 	return nil
 }
 
-// liveRound is a live session of this PR whatever the file records (a round pasted by hand, a
-// record lost): named as one of its rounds and working in this PR's own worktree folder or
-// under it, links resolved.
 func (m *MyPrs) liveRound(pull *PR, live []sessions.LiveSession) *sessions.LiveSession {
 	base, err := m.deps.Config.Self.Name(pull.Repo, pull.Number, 1)
 	if err != nil {

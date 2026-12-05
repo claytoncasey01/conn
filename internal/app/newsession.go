@@ -15,23 +15,16 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// newSessionParts are what the Sessions page's New session reads and starts through.
 type newSessionParts struct {
-	cfg    config.Config
-	store  *settings.Store
-	reader *origin.Reader
-	host   *pty.Host
-	live   *sessions.Loop
-	// open is History's opener: a new session is recorded as a History session on the
-	// conversation id Conn chose, which History's check resumes at launch.
-	open launch.Opener
-	// myPrRepos are the repos of the My PRs rows.
+	cfg       config.Config
+	store     *settings.Store
+	reader    *origin.Reader
+	host      *pty.Host
+	live      *sessions.Loop
+	open      launch.Opener
 	myPrRepos func() []string
 }
 
-// newNewSession is New session over this machine: the repositories Open work would offer, their
-// clones as Open work finds them, each a real folder of the person's own, and the host's count of
-// running sessions. Any dry switch makes it dry: a dry run starts nothing real.
 func newNewSession(parts newSessionParts) *newsession.API {
 	seen := seenWorkRepos(workParts{
 		cfg: parts.cfg, store: parts.store, reader: parts.reader, myPrRepos: parts.myPrRepos,

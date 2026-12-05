@@ -1,8 +1,5 @@
 package myprs_test
 
-// The worktree sweep: a PR that left the open list has the worktrees of its rounds removed from
-// the clone, never forced, never one Conn did not write.
-
 import (
 	"errors"
 	"log"
@@ -20,11 +17,8 @@ var (
 	errBBoom     = errors.New("boom")
 )
 
-// bGitClean is the bound on a sweep's git call.
 const bGitClean = 30 * time.Second
 
-// bSweepOpts are a swept world's: the list (nil: org/repo#8 alone), whether it is capped, the
-// clones (nil: the world's), the entry's key (empty: org/repo#7) and its seenAt (nil: 2 h ago).
 type bSweepOpts struct {
 	list   []*myprs.PR
 	capped bool
@@ -33,7 +27,6 @@ type bSweepOpts struct {
 	seenAt *float64
 }
 
-// bSweep is a world whose file has a PR with launches in worktrees, and My PRs over it.
 type bSweep struct {
 	t     *testing.T
 	world *World
@@ -42,7 +35,6 @@ type bSweep struct {
 	log   *bLog
 }
 
-// bLaunchAt is a disarmed round of org/repo#7 in worktree.
 func bLaunchAt(worktree string, round float64) *myprs.Launch {
 	name := "self-repo-7"
 	if round > 1 {
@@ -56,8 +48,6 @@ func bLaunchAt(worktree string, round float64) *myprs.Launch {
 	}
 }
 
-// bSwept is a sweep where the PR of opts.key has launches in worktrees, all present, and is off
-// the list unless opts.list has it.
 func bSwept(t *testing.T, worktrees []string, opts bSweepOpts) *bSweep {
 	t.Helper()
 
@@ -105,16 +95,13 @@ func bSwept(t *testing.T, worktrees []string, opts bSweepOpts) *bSweep {
 	return &bSweep{t: t, world: world, tab: bNew(deps), file: file, log: logged}
 }
 
-// poll ticks once and waits for the poll and the sweep it started.
 func (s *bSweep) poll() { tick(s.tab) }
 
-// next moves the clock to the next poll and polls.
 func (s *bSweep) next() {
 	s.world.Advance(pollMs)
 	s.poll()
 }
 
-// gits are the git calls, as their first argument.
 func (s *bSweep) gits() []string {
 	out := []string{}
 
@@ -127,7 +114,6 @@ func (s *bSweep) gits() []string {
 	return out
 }
 
-// calls are the git calls.
 func (s *bSweep) calls() []GitCall {
 	out := []GitCall{}
 
@@ -136,7 +122,6 @@ func (s *bSweep) calls() []GitCall {
 	return out
 }
 
-// wheres are the git calls as their first argument and the folder they ran in.
 func (s *bSweep) wheres() [][2]string {
 	calls := s.calls()
 	out := make([][2]string, 0, len(calls))
@@ -148,7 +133,6 @@ func (s *bSweep) wheres() [][2]string {
 	return out
 }
 
-// exists are the paths exists was asked about.
 func (s *bSweep) exists() []string {
 	out := []string{}
 
@@ -157,7 +141,6 @@ func (s *bSweep) exists() []string {
 	return out
 }
 
-// forget clears the recorded git and exists calls.
 func (s *bSweep) forget() {
 	s.world.Change(func(w *World) {
 		w.GitCalls = nil
@@ -165,15 +148,12 @@ func (s *bSweep) forget() {
 	})
 }
 
-// answer makes git answer with answer.
 func (s *bSweep) answer(answer func(args []string, dir string) (string, error)) {
 	s.world.Change(func(w *World) { w.GitAnswer = answer })
 }
 
-// bDirty is what git status says of a worktree with a change.
 const bDirty = " M a.ts\n"
 
-// A PR that left the list has its clean worktree removed from the clone, without force.
 func TestBCleanWorktreeOfAPROffTheListIsRemoved(t *testing.T) {
 	t.Parallel()
 
@@ -197,7 +177,6 @@ func TestBCleanWorktreeOfAPROffTheListIsRemoved(t *testing.T) {
 	}
 }
 
-// Rounds that share one worktree are swept once; each distinct worktree is swept.
 func TestBSharedWorktreeIsSweptOnce(t *testing.T) {
 	t.Parallel()
 
@@ -221,8 +200,6 @@ func TestBSharedWorktreeIsSweptOnce(t *testing.T) {
 	bEqual(t, "statuses", statuses, 2)
 }
 
-// A dirty worktree is kept and looked at again on the next poll, then removed once
-// clean, saying nothing.
 func TestBDirtyWorktreeIsKeptThenRemovedOnceClean(t *testing.T) {
 	t.Parallel()
 
@@ -248,7 +225,6 @@ func TestBDirtyWorktreeIsKeptThenRemovedOnceClean(t *testing.T) {
 	bEqual(t, "logged", swept.log.all(), []string{})
 }
 
-// A git failure keeps the worktree and is reported once, not on every poll.
 func TestBGitFailureIsReportedOnce(t *testing.T) {
 	t.Parallel()
 
@@ -266,8 +242,6 @@ func TestBGitFailureIsReportedOnce(t *testing.T) {
 	}
 }
 
-// Nothing is removed when the list was capped or the poll failed (the failed poll, and
-// the whole list on the poll after).
 func TestBFailedPollRemovesNothingAndTheNextWholeListSweeps(t *testing.T) {
 	t.Parallel()
 
@@ -277,17 +251,11 @@ func TestBFailedPollRemovesNothingAndTheNextWholeListSweeps(t *testing.T) {
 	})
 	swept.poll()
 	bEqual(t, "failed", swept.gits(), []string{})
-	// A list that is whole sweeps on the poll after.
 	swept.world.SetList(pr(func(p *myprs.PR) { p.Number = 8 }))
 	swept.next()
 	bEqual(t, "after", swept.gits(), []string{"status", "worktree"})
 }
 
-// Nothing is removed when the list was capped (the capped list), 'a PR that is still
-// listed keeps its worktree', 'a worktree that is already gone costs no git call', 'an entry
-// with no launch has nothing to sweep, and the sweep touches only paths its entries recorded',
-// 'a PR that is not in the open list but has no local clone keeps its worktree' and 'a
-// recorded path that is relative or starts with a dash never reaches git'.
 func TestBSweepLeavesTheseAlone(t *testing.T) {
 	t.Parallel()
 
@@ -324,7 +292,6 @@ func TestBSweepLeavesTheseAlone(t *testing.T) {
 	}
 }
 
-// A worktree is kept while a live session works in it or under it.
 func TestBWorktreeIsKeptWhileASessionWorksInIt(t *testing.T) {
 	t.Parallel()
 
@@ -337,7 +304,6 @@ func TestBWorktreeIsKeptWhileASessionWorksInIt(t *testing.T) {
 	bEqual(t, "removed", swept.gits(), []string{"status", "worktree"})
 }
 
-// A session that appears while git status runs stops the removal.
 func TestBSessionAppearingDuringStatusStopsTheRemoval(t *testing.T) {
 	t.Parallel()
 
@@ -353,7 +319,6 @@ func TestBSessionAppearingDuringStatusStopsTheRemoval(t *testing.T) {
 	bEqual(t, "git", swept.gits(), []string{"status"})
 }
 
-// A worktree is removed from its own repo's clone.
 func TestBWorktreeIsRemovedFromItsOwnClone(t *testing.T) {
 	t.Parallel()
 
@@ -367,8 +332,6 @@ func TestBWorktreeIsRemovedFromItsOwnClone(t *testing.T) {
 	bEqual(t, "git", swept.wheres(), [][2]string{{"status", worktree}, {"worktree", "/lib-clone"}})
 }
 
-// A swept worktree is not looked at again, but a dirty one, or one that could not be
-// removed, is.
 func TestBSweptWorktreeIsNotLookedAtAgain(t *testing.T) {
 	t.Parallel()
 
@@ -393,7 +356,6 @@ func TestBSweptWorktreeIsNotLookedAtAgain(t *testing.T) {
 	bEqual(t, "git", swept.wheres(), [][2]string{{"status", dirty}})
 }
 
-// A worktree found gone is not looked at again.
 func TestBWorktreeFoundGoneIsNotLookedAtAgain(t *testing.T) {
 	t.Parallel()
 
@@ -404,8 +366,6 @@ func TestBWorktreeFoundGoneIsNotLookedAtAgain(t *testing.T) {
 	bEqual(t, "exists", swept.exists(), []string{bWT})
 }
 
-// A recorded path outside <dataDir>/myprs (a linked worktree of the clone, a review
-// worktree, the data root, the myprs root) never reaches git.
 func TestBPathOutsideTheMyprsFolderNeverReachesGit(t *testing.T) {
 	t.Parallel()
 
@@ -416,13 +376,11 @@ func TestBPathOutsideTheMyprsFolderNeverReachesGit(t *testing.T) {
 	swept := bSwept(t, paths, bSweepOpts{})
 	swept.poll()
 	bEqual(t, "git", len(swept.calls()), 0)
-	// Not ours: settled at once, so not even looked for on the next poll.
 	swept.forget()
 	swept.next()
 	bEqual(t, "exists", len(swept.exists()), 0)
 }
 
-// A path inside <dataDir>/myprs still sweeps.
 func TestBPathInsideTheMyprsFolderSweeps(t *testing.T) {
 	t.Parallel()
 
@@ -431,7 +389,6 @@ func TestBPathInsideTheMyprsFolderSweeps(t *testing.T) {
 	bEqual(t, "git", swept.gits(), []string{"status", "worktree"})
 }
 
-// An entry off the list for 14 days is swept in the poll that prunes it.
 func TestBEntryPrunedIsSweptInTheSamePoll(t *testing.T) {
 	t.Parallel()
 
@@ -444,8 +401,6 @@ func TestBEntryPrunedIsSweptInTheSamePoll(t *testing.T) {
 	bEqual(t, "pruned", myprs.LoadFile(swept.file).PRs.Has(myprs.EntryKey(bRepo, 7)), false)
 }
 
-// A dirty worktree of an entry pruned in the same poll is left on disk, and nothing is
-// retried.
 func TestBDirtyWorktreeOfAPrunedEntryIsLeft(t *testing.T) {
 	t.Parallel()
 
@@ -464,12 +419,9 @@ func TestBDirtyWorktreeOfAPrunedEntryIsLeft(t *testing.T) {
 	bEqual(t, "second", swept.gits(), []string{"status"})
 }
 
-// A poll that prunes an entry while a sweep is still running does not lose its last
-// chance.
 func TestBPruneDuringASweepKeepsItsLastChance(t *testing.T) {
 	t.Parallel()
 
-	// Not yet 14 days at the first poll, over 14 days at the second.
 	swept := bSwept(t, []string{bWT}, bSweepOpts{seenAt: new(float64(worldT0 - 14*bDay + 1))})
 	gate := make(chan struct{})
 	started := make(chan struct{})
@@ -492,8 +444,6 @@ func TestBPruneDuringASweepKeepsItsLastChance(t *testing.T) {
 	})
 	swept.tab.Tick()
 	bReceive(t, "the first status", started)
-	// The second poll runs while the first sweep waits on git: it prunes the entry and queues
-	// it for the sweep in flight.
 	swept.world.Advance(pollMs)
 	seq := swept.tab.Refresh()
 	swept.tab.Tick()
@@ -504,7 +454,6 @@ func TestBPruneDuringASweepKeepsItsLastChance(t *testing.T) {
 	bEqual(t, "git", swept.gits(), []string{"status", "status", "worktree"})
 }
 
-// bFlag is a flag a fake reads from My PRs' goroutines.
 type bFlag struct {
 	mu    sync.Mutex
 	value bool

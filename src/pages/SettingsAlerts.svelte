@@ -1,7 +1,4 @@
 <script lang="ts">
-  // Alerts: whether macOS (in Conn.app) or the browser lets this page show notifications, and the one thing to do about it. Neither
-  // asks twice: after a no, the app opens System Settings and a browser points to its site settings. Both are read again whenever
-  // the window comes back to the front (notify.svelte.ts), so a change made there shows here without a reload.
   import { alertRow } from '../lib/alertSettings.ts'
   import { alerts, openNotificationSettings, toggleAlerts } from '../lib/notify.svelte.ts'
 
@@ -31,7 +28,6 @@
 </section>
 
 <style>
-  /* Tokens only, so the block reads in every theme */
   h2 {
     margin: 0 0 4px;
     font-size: 15px;

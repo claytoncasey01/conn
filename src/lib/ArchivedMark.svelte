@@ -1,5 +1,4 @@
 <script lang="ts">
-  /** Stands where a live page shows its link status: this page is a History entry, frozen at endedAt. */
   let { endedAt }: { endedAt: number } = $props()
 
   const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']

@@ -17,10 +17,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// Open work's gates, continued: runs from before Settings, the list and the follow-up
-// poll, OPEN PR, FIX FAILING CHECKS, the cleanup with real git, a repository whose only branch
-// is main from START to the PR, and what the Settings cards learn.
-
 func withoutRepo(record *js.Object) *js.Object {
 	record.Delete("repo")
 	record.Delete("clone")
@@ -80,8 +76,6 @@ func TestALegacyRunInARepositoryOffTheListRunsNothing(t *testing.T) {
 	made.work.Settle()
 	same(t, "calls", helperOrGit(made), []string{})
 
-	// The list widened to the worktree's repository, which has no clone in Settings: the run's
-	// own repository is looked up, and it names it.
 	made.update("repos", `{"allow":["other/*","acme/*"],"clones":{"other/gadgets":`+
 		js.Stringify(gadgets)+`},"cloneRoot":null}`)
 
@@ -172,7 +166,6 @@ func TestARunResearchingWhenItsRepositoryLeavesTheListIsInterrupted(t *testing.T
 	}
 }
 
-// lastLog is PROJ-1's last log line.
 func lastLog(made *world) string {
 	log := made.record("PROJ-1").Log
 
@@ -322,8 +315,6 @@ func TestTheFollowUpPollReadsNoPROfARepositoryOffTheList(t *testing.T) {
 	}
 }
 
-// openPRWorld is a world over a building run of PROJ-3 on branch proj-3-fix with a PR body
-// written, whose git and gh answer as a session that committed twice.
 func openPRWorld(t *testing.T, extra string) (*world, string) {
 	t.Helper()
 
@@ -418,8 +409,6 @@ func TestOpenPRIsRefusedForARepositoryOffTheListOrWithGitHubOff(t *testing.T) {
 
 	same(t, "gone calls", gone.lines(), []string{})
 
-	// A record from before Settings names no repository: the worktree's own origin says, and a
-	// folder that is no repository is refused.
 	unknown, unknownTree := openPRWorld(t, `{"repo":null,"clone":null}`)
 
 	err := os.RemoveAll(filepath.Join(unknownTree, ".git"))

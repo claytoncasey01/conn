@@ -1,7 +1,3 @@
-// Mounts a theme's effects into up to two fixed layers, one behind the page and one above it, each effect into the
-// layer its module names. A theme gives names and options only (data it does not control the shape of), so an
-// unknown name is skipped, an option that is not a primitive is dropped, and one effect failing never keeps another,
-// or the page, from working.
 import type { EffectSpec } from '../../lib/theme/types.ts'
 import type { EffectEnv, EffectLayer, EffectOptions, RegisteredEffect } from './types.ts'
 
@@ -17,10 +13,8 @@ export function createEffectsHost(deps: {
   layer: (which: EffectLayer) => HTMLElement
   env: () => EffectEnv
 }): EffectsHost {
-  // one root and one stop list per layer: a layer exists only while an effect is wanted in it
   const roots: Record<EffectLayer, HTMLElement | null> = { behind: null, above: null }
   const stops: Record<EffectLayer, (() => void)[]> = { behind: [], above: [] }
-  // what is mounted now: apply with the same list, tokens and reduced-motion state is a no-op, not a remount
   let mounted = ''
 
   const options = (o: unknown): EffectOptions =>
@@ -28,7 +22,6 @@ export function createEffectsHost(deps: {
       Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))),
     ) as EffectOptions
 
-  // what a failed mount added: it never handed back a stop, so the host removes the nodes itself
   function removeAddedSince(layer: HTMLElement, before: number) {
     for (let n = layer.children?.length ?? 0; n > before; n--) layer.lastElementChild?.remove()
   }
@@ -40,10 +33,8 @@ export function createEffectsHost(deps: {
       try {
         stop()
       } catch {
-        // a stuck effect must not keep the rest running
       }
     }
-    // belt for an effect that left a node behind or threw halfway through its own mount
     roots[which]?.replaceChildren?.()
   }
 
@@ -74,9 +65,7 @@ export function createEffectsHost(deps: {
       const key = JSON.stringify([env.reduced, wanted.map((e) => [e.name, options(e.options)]), tokens])
       if (key === mounted && needed.every((which) => roots[which])) return
       unmount()
-      // a layer nothing is wanted in any more goes away
       for (const which of LAYERS) if (!needed.includes(which)) dropLayer(which)
-      // a layer that cannot be made loses its effects only; the other layer still runs and the next apply tries again
       let complete = true
       for (const which of needed) {
         try {
@@ -95,10 +84,8 @@ export function createEffectsHost(deps: {
         try {
           stop = deps.registry[e.name].mount(layer, options(e.options), frozen, env)
         } catch {
-          // a bad option or a bug in one effect skips that effect only
         }
         if (typeof stop === 'function') stops[which].push(stop as () => void)
-        // no stop means nothing can remove its nodes later, and `mounted` would keep them until the next change
         else removeAddedSince(layer, before)
       }
       if (complete) mounted = key

@@ -65,7 +65,6 @@ func TestTheFolderAndFileArePrivate(t *testing.T) {
 	}
 }
 
-// running is instance.Running, failing the test on an error.
 func running(t *testing.T, folder string) (instance.Holder, bool) {
 	t.Helper()
 
@@ -128,7 +127,6 @@ func TestRunningSaysWhoHoldsTheFolder(t *testing.T) {
 		t.Error("Running after Release = true")
 	}
 
-	// Asking who runs never holds the folder itself.
 	_ = acquire(t, folder).Release()
 }
 
@@ -137,7 +135,6 @@ func TestAcquireRidesOutALockHeldForAMoment(t *testing.T) {
 
 	folder := filepath.Join(t.TempDir(), "data")
 
-	// Another process holds the folder only while it checks whether anyone does.
 	checking, err := instance.Acquire(folder)
 	if err != nil {
 		t.Fatal(err)
@@ -192,8 +189,6 @@ func TestTheSecretGoesThroughTheLockFile(t *testing.T) {
 	}
 }
 
-// A lock file left looser by something else (an older build, a copy) is made private again
-// before the secret is written into it.
 func TestALooseLockFileIsMadePrivate(t *testing.T) {
 	t.Parallel()
 

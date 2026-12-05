@@ -11,7 +11,6 @@ import (
 
 const allowedRoot = "/data/runs/"
 
-// starts is a Start that records what it was asked to start.
 type starts struct{ specs []pty.Spec }
 
 func (s *starts) start(_ context.Context, _ hosted.Record, spec pty.Spec) (pty.ID, bool) {
@@ -20,8 +19,6 @@ func (s *starts) start(_ context.Context, _ hosted.Record, spec pty.Spec) (pty.I
 	return pty.ID(hostID(len(s.specs) + recordsTried)), true
 }
 
-// ownSpec is what the stand-in owner builds: its own program and arguments, never the record's,
-// in the folder only when the owner allows it.
 func ownSpec(record hosted.Record) pty.Spec {
 	return pty.Spec{
 		Argv: []string{"/opt/claude", "--resume", claudeID, "--name", record.Name},
@@ -29,7 +26,6 @@ func ownSpec(record hosted.Record) pty.Spec {
 	}
 }
 
-// ownerChecks vouch for an Open work record whose folder is under allowedRoot.
 func ownerChecks() hosted.Checks {
 	return hosted.Checks{
 		hosted.OwnerOpenWork: func(_ context.Context, record hosted.Record) (pty.Spec, bool) {
@@ -210,14 +206,11 @@ func TestResumeHandsTheStartItsRecord(t *testing.T) {
 	}
 }
 
-// A context that ends during the resume leaves the records not yet resumed unreached, the one
-// whose start the end refused among them, so the record can keep them for the next launch.
 func TestResumeSaysWhichRecordsItDidNotReach(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		// startedBeforeEnd is whether the start that ends the context still starts its session.
+		name             string
 		startedBeforeEnd bool
 		wantUnreached    []hosted.Record
 	}{
@@ -247,7 +240,6 @@ func TestResumeSaysWhichRecordsItDidNotReach(t *testing.T) {
 	}
 }
 
-// A check that refuses because the context ended has not looked at the record: it is unreached.
 func TestResumeLeavesARecordWhoseCheckTheEndCutShortUnreached(t *testing.T) {
 	t.Parallel()
 

@@ -15,7 +15,8 @@ src, out = sys.argv[1], sys.argv[2]
 
 inst = instancer.instantiateVariableFont(TTFont(src), {'wght': WGHT})
 buf = io.BytesIO(); inst.save(buf); data = buf.getvalue()
-orig, work = TTFont(io.BytesIO(data)), TTFont(io.BytesIO(data))  # orig is never edited, so composites are read unflipped
+# orig is never edited, so composites are read unflipped.
+orig, work = TTFont(io.BytesIO(data)), TTFont(io.BytesIO(data))
 
 kana = [(cp, unicodedata.normalize('NFKC', chr(cp))) for cp in range(0xFF66, 0xFF9E)]
 assert all(len(full) == 1 for _, full in kana)
@@ -38,7 +39,7 @@ for name in work.getGlyphOrder():
     mirror = name in kana_glyphs
     m = (-X_SCALE, 0, 0, 1, adv * X_SCALE, 0) if mirror else (1, 0, 0, 1, 0, 0)
     pen = TTGlyphPen(gs)
-    gs[name].draw(TransformPen(pen, m))  # draws composites decomposed
+    gs[name].draw(TransformPen(pen, m))
     g = pen.glyph(); glyf[name] = g; g.recalcBounds(glyf)
     nadv = round(adv * X_SCALE) if mirror else adv
     hmtx[name] = (nadv, getattr(g, 'xMin', 0))
@@ -47,7 +48,6 @@ for t in work['cmap'].tables:
     t.cmap = {cp: n for cp, n in t.cmap.items() if chr(cp) in digits}
     for cp, full in kana:
         t.cmap[cp] = wcmap[ord(full)]
-# second pass drops glyphs nothing maps to (components of the old composites)
 sub2 = Subsetter(opts); sub2.populate(unicodes=[cp for cp, _ in kana] + [ord(d) for d in digits]); sub2.subset(work)
 
 for rec in list(work['name'].names):
@@ -57,6 +57,6 @@ for rec in list(work['name'].names):
     elif rec.nameID == 3: rec.string = 'ConnMatrixCode-1.0'
 work['name'].names = [r for r in work['name'].names if r.nameID not in (16, 17, 25)]
 ids = sorted({r.nameID for r in work['name'].names})
-assert {0, 13, 14} <= set(ids), ids  # copyright and license notices survive
+assert {0, 13, 14} <= set(ids), ids
 work.flavor = 'woff2'; work.save(out)
 print('saved', out, 'glyphs', len(work.getGlyphOrder()), 'name ids', ids)

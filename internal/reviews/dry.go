@@ -2,49 +2,44 @@ package reviews
 
 import "strconv"
 
-// The dry view's PRs: their numbers, and how many hours ago each was opened or last changed.
 const (
-	dryRetryNumber      = 4101
-	dryPaginateNumber   = 4098
-	dryScriptNumber     = 4110
-	dryRetryDMNumber    = 4115
-	dryLinterNumber     = 12
-	dryBumpNumber       = 4112
-	dryCacheNumber      = 4105
-	dryRenameNumber     = 4090
-	dryImporterNumber   = 4095
-	dryExportNumber     = 4080
-	dryLegacyNumber     = 4070
-	dryReadyNumber      = 4120
-	dryCreatedHours     = 6
-	dryRetryHours       = 0.2
-	dryScriptHours      = 0.1
-	drySameNumberHours  = 0.15
-	dryWaitingHours     = 5
-	dryImporterHours    = 2
-	dryDoneHours        = 8
-	dryMergedHours      = 3
-	dryReadyHours       = 0.3
-	dryRetryFile        = "uploader/retry.go"
-	dryRetryLine        = 88
-	dryReadmeFile       = "docs/README.md"
-	dryReadmeLine       = 4
-	dryAuthorAna        = "ana-p"
-	dryRepoWidgets      = "acme/widgets"
-	dryRepoGadgets      = "acme/gadgets"
-	dryNoCloneRepo      = "jane/tools"
-	dryNoCloneRepoWhy   = "No local clone of " + dryNoCloneRepo + ": set a folder in Settings"
-	dryRetryDMSlackLink = "https://example.slack.com/archives/D0/p4115"
-	// dryReadyCommit is the head the dry view's ready review read.
-	dryReadyCommit = "4a7d2c91e0b35f68a1c4d7e92b0f3a5c6d8e1f07"
-	// dryHourMs is an hour, in milliseconds.
-	dryHourMs = 3_600_000
-	// The dry view's two old records the migration could not place.
+	dryRetryNumber         = 4101
+	dryPaginateNumber      = 4098
+	dryScriptNumber        = 4110
+	dryRetryDMNumber       = 4115
+	dryLinterNumber        = 12
+	dryBumpNumber          = 4112
+	dryCacheNumber         = 4105
+	dryRenameNumber        = 4090
+	dryImporterNumber      = 4095
+	dryExportNumber        = 4080
+	dryLegacyNumber        = 4070
+	dryReadyNumber         = 4120
+	dryCreatedHours        = 6
+	dryRetryHours          = 0.2
+	dryScriptHours         = 0.1
+	drySameNumberHours     = 0.15
+	dryWaitingHours        = 5
+	dryImporterHours       = 2
+	dryDoneHours           = 8
+	dryMergedHours         = 3
+	dryReadyHours          = 0.3
+	dryRetryFile           = "uploader/retry.go"
+	dryRetryLine           = 88
+	dryReadmeFile          = "docs/README.md"
+	dryReadmeLine          = 4
+	dryAuthorAna           = "ana-p"
+	dryRepoWidgets         = "acme/widgets"
+	dryRepoGadgets         = "acme/gadgets"
+	dryNoCloneRepo         = "jane/tools"
+	dryNoCloneRepoWhy      = "No local clone of " + dryNoCloneRepo + ": set a folder in Settings"
+	dryRetryDMSlackLink    = "https://example.slack.com/archives/D0/p4115"
+	dryReadyCommit         = "4a7d2c91e0b35f68a1c4d7e92b0f3a5c6d8e1f07"
+	dryHourMs              = 3_600_000
 	dryLegacyWidgetsNumber = 3021
 	dryLegacyOtherNumber   = 2990
 )
 
-// dryAt is now less some hours, as JavaScript computes it: the product rounded on its own.
 func dryAt(now, hours, hour float64) float64 { return now - float64(hours*hour) }
 
 func dryRow(now, hour float64, repo string, number int64, title string) *Row {
@@ -60,7 +55,6 @@ func dryRow(now, hour float64, repo string, number int64, title string) *Row {
 	}
 }
 
-// dryRows are the dry view's rows, before they are sorted.
 func dryRows(now, hour float64) []*Row {
 	rereviewGitHub := dryRow(now, hour, dryRepoWidgets, dryRetryNumber, "Retry failed webhooks")
 	rereviewGitHub.Author, rereviewGitHub.State = "maria-k", StateRereview
@@ -98,7 +92,6 @@ func dryRows(now, hour float64) []*Row {
 	}, dryLater(now, hour)...)
 }
 
-// dryReady is a PR whose review waits to be posted: two findings, one outside the diff.
 func dryReady(now, hour float64) *Row {
 	ready := dryRow(now, hour, dryRepoWidgets, dryReadyNumber, "Add retry to the uploader")
 	ready.Author, ready.State, ready.Launches = dryAuthorAna, StateReady, 1
@@ -119,7 +112,6 @@ func dryReady(now, hour float64) *Row {
 	return ready
 }
 
-// dryLater are the dry rows past new: reviewing, waiting and done.
 func dryLater(now, hour float64) []*Row {
 	reviewing := dryRow(now, hour, dryRepoWidgets, dryCacheNumber, "Cache the plan lookups")
 	reviewing.Author, reviewing.State, reviewing.Launches = dryAuthorAna, StateReviewing, 1
@@ -143,7 +135,6 @@ func dryLater(now, hour float64) []*Row {
 	return []*Row{reviewing, waiting, updated, done, merged}
 }
 
-// dryFinding is a finding on the new side of a file, placed on the diff or not.
 func dryFinding(file string, line int64, severity Severity, body string, inline bool) FindingView {
 	view := FindingView{Finding: Finding{}, Inline: &inline}
 	view.Path, view.Line, view.Side = file, line, SideRight

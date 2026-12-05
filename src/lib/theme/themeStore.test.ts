@@ -1,5 +1,3 @@
-// The store run for real against fakes: `$state` is only a compiler rune, so a pass-through stands in for it,
-// and localStorage, fetch, matchMedia, window and document are fakes. No network, no browser.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterEach, test } from 'node:test'
@@ -22,7 +20,6 @@ const choiceOf = (over: Partial<Choice> = {}) => JSON.stringify({ id: 'default',
 type Env = { ls: Map<string, string>; doc: FakeDoc; fetches: number; listeners: Record<string, (() => void)[]>; mq: { matches: boolean; fire(): void } }
 const g = globalThis as unknown as Record<string, unknown>
 const KEYS_SET = ['$state', 'localStorage', 'document', 'window', 'matchMedia', 'fetch', 'location']
-// fetch is native, so what was there is put back rather than deleted, for the test files that run after this one
 const originals = new Map(KEYS_SET.map((k) => [k, Object.hasOwn(g, k) ? { v: g[k] } : null]))
 let n = 0
 
@@ -39,7 +36,6 @@ async function boot(init: Record<string, string>, list: ThemeEntry[] | 'fail', d
   g.window = { addEventListener: (t: string, f: () => void) => void (env.listeners[t] ??= []).push(f) }
   g.matchMedia = () => Object.assign(env.mq, { addEventListener: (_: string, f: () => void) => void mqls.push(f) })
   g.fetch = async (url: string) => {
-    // a theme's own stylesheet answers its text: the address, so a test can tell which one was applied
     if (url.includes('/theme.css?v=')) return { ok: true, status: 200, text: async () => sheetText(url) }
     env.fetches++
     if (list === 'fail') throw new Error('offline')
@@ -112,7 +108,6 @@ test('(b) a deleted theme falls back to default, is saved as default, and its ca
   assert.equal(env.doc.attrs['data-theme'], 'default')
   const d = JSON.parse(env.ls.get(KEYS.css('default')) ?? 'null')
   assert.ok(d.css.includes('[data-theme="default"]') && !d.css.includes('gone'))
-  // no cache is ever written under an id other than the data-theme applied
   for (const k of env.ls.keys()) if (k.startsWith('conn.theme.css.')) assert.equal(k, KEYS.css('default'))
 })
 
@@ -154,7 +149,6 @@ test('(g) a user theme with CSS is not applied until acceptCss; a built-in with 
   assert.equal(mod.theme.choice.id, 'mine')
   assert.equal(saved(env).id, 'mine')
   assert.equal(env.doc.attrs['data-theme'], 'mine')
-  // the stylesheet is read through the API, then applied as text, and cached beside the tokens now that it has consent
   await settle()
   assert.equal(env.doc.el('conn-theme-css')?.textContent, sheetText('/api/themes/mine/theme.css?v=h1'))
   assert.equal(env.doc.el('conn-theme-css')?.href, undefined, 'never a link: it is an /api route')
@@ -221,7 +215,6 @@ test('(I1) a ?theme= and ?mode= pin drives the look for this load only, and stor
   assert.equal(env.doc.attrs['data-mode'], 'dark')
   assert.equal(env.doc.attrs['data-motion'], 'power')
   assert.equal(env.ls.get(KEYS.choice), init[KEYS.choice])
-  // the mode alone pins too, on the stored theme
   const m = await boot({ [KEYS.choice]: choiceOf({ mode: 'light' }) }, [entry(def)], false, '?mode=dark')
   m.mod.initTheme()
   assert.equal(m.env.doc.attrs['data-mode'], 'dark')
@@ -268,7 +261,6 @@ test('the stylesheet the boot script painted is adopted once the list arrives, a
   assert.equal(env.doc.el('conn-theme-css'), booted)
   assert.equal(booted.textContent, 'cached{}', 'adopted from the cache, not read again')
   assert.equal(JSON.parse(env.ls.get(KEYS.css('neonish')) ?? 'null').cssUrl, href(sha))
-  // the theme's CSS changed on the server: the next list read reads the new version and puts its text in the same element
   const next = 'c'.repeat(64)
   const body = [entry(def), neonish(next)]
   g.fetch = async (url: string) => (url.includes('/theme.css?v=') ? { ok: true, status: 200, text: async () => sheetText(url) } : { ok: true, status: 200, json: async () => body })
@@ -315,9 +307,7 @@ test('(I1) the store exposes the pin, so the menu can say what the page shows; a
   mod.initTheme()
   await settle()
   assert.deepEqual(mod.theme.pin, { id: 'matrix', mode: 'dark' })
-  // the stored choice is still the saved one: that is what a change goes back to
   assert.equal(mod.theme.choice.id, 'default')
-  // picking the saved theme from the pinned one is a choice like any other: it applies and drops the pin
   mod.selectTheme('default')
   assert.equal(mod.theme.pin, null)
   assert.equal(env.doc.attrs['data-theme'], 'default')
@@ -346,7 +336,6 @@ test('(I2) an empty list is a failed read: error set, storage and cache untouche
   assert.equal(env.doc.attrs['data-theme'], 'matrix')
 })
 
-// The effects host stood in for by a recorder: what the store hands it is what the page would get
 type Applied = { names: string[]; tokens: Readonly<Record<string, string>>; enabled: boolean }
 const recorder = () => {
   const calls: Applied[] = []
@@ -376,7 +365,6 @@ test('effects are driven from the resolved theme: its names, its merged tokens, 
 })
 
 test('effects off never enables, on enables under reduced motion, auto does not', async () => {
-  // the fake matchMedia answers every query with the same flag, so dark=true is also "reduced motion"
   const run = async (effects: Choice['effects']) => {
     const rec = recorder()
     const { mod } = await boot({ [KEYS.choice]: choiceOf({ id: 'rainy', mode: 'dark', effects }) }, [entry(def), entry(rainy)], true)
@@ -389,7 +377,6 @@ test('effects off never enables, on enables under reduced motion, auto does not'
   assert.equal(await run('off'), false)
 })
 
-// every theme's motion (Neon's ring, the tree's packets, CSS keyframes) keys off one root marker, from the same decision as the host
 test('the root is marked data-fx from the effects decision: on, off, and auto off under reduced motion; setEffects re-marks it', async () => {
   const run = async (effects: Choice['effects'], reduced: boolean) => {
     const rec = recorder()

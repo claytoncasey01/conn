@@ -1,24 +1,14 @@
-// Draws the app icon, assets/app/Conn.icns: the Conn mark (the squared C with a pill in its
-// opening, the drawing in src/lib/theme/brandMark.ts and public/favicon.svg) in teal on a black
-// tile. Run from the repository root on macOS:
-//
-//	swift scripts/make-app-icon.swift
-//
-// Every size is drawn from the shapes, never scaled from another size, so the edges stay sharp.
-// The tile is 824 of the 1024 grid with the rest left clear, the size macOS gives its own icons.
+// Draws the app icon, assets/app/Conn.icns; run from the repository root on macOS.
 import AppKit
 
 let tileHex = (red: 0.0, green: 0.0, blue: 0.0)
-// The app's Teal accent in dark mode, oklch(0.78 0.12 195), as sRGB.
 let markHex = (red: 59.0 / 255, green: 207.0 / 255, blue: 207.0 / 255)
 
 let gridSize = 1024.0
 let tileSize = 824.0
 let tileRadius = 185.0
-// How much of the tile's width the mark fills.
 let markFill = 0.58
 
-// The mark on the favicon's 32 grid, and the box its strokes cover.
 let strokeWidth = 3.6
 let markBox = CGRect(x: 7.5 - strokeWidth / 2, y: 7.5 - strokeWidth / 2,
                      width: 28.9 - (7.5 - strokeWidth / 2), height: 24.5 + strokeWidth / 2 - (7.5 - strokeWidth / 2))
@@ -46,8 +36,7 @@ func draw(pixels: Int, into context: CGContext) {
                            transform: nil))
     context.fillPath()
 
-    // The grid has y down and the context y up, so the mark is flipped as it is placed, centred on
-    // the box its strokes cover.
+    // The grid has y down and the context y up, so the mark is flipped as it is placed.
     let unit = tileSize * markFill / Double(markBox.width)
     context.saveGState()
     context.translateBy(x: gridSize / 2, y: gridSize / 2)

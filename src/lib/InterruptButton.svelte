@@ -1,6 +1,4 @@
 <script lang="ts">
-  // Interrupt: sends Ctrl-C to a hosted program (interrupt.ts), from a press only. Says what happened, briefly. Once Ctrl-C
-  // is sent it rests for the server's repeat window, so a second press cannot look like it did anything; the note that says so goes when the window does.
   import { INTERRUPT_HELP, INTERRUPT_REPEAT_MS, INTERRUPT_SENT, interruptSession } from './interrupt.ts'
 
   let { id, compact = false }: { id: string; compact?: boolean } = $props()

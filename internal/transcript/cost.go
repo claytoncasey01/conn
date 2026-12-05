@@ -6,22 +6,18 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// Session cost, estimated from the token counts in the transcripts at Anthropic's list prices
-// (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-10-28). It is an
-// estimate: plans with included usage, discounts and batch pricing are not modelled.
+// Prices are Anthropic's list prices (https://platform.claude.com/docs/en/about-claude/pricing).
 
 const (
 	tokensPerMillion = 1_000_000
-	// haikuLongPrompt is where Haiku 5.5's per-request price steps up: a prompt over 100K tokens.
-	haikuLongPrompt = 100_000
-	fastMultiplier  = 2
+	haikuLongPrompt  = 100_000
+	fastMultiplier   = 2
 
 	advisorMessage = "advisor_message"
 )
 
 var haiku55 = regexp.MustCompile(`^claude-haiku-5-5`)
 
-// price is dollars per million tokens.
 type price struct {
 	input, write5m, write1h, read, output float64
 }
@@ -31,8 +27,7 @@ type priceRow struct {
 	price price
 }
 
-// prices are matched first to last, so a model id comes before any id it is a prefix of
-// (opus-5-5 before opus-5).
+// Prices are matched first to last, so a model id comes before any id it prefixes.
 func prices() []priceRow {
 	row := func(pattern string, values price) priceRow {
 		return priceRow{model: regexp.MustCompile(pattern), price: values}
@@ -52,7 +47,6 @@ func prices() []priceRow {
 	}
 }
 
-// Haiku 5.5 is priced by prompt size, per request: up to 100K tokens, and over.
 func haikuPrice(promptTokens float64) price {
 	if promptTokens > haikuLongPrompt {
 		return price{0.5, 0.625, 1, 0.05, 2.5}
@@ -61,7 +55,6 @@ func haikuPrice(promptTokens float64) price {
 	return price{0.1, 0.125, 0.2, 0.01, 0.5}
 }
 
-// number is a usage field as `?? 0` reads it: a number, else 0.
 func number(object *js.Object, key string) float64 {
 	raw, _ := object.Get(key)
 	value, _ := raw.(float64)
@@ -69,14 +62,12 @@ func number(object *js.Object, key string) float64 {
 	return value
 }
 
-// UsageCost is dollars for one request's usage block, and false when the model has no known
-// price.
+// UsageCost is dollars for one request's usage block, and false when the model has no known price.
 func UsageCost(model string, usage *js.Object) (float64, bool) {
 	input := number(usage, "input_tokens")
 	read := number(usage, "cache_read_input_tokens")
 	total := number(usage, "cache_creation_input_tokens")
 
-	// Without the split, every cache write counts as the cheaper 5-minute kind.
 	split, _ := usage.Get("cache_creation")
 	splitObject, _ := split.(*js.Object)
 	writes1h := number(splitObject, "ephemeral_1h_input_tokens")
@@ -95,7 +86,6 @@ func UsageCost(model string, usage *js.Object) (float64, bool) {
 		float64(writes5m*rates.write5m) + float64(writes1h*rates.write1h) +
 		float64(number(usage, "output_tokens")*rates.output)) / tokensPerMillion
 
-	// Fast mode runs the same model at twice the price.
 	speed, _ := usage.Get("speed")
 	if speed == "fast" {
 		return usd * fastMultiplier, true
@@ -118,23 +108,15 @@ func priceOf(model string, promptTokens float64) (price, bool) {
 	return price{}, false
 }
 
-// meterEntry is one response's share of a meter.
 type meterEntry struct {
 	usd, output, unpriced float64
 }
 
-// UsageMeter totals one transcript. A transcript has one line per content block of a response,
-// and every line repeats that response's message.id and the same usage block, so adding up
-// lines would count a response once per block. Each response is counted once, keyed by its id,
-// a later line replacing an earlier one.
+// UsageMeter totals one transcript, counting each response once by its id.
 type UsageMeter struct {
-	// Output is the output tokens of the main model, a rough measure of work.
-	Output float64
-	USD    float64
-	// Unpriced counts responses from a model with no known price: USD leaves them out.
-	Unpriced float64
-	// advisorModel is the model of the latest advisor call counted that names a real one, ""
-	// before one.
+	Output       float64
+	USD          float64
+	Unpriced     float64
 	advisorModel string
 	seen         map[string]meterEntry
 }
@@ -164,7 +146,6 @@ func (m *UsageMeter) Add(message *js.Object) {
 		entry.unpriced++
 	}
 
-	// The advisor runs inside the request on its own model and is billed on its own line.
 	iterations, _ := usage.Get("iterations")
 	list, _ := iterations.([]any)
 
@@ -180,7 +161,6 @@ func (m *UsageMeter) Add(message *js.Object) {
 	m.replace(message, entry)
 }
 
-// modelName is String(m?.model ?? ”).
 func modelName(message *js.Object) string {
 	raw, present := message.Get("model")
 	if !present {
@@ -194,8 +174,6 @@ func modelName(message *js.Object) string {
 	return js.String(raw)
 }
 
-// withAdvisor is entry with the cost of item added when item is an advisor call, and the model
-// that call ran on ("" for anything else, or a call that names no model).
 func withAdvisor(entry meterEntry, item any) (meterEntry, string) {
 	iteration, _ := item.(*js.Object)
 
@@ -225,7 +203,6 @@ func withAdvisor(entry meterEntry, item any) (meterEntry, string) {
 	return entry, name
 }
 
-// replace takes back the earlier count of the same response, if any, and adds this one.
 func (m *UsageMeter) replace(message *js.Object, entry meterEntry) {
 	rawID, _ := message.Get("id")
 	identified := js.Truthy(rawID)

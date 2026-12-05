@@ -18,26 +18,20 @@ import (
 )
 
 const (
-	// maxSlugWords and maxSlugUnits bound the title's part of a branch name.
-	maxSlugWords = 6
-	maxSlugUnits = 48
-	// worktreeTimeout bounds the git calls that ask about a worktree.
+	maxSlugWords    = 6
+	maxSlugUnits    = 48
 	worktreeTimeout = 15 * time.Second
 	worktreePrefix  = "worktree "
-	// gitDirLines is what `git rev-parse --git-dir --git-common-dir` prints: two folders.
-	gitDirLines  = 2
-	argRevParse  = "rev-parse"
-	argPorcelain = "--porcelain"
-	argWorktree  = "worktree"
-	// maxBuildRepos is the most repositories the list of places to build offers.
-	maxBuildRepos = 200
+	gitDirLines     = 2
+	argRevParse     = "rev-parse"
+	argPorcelain    = "--porcelain"
+	argWorktree     = "worktree"
+	maxBuildRepos   = 200
 )
 
 var (
-	// originHead is the line `git clone` writes in refs/remotes/origin/HEAD.
 	originHead = regexp.MustCompile(`(?m)^ref:[` + js.SpaceClass + `]*refs/remotes/origin/(.+?)[` +
 		js.SpaceClass + `]*$`)
-	// pullURL is a GitHub pull request URL.
 	pullURL = regexp.MustCompile(
 		`^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/[0-9]+$`)
 	notSlug    = regexp.MustCompile(`[^a-z0-9]+`)
@@ -45,9 +39,7 @@ var (
 	endDashes  = regexp.MustCompile(`-+$`)
 )
 
-// Sh runs a command without a shell, in dir ("" is the server's folder), stopped after timeout
-// (0 is two minutes); its error's message is the command's stderr, trimmed and cut at 400
-// characters, or the reason it failed when it printed nothing.
+// Sh runs a command without a shell, stopped after timeout.
 type Sh func(ctx context.Context, name string, args []string, dir string,
 	timeout time.Duration) (string, error)
 
@@ -55,8 +47,7 @@ type Sh func(ctx context.Context, name string, args []string, dir string,
 type ShInput func(ctx context.Context, name string, args []string, dir, input string,
 	timeout time.Duration) (string, error)
 
-// Target is one repository a run may build in: the repository, its local clone, and the branch
-// a run starts from there. Reason says what to fix when a run cannot start there, "" when it can.
+// Target is one repository a run may build in.
 type Target struct {
 	Repo   string
 	Clone  string
@@ -67,13 +58,7 @@ type Target struct {
 // CloneFinder is the local clone of a repository per the settings, false when there is none.
 type CloneFinder func(repo string, current settings.Settings) (string, bool)
 
-// BuildTargets are the repositories a run may build in, each with its clone and the branch runs
-// start from there (its own base branch, else atlassian.jira.baseBranch, else the clone's
-// default branch). One is every allowed repository Settings names (the default repository, an
-// exact allowlist entry, a clone set in Settings, a repository with a base branch of its own) and
-// every allowed one in seen, the repositories found on this machine. A pattern alone names none.
-// They are in allowlist order (the first pattern that allows each), and in the order they were
-// named within a pattern.
+// BuildTargets are the repositories a run may build in.
 func BuildTargets(current settings.Settings, seen []string, find CloneFinder,
 	defaultOf func(clone string) (string, bool),
 ) []Target {
@@ -87,13 +72,10 @@ func BuildTargets(current settings.Settings, seen []string, find CloneFinder,
 	return targets
 }
 
-// AllowedRepos are the allowed repositories Settings names and seen holds, once each in any case,
-// in allowlist order and in the order named within a pattern; at most maxBuildRepos. Open work
-// offers them as places to build, and the Sessions page as places to start a session.
+// AllowedRepos are the allowed repositories Settings names, at most maxBuildRepos.
 func AllowedRepos(current settings.Settings, seen []string) []string {
 	jira := current.Atlassian.Jira
 
-	// The default repository comes first, so a name in two places is spelled as it is.
 	named := []string{}
 	if jira.BuildRepo != nil {
 		named = append(named, *jira.BuildRepo)
@@ -128,7 +110,6 @@ func AllowedRepos(current settings.Settings, seen []string) []string {
 		return left.pattern - right.pattern
 	})
 
-	// Cut after the order is set, so the cap keeps the allowlist's order.
 	listed = listed[:min(len(listed), maxBuildRepos)]
 
 	names := make([]string, 0, len(listed))
@@ -139,8 +120,6 @@ func AllowedRepos(current settings.Settings, seen []string) []string {
 	return names
 }
 
-// patternOf is the index of the first allowlist pattern that allows name, false when name is not
-// a repository name or none allows it.
 func patternOf(name string, allow []string) (int, bool) {
 	if !repos.IsName(name) {
 		return 0, false
@@ -155,8 +134,6 @@ func patternOf(name string, allow []string) (int, bool) {
 	return 0, false
 }
 
-// targetFor is repo as a place to build: not allowed, without a clone, without a branch to start
-// from, or ready.
 func targetFor(repo string, current settings.Settings, find CloneFinder,
 	defaultOf func(clone string) (string, bool),
 ) Target {
@@ -190,11 +167,7 @@ func notAllowed(repo string) string {
 	return repo + " is not an allowed repository: add it in Settings."
 }
 
-// ChooseTargets are the targets a START chose, in the order chosen, and every problem with the
-// choice, one sentence each: none chosen (with no fallback, the default repository), more than
-// maxLegs (and the first maxLegs are checked as usual), an empty name, one chosen twice in any
-// case, one that is not among all, two that are the same clone folder, and one that is not
-// ready. Only targets with no problem are returned.
+// ChooseTargets are the targets a START chose, and every problem with the choice.
 func ChooseTargets(all []Target, chosen []string, fallback *string) ([]Target, []string) {
 	names := chosen
 	if len(names) == 0 {
@@ -208,7 +181,6 @@ func ChooseTargets(all []Target, chosen []string, fallback *string) ([]Target, [
 	picked := []Target{}
 	problems := []string{}
 
-	// Too many is said, and the first maxLegs are checked as usual, so it hides nothing else.
 	if len(names) > maxLegs {
 		problems = append(problems, "Choose at most "+strconv.Itoa(maxLegs)+
 			" repositories, not "+strconv.Itoa(len(names))+".")
@@ -231,14 +203,11 @@ func ChooseTargets(all []Target, chosen []string, fallback *string) ([]Target, [
 	return picked, problems
 }
 
-// choosing is what the names chosen so far hold: their lowercase names, and the repository each
-// clone folder was chosen for.
 type choosing struct {
 	names  map[string]bool
 	clones map[string]string
 }
 
-// choose is the target name is, or the problem with choosing it after the names before it.
 func (c choosing) choose(all []Target, name string) (Target, string) {
 	if name == "" {
 		return Target{}, "An empty repository name was chosen."
@@ -276,9 +245,7 @@ func (c choosing) choose(all []Target, name string) (Target, string) {
 	return found, ""
 }
 
-// DefaultBranch is the default branch of a clone, as its git config on disk says
-// (refs/remotes/origin/HEAD, which `git clone` sets): no git process, no network. False when
-// the clone has none or it is not a branch name Conn accepts.
+// DefaultBranch is the default branch of a clone, read from its git config on disk.
 func DefaultBranch(clone string) (string, bool) {
 	data, err := os.ReadFile(filepath.Join(clone, ".git", "refs", "remotes", "origin", "HEAD"))
 	if err != nil {
@@ -293,8 +260,6 @@ func DefaultBranch(clone string) (string, bool) {
 	return settings.ParseBranch(match[1])
 }
 
-// jsLines makes every line end JavaScript's multiline mode knows (\r, U+2028, U+2029) a \n, so
-// Go's (?m) sees the same lines.
 func jsLines(content string) string {
 	return strings.NewReplacer("\r", "\n", " ", "\n", " ", "\n").Replace(content)
 }
@@ -313,8 +278,7 @@ func PRURLRepo(url string) string {
 	return match[1]
 }
 
-// Slug is the title's part of a branch name: lowercase letters and digits, words joined by
-// dashes, at most six words and 48 characters.
+// Slug is the title's part of a branch name.
 func Slug(title string) string {
 	slug := notSlug.ReplaceAllString(js.Lower(title), "-")
 	slug = edgeDashes.ReplaceAllString(slug, "")
@@ -326,13 +290,10 @@ func Slug(title string) string {
 	return endDashes.ReplaceAllString(slug, "")
 }
 
-// ticketNumber is the number of a ticket key: PROJ-12 is 12.
 func ticketNumber(key string) float64 {
 	return js.ToNumber(key[strings.LastIndex(key, "-")+1:])
 }
 
-// realPath is a path as the disk has it (a folder reached through a link is the same one), or
-// as given, made absolute, when it cannot be resolved.
 func realPath(path string) string {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err == nil {
@@ -342,10 +303,7 @@ func realPath(path string) string {
 	return nodepath.Resolve("", path)
 }
 
-// LinkedWorktreeRepo is the folder of the repository path is a linked worktree of (the main
-// checkout, where `git worktree remove` runs), or false when path is not a linked worktree: not
-// in a repository, the main checkout itself, or not one git lists. It asks git, never the run's
-// own record.
+// LinkedWorktreeRepo is the folder of the repository path is a linked worktree of.
 func LinkedWorktreeRepo(ctx context.Context, path string, run Sh) (string, bool) {
 	out, err := run(ctx, "git", []string{argRevParse, "--git-dir", "--git-common-dir"}, path,
 		worktreeTimeout)

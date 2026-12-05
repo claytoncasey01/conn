@@ -1,7 +1,4 @@
-// Package archive keeps every session in History: a throttled checkpoint of the live state while
-// it runs, a full replay of its transcript when it ends, and, at startup, the sessions that ended
-// while conn was down. It knows nothing of the live session list, claude, gh or ps: it is handed
-// plain facts.
+// Package archive keeps every session in History.
 package archive
 
 import (
@@ -20,10 +17,8 @@ import (
 const (
 	replayChunk = 1 << 20
 	jsonlExt    = ".jsonl"
-	// teamSlackMs is how far a teammate's transcript may start before its lead's first line.
 	teamSlackMs = 60_000
-	// nanosPerMs turns a file time in nanoseconds into ms, as Node's mtimeMs is.
-	nanosPerMs = 1e6
+	nanosPerMs  = 1e6
 )
 
 var uuid = regexp.MustCompile(
@@ -31,19 +26,14 @@ var uuid = regexp.MustCompile(
 
 // Replayed is a session read from its transcript to the end.
 type Replayed struct {
-	SessionID string
-	Path      string
-	Parts     snapshot.Parts
-	// Cwd is the working folder the lines name.
-	Cwd string
-	// FirstAt and LastAt are the first and last line times of the lead transcript (ms; 0 when no
-	// line has one).
+	SessionID       string
+	Path            string
+	Parts           snapshot.Parts
+	Cwd             string
 	FirstAt, LastAt float64
-	// Size is the lead transcript's size when its read ended.
-	Size float64
+	Size            float64
 }
 
-// pump reads a transcript to its end in chunks, handing each line to feed.
 func pump(path string, feed func(line any)) *transcript.Tail {
 	tail := transcript.NewTail(path)
 
@@ -58,10 +48,7 @@ func pump(path string, feed func(line any)) *transcript.Tail {
 	}
 }
 
-// Replay is the session in a transcript file, read to its end, or false when the file is gone or
-// holds no line, and also when it vanishes during the replay: half a session is not a faithful
-// archive. A subagent or teammate file that vanishes keeps what it had been read to. A lead that
-// spawned a team brings its teammates' transcripts along as agents.
+// Replay is the session in a transcript file, read to its end.
 func Replay(path string, leads *sessions.Leads) (Replayed, bool) {
 	lead := transcript.NewLeadState(-1)
 	lines := 0
@@ -98,7 +85,6 @@ func Replay(path string, leads *sessions.Leads) (Replayed, bool) {
 	agents := replayAgents(path, "", nil)
 	agents = append(agents, replayTeam(path, lead, firstAt, leads)...)
 
-	// The session may have been removed while its subagents were read.
 	if !exists(path) {
 		return Replayed{}, false
 	}
@@ -110,7 +96,6 @@ func Replay(path string, leads *sessions.Leads) (Replayed, bool) {
 	}, true
 }
 
-// replayAgents reads the subagents of parentPath (owned by parentID when it is a teammate).
 func replayAgents(parentPath, parentID string, agents []*transcript.AgentState,
 ) []*transcript.AgentState {
 	for _, file := range sessions.SubagentFiles(parentPath, parentID) {
@@ -122,7 +107,6 @@ func replayAgents(parentPath, parentID string, agents []*transcript.AgentState,
 	return agents
 }
 
-// replayTeam reads the teammates a lead spawned, and their own subagents, in path order.
 func replayTeam(path string, lead *transcript.LeadState, firstAt float64, leads *sessions.Leads,
 ) []*transcript.AgentState {
 	if len(lead.Teams) == 0 {
@@ -170,8 +154,7 @@ type Transcript struct {
 	Size      float64
 }
 
-// Discover is every <uuid>.jsonl directly inside a project folder of root: subagent files and
-// other names are left out.
+// Discover is every <uuid>.jsonl directly inside a project folder of root.
 func Discover(root string) []Transcript {
 	out := []Transcript{}
 
@@ -220,7 +203,6 @@ func mtimeMs(info os.FileInfo) float64 {
 	return float64(info.ModTime().UnixNano()) / nanosPerMs
 }
 
-// listDir is a folder's entries in the order the file system gives them, as readdirSync does.
 func listDir(dir string) []string {
 	folder, err := os.Open(dir)
 	if err != nil {

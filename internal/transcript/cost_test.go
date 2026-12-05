@@ -9,8 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/transcript"
 )
 
-// The answers in testdata/answers/sessions/cost.json were recorded for seeded usage blocks and
-// sequences of messages through one meter.
 func readAnswers(t *testing.T, name string) *js.Object {
 	t.Helper()
 

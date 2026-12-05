@@ -6,116 +6,63 @@ import (
 	"strings"
 )
 
-// A Screen is a model of what a session's terminal shows, built from the program's output alone.
-// It is passive: it never writes to the program. It notes the queries the host answers
-// (Queries) and leaves the answering to the host.
-//
-// What it keeps is the live screen and nothing else: the main screen and the alternate one a
-// full-screen program draws on, each exactly rows by columns cells, with no scrollback. A line
-// that scrolls off the top is gone, so text printed above the live screen can never be read back
-// as if it were on it. Memory is fixed by the size, at most maxCells cells a screen, whatever
-// the output: every count, move and repeat in it is clamped to the screen.
-//
-// Cost: feeding allocates nothing (only NewScreen and Resize do), and no sequence costs more
-// than one line of cells plus one pass over the rows: each row knows whether anything is drawn
-// in it, so clearing a screen touches only the rows that hold text, scrolling moves rows rather
-// than cells, a repeat fills cells directly, and an edit repairs a split wide character only at
-// its two ends. On the largest screen, 1000 by 262, one chunk of output (readBufferBytes) of the
-// worst sequences costs at most about 6 ms; internal/pty/costtest holds every chunk to 20 ms.
-//
-// It reads what Claude Code and programs like it send: UTF-8 text, wide characters, the C0
-// controls, C1 controls written as UTF-8 (each acts as ESC and a byte, as in xterm.js), cursor
-// addressing and movement, erasing, inserting and deleting characters and lines, scrolling and
-// scroll regions, saving the cursor, origin mode, autowrap, the alternate screen (cleared when the
-// program leaves it, as in xterm.js), the DEC line-drawing character set and concealed text.
-// Colours and other attributes are not kept: only the text matters to the readers of Lines.
-// Operating system commands, device control and application strings are consumed and never
-// drawn. Every sequence it does not know is skipped whole. Known differences from xterm.js: no tab
-// stops other than every eighth column, no insert mode, no left and right margins, combining marks
-// and joiners are dropped rather than joined to the character before them, and the width table is
-// a short one.
+// Screen models what a session's terminal shows, built from the program's output alone.
 type Screen struct {
-	// size is the screen's size; columns and rows are it as ints, set with it.
-	size    Size
-	columns int
-	rows    int
-	// main and alternate are the two screens; onAlternate says which is shown.
-	main        grid
-	alternate   grid
-	onAlternate bool
-	cursor      cursorState
-	// top and bottom are the scroll region's rows, inclusive.
-	top    int
-	bottom int
-	// autowrap and origin are DEC modes 7 and 6, bracketedPaste mode 2004, focusReports 1004.
+	size           Size
+	columns        int
+	rows           int
+	main           grid
+	alternate      grid
+	onAlternate    bool
+	cursor         cursorState
+	top            int
+	bottom         int
 	autowrap       bool
 	origin         bool
 	bracketedPaste bool
 	focusReports   bool
-	// cursorKeys is DECCKM (mode 1), keypad the keypad's application mode, mouseTracking the
-	// mouse mode in force (0, 9, 1000, 1002 or 1003) and mouseEncoding its encoding (0, 1006 or
-	// 1016): screenmodes.go.
-	cursorKeys    bool
-	keypad        bool
-	mouseTracking int
-	mouseEncoding int
-	// fed counts the bytes of output read; sequenceStart is the offset the newest control
-	// sequence began at, and alternateFrom that of the newest switch to the alternate screen.
-	fed           uint64
-	sequenceStart uint64
-	alternateFrom uint64
-	// pasteResets counts the times the program turned bracketed paste off, or reset.
-	pasteResets uint64
-	// lastPrinted is the character a repeat (REP) repeats.
-	lastPrinted rune
-	parser      parser
-	// queries are the queries the host answers, oldest first, at most maxQueriesPending.
-	queries []Query
-	// generation counts the Feeds and Resizes that changed what is shown; changed says the Feed
-	// in progress has.
-	generation uint64
-	changed    bool
-	// The tables a screen reads, built once when it is made.
-	wide     []runeRange
-	graphics [graphicsCount]rune
-	answered []queryRow
+	cursorKeys     bool
+	keypad         bool
+	mouseTracking  int
+	mouseEncoding  int
+	fed            uint64
+	sequenceStart  uint64
+	alternateFrom  uint64
+	pasteResets    uint64
+	lastPrinted    rune
+	parser         parser
+	queries        []Query
+	generation     uint64
+	changed        bool
+	wide           []runeRange
+	graphics       [graphicsCount]rune
+	answered       []queryRow
 }
 
-// grid is one screen: its rows, and the cursor DECSC saved on it.
 type grid struct {
 	rows  []line
 	saved cursorState
 }
 
-// line is one row of cells, a slice of the grid's one backing array, so scrolling moves rows, not
-// cells. A cell is the character drawn in it, cellEmpty or cellWideTail. written is false only
-// while every cell is empty, so clearing a blank row costs nothing.
 type line struct {
 	cells   []rune
 	written bool
 }
 
-// cursorState is where the cursor is and what is drawn with it: what DECSC saves.
 type cursorState struct {
-	row    int
-	column int
-	// wrapPending is set when a character filled the last column with autowrap on: the next
-	// character goes to the start of the next line.
+	row         int
+	column      int
 	wrapPending bool
 	concealed   bool
-	// graphicsG0 and graphicsG1 say which sets are DEC line drawing; shifted is SO (G1 in use).
-	graphicsG0 bool
-	graphicsG1 bool
-	shifted    bool
+	graphicsG0  bool
+	graphicsG1  bool
+	shifted     bool
 }
 
 const (
-	// cellEmpty is a cell nothing was drawn in.
-	cellEmpty rune = 0
-	// cellWideTail is the right half of a wide character drawn in the cell before it.
+	cellEmpty    rune = 0
 	cellWideTail rune = -1
-	// tabColumns is the distance between tab stops.
-	tabColumns = 8
+	tabColumns        = 8
 )
 
 // NewScreen is a blank screen of size, or ErrInvalidSize for a size the host refuses.
@@ -141,8 +88,6 @@ func NewScreen(size Size) (*Screen, error) {
 	return screen, nil
 }
 
-// checkSize refuses a size the host does not run a terminal at. Host.Resize and the screen use
-// it alike, so the program and its model always have the same size.
 func checkSize(size Size) error {
 	if size.Columns == 0 {
 		return fmt.Errorf("%w: no columns", ErrInvalidSize)
@@ -180,10 +125,7 @@ func newGrid(columns, rows int) grid {
 	return grid{rows: lines, saved: cursorState{}}
 }
 
-// Lines is the bottom count lines of the screen shown, as text: a wide character once, an empty
-// cell as a space, each line without its trailing spaces and the whole without its trailing
-// empty lines. This is what `cmux read-screen` gives, so ask.Parse reads it alike. Never more
-// lines than the screen has rows; never anything from above the screen.
+// Lines is the bottom count lines of the screen as text, as `cmux read-screen` gives them.
 func (s *Screen) Lines(count int) []string {
 	if count <= 0 {
 		return []string{}
@@ -213,7 +155,6 @@ func (s *Screen) Lines(count int) []string {
 	return lines[:end]
 }
 
-// rowText is one row as Lines gives it, built in builder.
 func rowText(builder *strings.Builder, row line) string {
 	if !row.written {
 		return ""
@@ -240,21 +181,16 @@ func (s *Screen) Cursor() (int, int) { return s.cursor.row, s.cursor.column }
 // Size is the screen's size.
 func (s *Screen) Size() Size { return s.size }
 
-// Generation counts the changes to what the screen shows: it goes up with every Feed that
-// changes a cell or which screen is shown, and with every Resize, and never otherwise. Moving
-// the cursor, a query or a title is no change. Two reads with the same generation read the same
-// lines.
+// Generation counts the changes to what the screen shows; equal generations read the same.
 func (s *Screen) Generation() uint64 { return s.generation }
 
-// FocusReports is whether the program has asked to be told of the terminal's focus (mode 1004).
+// FocusReports is whether the program has asked for focus reports (mode 1004).
 func (s *Screen) FocusReports() bool { return s.focusReports }
 
-// PasteResets is how many times the program has turned bracketed paste off, or reset its
-// terminal, since the screen began.
+// PasteResets is how many times the program turned bracketed paste off, or reset.
 func (s *Screen) PasteResets() uint64 { return s.pasteResets }
 
-// BracketedPaste is whether the program has asked for pastes bracketed (mode 2004), so a paste
-// it is sent can hold line breaks that are not Enter.
+// BracketedPaste is whether the program has asked for pastes bracketed (mode 2004).
 func (s *Screen) BracketedPaste() bool { return s.bracketedPaste }
 
 // Queries takes the queries noted since the last call, oldest first.
@@ -269,9 +205,7 @@ func (s *Screen) Queries() []Query {
 	return taken
 }
 
-// Resize makes the screen size, as the program's terminal now is. Rows go from the top while the
-// cursor's row would fall off the bottom, so the cursor stays on the text it was on; lines are
-// cut or padded on the right, never rewrapped. The scroll region becomes the whole screen.
+// Resize makes the screen size, dropping rows from the top to keep the cursor on its text.
 func (s *Screen) Resize(size Size) error {
 	err := checkSize(size)
 	if err != nil {
@@ -293,8 +227,6 @@ func (s *Screen) Resize(size Size) error {
 	return nil
 }
 
-// resized is old at columns by rows, its rows from shift down, a wide character cut in two at
-// the right edge blanked.
 func (s *Screen) resized(old grid, columns, rows, shift int) grid {
 	fresh := newGrid(columns, rows)
 	fresh.saved = old.saved
@@ -314,7 +246,6 @@ func (s *Screen) resized(old grid, columns, rows, shift int) grid {
 	return fresh
 }
 
-// clamped is cursor on the resized screen, shift rows having gone from the top.
 func (s *Screen) clamped(cursor cursorState, shift int) cursorState {
 	cursor.row = min(max(cursor.row-shift, 0), s.rows-1)
 	cursor.column = min(cursor.column, s.columns-1)
@@ -323,7 +254,6 @@ func (s *Screen) clamped(cursor cursorState, shift int) cursorState {
 	return cursor
 }
 
-// shown is the screen the terminal shows.
 func (s *Screen) shown() *grid {
 	if s.onAlternate {
 		return &s.alternate
@@ -332,8 +262,6 @@ func (s *Screen) shown() *grid {
 	return &s.main
 }
 
-// reset is RIS: everything as a new screen has it, cleared in place, the queries still waiting
-// kept.
 func (s *Screen) reset() {
 	s.clearGrid(&s.main)
 	s.clearGrid(&s.alternate)
@@ -348,14 +276,12 @@ func (s *Screen) reset() {
 	s.lastPrinted = cellEmpty
 }
 
-// show shows the alternate screen or the main one. Leaving the alternate screen clears it, as
-// xterm.js does.
+// show shows the alternate or main screen; leaving the alternate clears it, as xterm.js does.
 func (s *Screen) show(alternate bool) {
 	if s.onAlternate == alternate {
 		return
 	}
 
-	// Only a real switch: one made while already on the alternate screen draws nothing new.
 	if alternate {
 		s.alternateFrom = s.sequenceStart
 	}

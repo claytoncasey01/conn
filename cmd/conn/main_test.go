@@ -16,7 +16,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// syncBuffer is a bytes.Buffer the server goroutine writes while the test reads.
 type syncBuffer struct {
 	mu     sync.Mutex
 	buffer bytes.Buffer
@@ -26,7 +25,6 @@ func (b *syncBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	// A bytes.Buffer grows to fit and never fails a write.
 	written, _ := b.buffer.Write(p)
 
 	return written, nil
@@ -117,7 +115,6 @@ func TestServeAnswersUntilStopped(t *testing.T) {
 	}
 }
 
-// statusWith is the status of a GET of url, carrying key when it is not zero.
 func statusWith(ctx context.Context, t *testing.T, url string, key secret.Secret) int {
 	t.Helper()
 
@@ -140,9 +137,6 @@ func statusWith(ctx context.Context, t *testing.T, url string, key secret.Secret
 	return response.StatusCode
 }
 
-// TestServeShowsTheSecretOnlyToATerminal: on a terminal serve prints the page's address with the
-// secret in its fragment; anywhere else (a pipe, a file, a log) it prints the address alone and
-// names the lock file the secret is in.
 func TestServeShowsTheSecretOnlyToATerminal(t *testing.T) {
 	t.Parallel()
 
@@ -187,15 +181,12 @@ func TestServeShowsTheSecretOnlyToATerminal(t *testing.T) {
 	}
 }
 
-// shown is what serve was to say: where it listens, its secret and its data folder.
 type shown struct {
 	address string
 	key     secret.Secret
 	dataDir string
 }
 
-// checkShown fails the test unless out is what serve says on a terminal or elsewhere, and
-// errors never holds the secret.
 func checkShown(t *testing.T, out, errors string, terminal bool, want shown) {
 	t.Helper()
 
@@ -215,7 +206,6 @@ func checkShown(t *testing.T, out, errors string, terminal bool, want shown) {
 	}
 }
 
-// lockLine is the line that says where the secret is when it is not printed.
 func lockLine(address, dataDir string) string {
 	return "conn: open " + address + "/#k=<secret>, with the \"secret\" in " +
 		dataDir + "/" + instance.FileName + "\n"
@@ -237,7 +227,6 @@ func TestServeRefusesABadPort(t *testing.T) {
 	}
 }
 
-// waitForAddress reads the address on the "conn listening on" line serve prints.
 func waitForAddress(t *testing.T, stdout *syncBuffer) string {
 	t.Helper()
 
@@ -260,14 +249,11 @@ func waitForAddress(t *testing.T, stdout *syncBuffer) string {
 	return ""
 }
 
-// served is a running serve's address and the secret its page carries.
 type served struct {
 	address string
 	key     secret.Secret
 }
 
-// waitForPage reads the page address serve prints on a terminal: the address, and the secret in
-// its fragment.
 func waitForPage(t *testing.T, stdout *syncBuffer) served {
 	t.Helper()
 

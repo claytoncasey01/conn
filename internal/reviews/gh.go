@@ -14,21 +14,17 @@ import (
 const PRListFields = "number,title,author,isDraft,baseRefName,headRefOid,createdAt,updatedAt," +
 	"url,reviewRequests,latestReviews,statusCheckRollup"
 
-// What a PR's state reads as.
 const (
-	stateMerged = "MERGED"
-	stateClosed = "CLOSED"
-	typeUser    = "User"
-	checksNone  = "none"
-	// checksFailing and checksPending are what a rollup that failed, or is still running,
-	// reads as.
+	stateMerged   = "MERGED"
+	stateClosed   = "CLOSED"
+	typeUser      = "User"
+	checksNone    = "none"
 	checksFailing = "failing"
 	checksPending = "pending"
 )
 
 var ownerShape = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 
-// isReviewKind is whether state is one of the review states GitHub reports.
 func isReviewKind(state string) bool {
 	switch state {
 	case "APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED", "PENDING":
@@ -44,7 +40,6 @@ func login(value any) string {
 	return name
 }
 
-// isoTime is an ISO time in ms; NaN when it is not one.
 func isoTime(value any) float64 {
 	found, isText := value.(string)
 	if !isText {
@@ -64,7 +59,6 @@ func parseReviews(value any) []Review {
 		state, _ := memberOf(raw, "state").(string)
 		submittedAt := isoTime(memberOf(raw, "submittedAt"))
 
-		// A pending review is a draft someone is composing, not a submitted review.
 		if !all(raw != nil, author != "", isReviewKind(state),
 			state != reviewPending, !math.IsNaN(submittedAt)) {
 			continue
@@ -79,8 +73,6 @@ func parseReviews(value any) []Review {
 	return out
 }
 
-// checksState is the rollup reduced to a state; a rollup that cannot be read (a null entry, a
-// name that is not text) is none.
 func checksState(rollup any) string {
 	list, _ := rollup.([]any)
 	for _, item := range list {
@@ -101,8 +93,6 @@ func checksState(rollup any) string {
 	return prstatus.SummarizeChecks(rollup).State
 }
 
-// textName is whether a check's name (name, else context, when present and not null) is text,
-// as cleaning the name needs.
 func textName(check *js.Object) bool {
 	for _, key := range []string{"name", "context"} {
 		value, present := check.Get(key)
@@ -122,7 +112,6 @@ func textName(check *js.Object) bool {
 	return true
 }
 
-// safeInteger is a number that is a positive safe integer.
 func safeInteger(value any) (int64, bool) {
 	found, isNumber := value.(float64)
 	if !isNumber {
@@ -144,7 +133,6 @@ func safeInteger(value any) (int64, bool) {
 	return int64(found), true
 }
 
-// prText are the text fields a PR needs.
 type prText struct {
 	title, url, baseRef, headSha string
 }
@@ -179,7 +167,6 @@ func listOne(value any, repo string) *PR {
 
 	requested := []string{}
 
-	// Only user requests count; a team request (no login) is ignored.
 	list, _ := memberOf(raw, "reviewRequests").([]any)
 	for _, item := range list {
 		request := object(item)
@@ -204,7 +191,6 @@ func listOne(value any, repo string) *PR {
 	}
 }
 
-// wholeNumber is a positive integer (Number.isInteger, safe or not).
 func wholeNumber(value any) (int64, bool) {
 	found, isNumber := value.(float64)
 	if !isNumber {
@@ -226,8 +212,7 @@ func wholeNumber(value any) (int64, bool) {
 	return int64(found), true
 }
 
-// ParsePRList is `gh pr list --json PRListFields` output as PR records. A malformed entry is
-// skipped; anything that is not a list gives none.
+// ParsePRList is `gh pr list --json PRListFields` output as PR records.
 func ParsePRList(list any, repo string) []*PR {
 	out := []*PR{}
 
@@ -247,7 +232,6 @@ type Ending struct {
 	At    *float64 `json:"at"`
 }
 
-// endedOf is merged or closed for a PR state, else nil.
 func endedOf(state any) *string {
 	switch state {
 	case stateMerged:
@@ -263,8 +247,7 @@ func endedOf(state any) *string {
 	return nil
 }
 
-// ParseEnded is `gh pr view --json state,mergedAt,closedAt` output as how, and when, the PR
-// ended.
+// ParseEnded is `gh pr view --json state,mergedAt,closedAt` output as how the PR ended.
 func ParseEnded(view any) Ending {
 	raw := object(view)
 
@@ -295,11 +278,7 @@ const (
 	SearchOpen      = "open"
 )
 
-// SearchFor is the search for one allowlist pattern: requested lists the open PRs where GitHub
-// asks for my review (as a user, not through a team), open every open, non-draft PR I did not
-// write. An exact pattern is `repo:`, a wildcard is `user:` (which GitHub reads for an
-// organization too). "" for a pattern that is not `owner/repo` or `owner/*`, so nothing else can
-// reach the search string.
+// SearchFor is the search for one allowlist pattern, or "" when it is not one.
 func SearchFor(kind, pattern string) string {
 	var scope string
 
@@ -339,7 +318,6 @@ func firstNode(value any) any {
 	return nodes[0]
 }
 
-// rollupOf is the check rollup of the PR's newest commit, as the flat list SummarizeChecks reads.
 func rollupOf(commits any) any {
 	commit := object(memberOf(object(firstNode(commits)), "commit"))
 	rollup := object(memberOf(commit, "statusCheckRollup"))
@@ -356,9 +334,6 @@ func nodesOrEmpty(value any) []any {
 	return nodes
 }
 
-// checksOf is the checks of the newest commit. Only the first contexts are read, so the
-// rollup's own state wins when it says failing or pending: a failure past the read ones is never
-// shown as passing.
 func checksOf(commits any) string {
 	fromContexts := checksState(rollupOf(commits))
 	commit := object(memberOf(object(firstNode(commits)), "commit"))
@@ -376,8 +351,7 @@ func checksOf(commits any) string {
 	return fromContexts
 }
 
-// ParsePRNode is one PR node of a search or a read as a record; nil when a field it needs is
-// missing or malformed.
+// ParsePRNode is one PR node of a search or a read as a record; nil when malformed.
 func ParsePRNode(value any) *PR {
 	raw := object(value)
 	if raw == nil {
@@ -396,7 +370,6 @@ func ParsePRNode(value any) *PR {
 
 	author := object(memberOf(raw, "author"))
 
-	// A deleted account is GitHub's "ghost".
 	name := login(author)
 	if name == "" {
 		name = "ghost"
@@ -427,8 +400,6 @@ func ParsePRNode(value any) *PR {
 	return pull
 }
 
-// nodeRequests are the users whose review is requested; a team request (or one GitHub will not
-// show) is ignored.
 func nodeRequests(raw *js.Object) []string {
 	requested := []string{}
 

@@ -4,17 +4,14 @@
   import { canPress, liveDraft, newerProposal, nextFocus, overLimit, panelState, REPLY_LIMIT, threadLabel, type Draft } from './threadPanel.ts'
   import type { MyPrRow, RowThread } from './types.ts'
 
-  // Every string here came from GitHub (author, path, comment) or from the session (the proposed reply) and is only ever shown as text.
-  // One thread per click: no control posts for several threads, and nothing is remembered but the box edits and the SKIPs of this page visit.
+  // Text from GitHub and the session is shown only as text.
   let { row }: { row: MyPrRow } = $props()
   const uid = $props.id()
 
   let drafts = $state<Record<string, Draft>>({})
   let busy = $state<Record<string, boolean>>({})
-  // A click that went through, until the snapshot shows its proposal as posted (or the thread gone): the button stays off meanwhile
   let sent = $state<Record<string, boolean>>({})
   let errors = $state<Record<string, string>>({})
-  // SKIP only folds the thread away for this page visit; the server never hears of it
   let skipped = $state<Record<string, boolean>>({})
 
   const view = (t: RowThread) => panelState(t, liveDraft(t, drafts[t.id]))
@@ -25,7 +22,6 @@
     for (const id of Object.keys(sent)) if (!open.has(id) || open.get(id)?.proposal?.state === 'posted') delete sent[id]
   })
 
-  // Focus goes on to the next thread's box once this one's is disabled or folded away, and to the heading when none is left, never to the page
   let heading: HTMLElement | undefined = $state()
   async function focusAfter(t: RowThread) {
     await tick()
@@ -43,7 +39,6 @@
     void focusAfter(t)
   }
 
-  // The proposal the draft began on is kept while Casey types on, so a newer one stays on offer until USE IT
   function keep(t: RowThread, text: string) {
     drafts[t.id] = { base: drafts[t.id]?.base ?? t.proposal?.text ?? '', text }
   }
@@ -51,7 +46,6 @@
   async function press(t: RowThread) {
     const s = view(t)
     if (!canPress(s, held(t))) return
-    // What is sent stays in the box if the click fails, whatever proposal a later round brings
     if (!s.readOnly) keep(t, s.text)
     busy[t.id] = true
     delete errors[t.id]

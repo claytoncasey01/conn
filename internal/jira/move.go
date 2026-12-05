@@ -10,16 +10,13 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-// The kinds of move.
 const (
 	moveStatus = iota
 	moveStarted
 	moveReview
 )
 
-// Move is where a ticket goes. A status by name is what the person typed; the other two are
-// workflow-neutral (a status category, or a status whose name says review) because Conn does not
-// know any workflow's names.
+// Move is where a ticket goes.
 type Move struct {
 	kind   int
 	status string
@@ -43,8 +40,7 @@ func (m Move) Started() bool { return m.kind == moveStarted }
 // Status is the named status ("" for the other moves).
 func (m Move) Status() string { return m.status }
 
-// String is the move as JSON: {"status":"Done"}, {"category":
-// "indeterminate"} or {"review":true}.
+// String is the move as JSON: {"status":"Done"}, {"category": "indeterminate"} or {"review":true}.
 func (m Move) String() string {
 	switch m.kind {
 	case moveStatus:
@@ -56,8 +52,7 @@ func (m Move) String() string {
 	return `{"review":true}`
 }
 
-// Steps are what a helper run follows for a move, after the issue has been read: what to look
-// for, and when to change nothing.
+// Steps are what a helper run follows for a move, after the issue has been read.
 func Steps(key string, to Move) string {
 	switch to.kind {
 	case moveStatus:
@@ -92,17 +87,13 @@ func Steps(key string, to Move) string {
 		"and return ok false with a short error naming them."
 }
 
-// Moved is what a move came to: the status the ticket is in afterwards, and whether a
-// transition was run at all (a review move with no review status runs none).
+// Moved is what a move came to: the ticket's status afterwards, and whether a transition ran.
 type Moved struct {
 	To    string
 	Moved bool
 }
 
-// MoveRefusedError is a move that was not made although nothing failed: refused here before
-// any call (Called false: Open work is off, or the key is no longer in a listed project), or
-// the connector answered and the workflow offers no such move (Called true). Neither says the
-// Atlassian connector is failing.
+// MoveRefusedError is a move that was not made although nothing failed.
 type MoveRefusedError struct {
 	Message string
 	Called  bool
@@ -120,12 +111,10 @@ func (e *SignedOutError) Error() string {
 // MoveDeps are what a move reads and calls.
 type MoveDeps struct {
 	Settings settings.Settings
-	// DataDir holds jira-site.json.
-	DataDir string
-	Run     Run
+	DataDir  string
+	Run      Run
 }
 
-// moveAnswer is the helper's answer, as far as the move reads it.
 type moveAnswer struct {
 	ok         bool
 	from, to   string
@@ -136,8 +125,6 @@ type moveAnswer struct {
 
 // Transition moves a ticket as to says, looking the transition up per ticket.
 func Transition(ctx context.Context, deps MoveDeps, key string, move Move) (Moved, error) {
-	// Off or in setup, or a key that is not one of the configured projects: no call, and the key
-	// never reaches a prompt.
 	if !IsKey(deps.Settings, key) {
 		why := Off
 		if Pattern(deps.Settings) != nil {
@@ -148,8 +135,6 @@ func Transition(ctx context.Context, deps MoveDeps, key string, move Move) (Move
 	}
 
 	site := ReadSite(deps.DataDir)
-	// A signed-out connector is said only at the run's start (never as a failure): the answer
-	// is then whatever the helper made of no tools.
 	signedOut := false
 
 	answer, err := deps.Run(ctx, claude.Opts{
@@ -225,8 +210,6 @@ func movedFrom(answer moveAnswer, key string, to Move) (Moved, error) {
 	return Moved{To: now, Moved: moved}, nil
 }
 
-// moveFailure is a move the helper did not make: the workflow refused only if the issue was read
-// (its status is known); a helper that read nothing failed.
 func moveFailure(answer moveAnswer, key string) error {
 	if answer.from == "" {
 		if answer.errorText != "" {
@@ -248,7 +231,6 @@ func moveFailure(answer moveAnswer, key string) error {
 	return &MoveRefusedError{Message: key + " stayed " + stayed, Called: true}
 }
 
-// moveError is a helper that read nothing: a failure, not a refusal.
 type moveError struct{ text string }
 
 func (e *moveError) Error() string { return e.text }

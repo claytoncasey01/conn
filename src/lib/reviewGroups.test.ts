@@ -58,7 +58,6 @@ test('a repo group appears only when the rows are in more than one repo; its chi
   const groups = reviewGroups(rows, emptySelection())
   assert.deepEqual(groups.map((g) => g.id), ['status', 'author', 'repo'])
   const bar = barGroups(rows, groups, emptySelection()).find((b) => b.id === 'repo')!
-  // ids are lowercase, labels keep the first spelling GitHub sent
   assert.deepEqual(bar.chips.map((c) => [c.id, c.label, c.count]), [['acme/gadgets', 'acme/gadgets', 1], ['acme/widgets', 'Acme/Widgets', 2]])
   const sel = { repo: ['acme/widgets'] }
   const picked = reviewGroups(rows, sel)

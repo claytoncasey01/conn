@@ -11,99 +11,60 @@ import (
 	"time"
 )
 
-// Host runs sessions: programs on terminals of their own. Its methods are safe to call from many
-// goroutines. The package comment says how it locks.
+// Host runs sessions, and its methods are safe to call from many goroutines.
 type Host struct {
-	spawner Spawner
-	limits  Limits
-	// answers is what the host's replies vary by now: Config.Answers, then each SetAnswers.
-	answers atomic.Pointer[Answers]
-	// turnWaited is Config.TurnWaited.
+	spawner    Spawner
+	limits     Limits
+	answers    atomic.Pointer[Answers]
 	turnWaited func(sessionID ID)
 
-	mu       sync.Mutex
-	sessions map[ID]*session
-	// order is every held session, oldest Start first; ended is the ended ones, oldest end first.
-	order []ID
-	ended []ID
-	// running counts the programs started and not ended, and the Starts still spawning.
-	running int
-	// starting counts the Starts still spawning or being admitted.
-	starting int
-	// closed is set by StopAll: no Start succeeds after it.
-	closed bool
-	// startsDone is closed once closed is set and starting is zero: StopAll waits on it.
+	mu               sync.Mutex
+	sessions         map[ID]*session
+	order            []ID
+	ended            []ID
+	running          int
+	starting         int
+	closed           bool
 	startsDone       chan struct{}
 	startsDoneClosed bool
 }
 
-// session is one program on its terminal. The fields above mu's are set once, before the session
-// is shared; the rest are guarded by Host.mu.
 type session struct {
-	sessionID ID
-	name      string
-	dir       string
-	pid       int
-	startedAt time.Time
-	process   Process
-	// ended is closed once the program has exited, its group is stopped, its output is read and
-	// its viewers told.
-	ended chan struct{}
-	// writeTurn holds one value while a Write is in the program, so Writes take turns.
-	writeTurn chan struct{}
-	// pasteClosing is what would close the bracketed paste a write cut short left the program
-	// inside, nil when it is inside none; pasteResetsAtOpen is how many times the screen had
-	// read bracketed paste turned off when it opened. Both guarded by writeTurn.
+	sessionID         ID
+	name              string
+	dir               string
+	pid               int
+	startedAt         time.Time
+	process           Process
+	ended             chan struct{}
+	writeTurn         chan struct{}
 	pasteClosing      []byte
 	pasteResetsAtOpen uint64
-	// answersHeldBack counts answers to the program's queries not written because a paste was
-	// open: written in, they would be pasted text.
-	answersHeldBack atomic.Uint64
-	// answers queues the replies to the program's terminal queries, from its reader to its
-	// answerer, which closes answered once the reader has closed answers and all are typed.
-	answers  chan []byte
-	answered chan struct{}
+	answersHeldBack   atomic.Uint64
+	answers           chan []byte
+	answered          chan struct{}
 
-	// screenMu guards screen, the model of the program's terminal, apart from Host.mu: feeding
-	// it a large chunk never holds up the rest of the host.
 	screenMu sync.Mutex
 	screen   *Screen
 
-	// inputs counts the writes of input (every write but the answers to the program's queries
-	// and a viewer's focus reports) that have taken their turn; inputsDone those whose bytes the
-	// terminal has taken, and inputAt is when the last of those did, as time since startedAt (a
-	// monotonic reading). A screen read carries the count and whether input is settled, so a
-	// write checked against it can tell whether other input came in between, is still being
-	// written, or came too shortly before for the screen to show it.
 	inputs     atomic.Uint64
 	inputsDone atomic.Uint64
 	inputAt    atomic.Int64
 
-	// redrawn is closed, and replaced, each time what the screen shows changes; guarded by
-	// screenMu. WaitScreen waits on it.
 	redrawn chan struct{}
 
 	exitCode   *int
 	scrollback ring
 	viewers    []*viewer
-	// waited is set once the program has exited, before the session's end is recorded: input
-	// and resizes are refused as ended from then on.
-	waited bool
-	// groupStopped is set once the program's group is known to be empty; from then on its
-	// number is never signalled, since a new program may have been given it.
+	waited     bool
+	// Once the group is empty its number is never signalled again: a new program may hold it.
 	groupStopped bool
-	// stopError is why the group could not be stopped, while that is so.
-	stopError string
-	// stopping is set once a stop of the session has begun (Stop, StopIfStill once its check
-	// passed, or StopAll): the program is being ended on purpose, and Live says so.
-	stopping bool
-	// retired is set once the session has given back its running slot and joined h.ended:
-	// when its program has ended and its group is known to be empty.
-	retired bool
+	stopError    string
+	stopping     bool
+	retired      bool
 }
 
-// NewHost is a Host over config. A Config without a Spawner, or with a limit out of range, is a
-// mistake in the code that builds it, so it panics.
+// NewHost is a Host over config. It panics on a Config with no Spawner or a limit out of range.
 func NewHost(config Config) *Host {
 	if config.Spawner == nil {
 		panic("pty: NewHost needs a Spawner")
@@ -134,15 +95,11 @@ func NewHost(config Config) *Host {
 	return made
 }
 
-// SetAnswers makes answers what the host's replies vary by from now on: the background colour
-// of the theme the page now wears. A query a program sends after this gets it; one already
-// answered stays answered (Claude Code asks once, as it starts, so a theme change reaches the
-// sessions started after it).
+// SetAnswers sets what the host's replies vary by for queries a program sends from now on.
 func (h *Host) SetAnswers(answers Answers) {
 	h.answers.Store(&answers)
 }
 
-// checkLimits panics on a limit at or below zero or above its default.
 func checkLimits(limits Limits) {
 	checkLimit("MaxSessions", int64(limits.MaxSessions), maxSessions)
 	checkLimit("MaxScrollbackBytes", int64(limits.MaxScrollbackBytes), maxScrollbackBytes)
@@ -160,10 +117,8 @@ func checkLimit(name string, value, most int64) {
 	}
 }
 
-// Start runs the requested program on a new terminal and returns the session's ID. ctx bounds
-// only the start: the program runs until it exits or is stopped, whatever happens to ctx after.
+// Start runs the program on a new terminal and returns its ID; ctx bounds only the start.
 func (h *Host) Start(ctx context.Context, requested Spec) (ID, error) {
-	// The spawner gets its own copy, with the environment a hosted program may have.
 	spec, err := childSpec(requested)
 	if err != nil {
 		return "", err
@@ -201,34 +156,15 @@ func (h *Host) Write(sessionID ID, data []byte) error {
 	return err
 }
 
-// ScreenMark is what a screen read says besides its lines: the input count when it was read,
-// whether input was settled (none being written, and none for foreignWriteSettle before it, so
-// the screen may be taken to show what any input did), and whether the program asks for pastes
-// bracketed. WriteIfStill also returns one, for the screen as its own write leaves it.
+// ScreenMark is what a screen read says besides its lines.
 type ScreenMark struct {
 	Inputs         uint64
 	Quiet          bool
 	BracketedPaste bool
-	// FocusReports is whether the program has asked for focus reports (mode 1004): a viewer's
-	// focus reports are not input only then.
-	FocusReports bool
+	FocusReports   bool
 }
 
-// WriteIfStill types data into the session's terminal only while what the caller read with
-// mark still stands. Once this write's turn comes, nothing is typed, and the answer is:
-//   - ErrOtherInput, if other input was typed into the program since the read, or shortly
-//     before it (mark not Quiet): the program may have taken it without having drawn it yet, so
-//     the screen read cannot be trusted to show what the program will do with data;
-//   - ErrNotForeground, if a program the session's program started has the terminal;
-//   - ErrScreenChanged, if the bottom count lines of the screen (as ScreenLines gives them) no
-//     longer pass still, the caller's own test of what matters (an empty input box, the same
-//     prompt). It is not "nothing changed": a program redraws parts of its screen that do not
-//     matter, such as a blinking mark, all the time.
-//
-// The checks run inside the write's turn, so no other input reaches the program between them and
-// the write. Otherwise it is Write. On success it returns the mark of its own write: its input
-// count, and Quiet, since it is the caller's own input. A WriteIfStill with that mark types only
-// if nothing else was typed after this write, however recently this one was.
+// WriteIfStill types data only while what the caller read with mark still stands.
 func (h *Host) WriteIfStill(
 	sessionID ID, mark ScreenMark, count int, still func(lines []string) bool, data []byte,
 ) (ScreenMark, error) {
@@ -261,8 +197,7 @@ func (h *Host) Resize(sessionID ID, columns, rows uint16) error {
 		return err
 	}
 
-	// As a terminal does, the screen takes the new size before the program hears of it, so
-	// what the program draws for the new size is read at that size.
+	// The screen takes the new size first, as a terminal does, so the program's redraw reads at it.
 	previous := resizing.resizeScreen(size)
 
 	err = resizing.process.Resize(size)
@@ -275,16 +210,14 @@ func (h *Host) Resize(sessionID ID, columns, rows uint16) error {
 	return nil
 }
 
-// ScreenLines is the bottom count lines of the session's screen, as Screen.Lines gives them,
-// and its mark (see ScreenMark), which WriteIfStill takes to check that what was read still
-// stands. An ended session's last screen can still be read.
+// ScreenLines is the bottom count lines of the session's screen, and its mark.
 func (h *Host) ScreenLines(sessionID ID, count int) ([]string, ScreenMark, error) {
 	held, err := h.find(sessionID)
 	if err != nil {
 		return nil, ScreenMark{}, err
 	}
 
-	// The input is read before the screen: input after this is counted against the mark.
+	// The input is read before the screen, so input after this is counted against the mark.
 	inputs := held.inputs.Load()
 	quiet := held.settled()
 
@@ -297,8 +230,6 @@ func (h *Host) ScreenLines(sessionID ID, count int) ([]string, ScreenMark, error
 	}, nil
 }
 
-// settled is whether no input is being written and none was taken within foreignWriteSettle
-// before now, on the monotonic clock.
 func (held *session) settled() bool {
 	done := held.inputsDone.Load()
 	if held.inputs.Load() != done {
@@ -312,7 +243,6 @@ func (held *session) settled() bool {
 	return time.Since(held.startedAt)-time.Duration(held.inputAt.Load()) >= foreignWriteSettle
 }
 
-// focusReported is whether data is only focus reports, which the program has asked for.
 func (held *session) focusReported(data []byte) bool {
 	if !onlyFocusReports(data) {
 		return false
@@ -324,7 +254,6 @@ func (held *session) focusReported(data []byte) bool {
 	return held.screen.FocusReports()
 }
 
-// lines is the bottom count lines of the session's screen now.
 func (held *session) lines(count int) []string {
 	held.screenMu.Lock()
 	defer held.screenMu.Unlock()
@@ -332,14 +261,13 @@ func (held *session) lines(count int) []string {
 	return held.screen.Lines(count)
 }
 
-// Room is how many programs a host runs, Starts still spawning counted, and the most it runs
-// at once: a Start refuses with ErrSessionsFull while Running is MaxSessions.
+// Room is how many programs a host runs, and the most it runs at once.
 type Room struct {
 	Running     int
 	MaxSessions int
 }
 
-// Room is the host's Room now, as the limit a Start checks counts it.
+// Room is the host's Room now.
 func (h *Host) Room() Room {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -374,17 +302,13 @@ func (h *Host) Live() []Info {
 	return infos
 }
 
-// screenCheck is what WriteIfStill checks with.
 type screenCheck struct {
 	mark  ScreenMark
 	count int
 	still func(lines []string) bool
 }
 
-// passes is nil when the check stands in the write's turn, else why it does not.
 func (check *screenCheck) passes(writing *session) error {
-	// The program holds input the screen does not show, the start of a paste: no read of the
-	// screen can say what more input would do.
 	if writing.openPaste() != nil {
 		return ErrPasteOpen
 	}
@@ -417,7 +341,6 @@ func (check *screenCheck) passes(writing *session) error {
 	return nil
 }
 
-// write is Write, and WriteIfStill when check is set. It returns the input count after it.
 func (h *Host) write(sessionID ID, data []byte, check *screenCheck) (uint64, error) {
 	if len(data) > maxWriteBytes {
 		return 0, fmt.Errorf("%w: %d bytes, at most %d", ErrInputTooLarge, len(data),
@@ -433,33 +356,22 @@ func (h *Host) write(sessionID ID, data []byte, check *screenCheck) (uint64, err
 		return writing.inputs.Load(), nil
 	}
 
-	// A viewer's focus reports, while the program has asked for them, are the page's own, not
-	// keys: they never make a screen read stale. A program that has not asked reads them as keys
-	// (Escape, then [ and a letter), so then they count.
+	// A focus report the program asked for is not a key, so it never makes a screen read stale.
 	input := !writing.focusReported(data)
 
-	// A focus report never closes a paste a write cut short; the person's own input does.
 	closes := !onlyFocusReports(data)
 
 	return h.typeInto(writing, data,
 		typing{check: check, input: input, closes: closes, answer: false})
 }
 
-// typing is how typeInto types: with a check to pass first, or none; as input (counted against
-// screen reads) or as an answer to the program's own query (not counted); and whether it is input
-// that first closes a paste a write cut short, in its place.
 type typing struct {
 	check  *screenCheck
 	input  bool
 	closes bool
-	// answer marks an answer to the program's own query, the only writes counted as held back.
 	answer bool
 }
 
-// typeInto writes data to the session's program in its turn, and returns the input count after
-// it. With a check, data is written only if the check passes once the turn is taken. Input is
-// counted when its turn is taken and stamped once the terminal has taken it, written or not, so a
-// screen read while it is being written is not settled.
 func (h *Host) typeInto(writing *session, data []byte, how typing) (uint64, error) {
 	err := h.takeTurn(writing)
 	if err != nil {
@@ -496,8 +408,7 @@ func (h *Host) typeInto(writing *session, data []byte, how typing) (uint64, erro
 		return inputs, writing.closePaste(closing)
 	}
 
-	// Taken before the write, which may wait up to writeTimeout: a reset the program makes while
-	// it waits is after the paste opened.
+	// Taken before the write, so a reset made while it waits counts as after the paste opened.
 	resets := writing.pasteResets()
 	written, err := writing.process.Write(data)
 	writing.notePaste(data, written, resets)
@@ -509,12 +420,7 @@ func (h *Host) typeInto(writing *session, data []byte, how typing) (uint64, erro
 	return inputs, nil
 }
 
-// holdBack is what a query's answer or a focus report does inside an open paste: nothing. Written
-// in, it would be pasted text; a stale answer is worth nothing once the paste is closed. An answer
-// is counted (a focus report is not). There is a race: a query the program sent before a paste
-// was written, whose answer takes its turn after that write was cut, is dropped too, as from a
-// terminal that does not answer it. It returns the input count, unchanged. The caller holds the
-// write turn.
+// Written into an open paste, an answer would be pasted text, so it is dropped.
 func (held *session) holdBack(how typing) uint64 {
 	if how.answer {
 		held.answersHeldBack.Add(1)
@@ -523,7 +429,6 @@ func (held *session) holdBack(how typing) uint64 {
 	return held.inputs.Load()
 }
 
-// pasteResets is how many times the screen has read bracketed paste turned off, or a reset.
 func (held *session) pasteResets() uint64 {
 	held.screenMu.Lock()
 	defer held.screenMu.Unlock()
@@ -531,8 +436,6 @@ func (held *session) pasteResets() uint64 {
 	return held.screen.PasteResets()
 }
 
-// notePaste keeps whether the written bytes of data left a paste open, and when one opens the
-// reset count taken before its write. The caller holds the write turn.
 func (held *session) notePaste(data []byte, written int, resetsBefore uint64) {
 	opened := held.pasteClosing == nil
 
@@ -546,13 +449,7 @@ func (held *session) notePaste(data []byte, written int, resetsBefore uint64) {
 	}
 }
 
-// openPaste is what would close a paste a write cut short left open, or nil. A program that has
-// turned bracketed paste off (or reset) since the paste opened is taken to be inside none, even if
-// it has turned it on again since: an exit from Claude Code to a shell does both, and the shell
-// would read an end marker as keys. The cost is the other way round: a paste still unread when the
-// program turned 2004 off stays open in it, which submits nothing. Likewise when the close itself
-// was cut (after ESC [ 2, say) and a reset is then counted: the rest of the close is dropped, and
-// the program is left with those bytes ahead of the next key. The caller holds the write turn.
+// Bracketed paste turned off since the paste opened means the program is inside none.
 func (held *session) openPaste() []byte {
 	if held.pasteClosing == nil {
 		return nil
@@ -567,7 +464,6 @@ func (held *session) openPaste() []byte {
 		held.pasteClosing = nil
 	}
 
-	// A program that never asked for bracketed paste (the page's modes were stale) is inside none.
 	if !bracketed {
 		held.pasteClosing = nil
 	}
@@ -575,9 +471,6 @@ func (held *session) openPaste() []byte {
 	return held.pasteClosing
 }
 
-// closePaste writes closing alone, in place of the input that found the paste open, and returns
-// ErrPasteClosed for that input; or why closing could not be written, keeping what is left of
-// it. The caller holds the write turn.
 func (held *session) closePaste(closing []byte) error {
 	written, err := held.process.Write(closing)
 
@@ -593,8 +486,6 @@ func (held *session) closePaste(closing []byte) error {
 	return ErrPasteClosed
 }
 
-// takeTurn waits for the session's write turn, at most maxWriteWait: writes take turns, and the
-// program's own Write is bounded too (writeTimeout for a terminal), so a write ends within both.
 func (h *Host) takeTurn(writing *session) error {
 	select {
 	case writing.writeTurn <- struct{}{}:
@@ -617,8 +508,7 @@ func (h *Host) takeTurn(writing *session) error {
 	}
 }
 
-// keyboardFailure is what a failed look at who the terminal's input goes to means: a closed
-// terminal, or one whose program side is gone (EIO, ENOTTY), is the session ending, ErrEnded.
+// keyboardFailure maps EIO and ENOTTY, the terminal's program side gone, to ErrEnded.
 func keyboardFailure(err error) error {
 	switch {
 	case errors.Is(err, os.ErrClosed):
@@ -632,10 +522,7 @@ func keyboardFailure(err error) error {
 	return fmt.Errorf("reading who the terminal's input goes to: %w", err)
 }
 
-// writeFailure is what a failed Write to a program means. EIO is the terminal saying nothing
-// holds its program's side any more, and a closed terminal is a session ending: either way the
-// program has gone, ErrEnded. The write deadline passing is a program not taking its input,
-// ErrInputBlocked. Anything else is the host's own failure.
+// writeFailure maps EIO, nothing holding the program's side of the terminal, to ErrEnded.
 func writeFailure(err error) error {
 	switch {
 	case errors.Is(err, syscall.EIO):
@@ -649,7 +536,6 @@ func writeFailure(err error) error {
 	}
 }
 
-// reserve takes a running slot for a Start.
 func (h *Host) reserve() error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -668,7 +554,6 @@ func (h *Host) reserve() error {
 	return nil
 }
 
-// release gives back a slot whose Start failed.
 func (h *Host) release() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -678,8 +563,6 @@ func (h *Host) release() {
 	h.signalStartsDone()
 }
 
-// signalStartsDone closes startsDone once StopAll has begun and no Start is in flight. The
-// caller holds h.mu.
 func (h *Host) signalStartsDone() {
 	if !h.closed {
 		return
@@ -697,8 +580,7 @@ func (h *Host) signalStartsDone() {
 	close(h.startsDone)
 }
 
-// admit makes process a session and starts its goroutines. A program that started while StopAll
-// ran is killed at once instead, since nothing would stop it later; StopAll waits for that.
+// admit kills a program that started while StopAll ran, since nothing would stop it later.
 func (h *Host) admit(sessionID ID, spec Spec, process Process) error {
 	pid := process.PID()
 	if pid <= 1 {
@@ -750,7 +632,6 @@ func (h *Host) admit(sessionID ID, spec Spec, process Process) error {
 	return nil
 }
 
-// abandon kills a program no session holds and waits for it.
 func abandon(process Process) {
 	// The program is being thrown away: if the kill fails, Close below still hangs it up.
 	_ = process.Kill()
@@ -758,7 +639,6 @@ func abandon(process Process) {
 	process.Wait()
 }
 
-// find is the session sessionID names.
 func (h *Host) find(sessionID ID) (*session, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -771,7 +651,6 @@ func (h *Host) find(sessionID ID) (*session, error) {
 	return found, nil
 }
 
-// runningSession is the session while it has not ended.
 func (h *Host) runningSession(sessionID ID) (*session, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

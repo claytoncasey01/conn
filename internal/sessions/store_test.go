@@ -21,38 +21,30 @@ import (
 
 var errNotFound = errors.New("no pull requests found")
 
-// maxParked bounds the parked writes a test world keeps; more are not kept.
 const maxParked = 16
 
-// world is a fake machine: a home with ~/.claude, a process table, environments and gh.
 type world struct {
-	t       *testing.T
-	home    string
-	data    string
-	procs   []string
-	envs    map[float64]string
-	allowed map[string]bool
-	repos   map[string]string
-	ups     map[string]string
-	prs     map[string]string
-	mutex   sync.Mutex
-	asked   []string
-	term    *terminal
-	rex     termapp.Ops
-	// runs are the Open work runs the session list reads.
-	runs []sessions.Run
-	// envAsked are the processes whose environment was read.
+	t        *testing.T
+	home     string
+	data     string
+	procs    []string
+	envs     map[float64]string
+	allowed  map[string]bool
+	repos    map[string]string
+	ups      map[string]string
+	prs      map[string]string
+	mutex    sync.Mutex
+	asked    []string
+	term     *terminal
+	rex      termapp.Ops
+	runs     []sessions.Run
 	envAsked []float64
-	// host runs the hosted sessions, made by the first hosted one; nil until then.
-	host *pty.Host
-	// spawning is the process id the next hosted program gets.
+	host     *pty.Host
 	spawning int
 	programs map[int]*program
-	// parked is told of each hosted write that waits for its turn.
-	parked chan pty.ID
+	parked   chan pty.ID
 }
 
-// fakeRun is an Open work run in its worktrees, the first its lead's.
 type fakeRun struct {
 	key       string
 	worktrees []string
@@ -120,7 +112,6 @@ func (w *world) register(file string, entry map[string]any) {
 	w.write(filepath.Join(w.home, ".claude", "sessions", file), string(data))
 }
 
-// transcript writes a session's transcript under the slug of its folder.
 func (w *world) transcript(slug, sessionID string, lines ...string) string {
 	path := filepath.Join(w.home, ".claude", "projects", slug, sessionID+".jsonl")
 	w.write(path, strings.Join(lines, ""))
@@ -145,7 +136,6 @@ func (w *world) deps() sessions.Deps {
 				return nil, errNotFound
 			}
 
-			// A test writes an environment as its entries, space-separated.
 			return strings.Fields(env), nil
 		},
 		PRView: func(_ context.Context, cwd string, args []string) ([]byte, error) {
@@ -259,14 +249,10 @@ func stamp(ago time.Duration) string {
 	return time.Now().Add(-ago).UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
-// line is one transcript line, its newline included.
 func line(kind, at, extra string) string {
 	return `{"type":"` + kind + `","timestamp":"` + at + `"` + extra + "}\n"
 }
 
-// TestTheRegistryShowsLiveClaudeSessionsOnly: a session shows while its process is a claude; a
-// helper run, a file with a byte order mark, a dead process, another program and a file that is
-// not JSON do not.
 func TestTheRegistryShowsLiveClaudeSessionsOnly(t *testing.T) {
 	t.Parallel()
 
@@ -304,8 +290,6 @@ func TestTheRegistryShowsLiveClaudeSessionsOnly(t *testing.T) {
 	}
 }
 
-// TestAStartTimeThatDoesNotParseIsNull: with no registry startedAt and only a timestamp that
-// does not parse, the session's startedAt is null, not a failed snapshot.
 func TestAStartTimeThatDoesNotParseIsNull(t *testing.T) {
 	t.Parallel()
 
@@ -334,9 +318,6 @@ func TestAStartTimeThatDoesNotParseIsNull(t *testing.T) {
 	}
 }
 
-// TestPullRequestsAreLookedUpOnceInTheBackground: a branch's PR is looked up with gh through the
-// branch it tracks, shows once found, and is not looked up again within the TTL; a default
-// branch, a head of digits and a repo off the list are never looked up.
 func TestPullRequestsAreLookedUpOnceInTheBackground(t *testing.T) {
 	t.Parallel()
 
@@ -392,9 +373,6 @@ func TestPullRequestsAreLookedUpOnceInTheBackground(t *testing.T) {
 	t.Fatal("the PR never showed")
 }
 
-// TestSubagentsAreReadInNameOrderWithTheirMeta: a session's subagents come from its subagents
-// folder, shown oldest first; a meta file with a byte order mark says nothing, and a nested
-// agent names its parent.
 func TestSubagentsAreReadInNameOrderWithTheirMeta(t *testing.T) {
 	t.Parallel()
 
@@ -440,8 +418,6 @@ func TestSubagentsAreReadInNameOrderWithTheirMeta(t *testing.T) {
 	}
 }
 
-// TestCmuxAndShells: a CLI under the cmux app whose environment names its surface can be
-// replied to; its shells are counted.
 func TestCmuxAndShells(t *testing.T) {
 	t.Parallel()
 
@@ -480,9 +456,6 @@ func TestCmuxAndShells(t *testing.T) {
 	}
 }
 
-// TestASessionInARepoOffTheListIsHiddenUnlessConnStartedIt: a review conn started under its
-// reviews folder stays, kind review; another session in the same repo is hidden, its agent pages
-// too.
 func TestASessionInARepoOffTheListIsHiddenUnlessConnStartedIt(t *testing.T) {
 	t.Parallel()
 
@@ -554,8 +527,6 @@ func TestABuildSessionInAnyWorktreeOfItsRunShows(t *testing.T) {
 	}
 }
 
-// TestTheSnapshotIsReusedUntilSomethingChanges: the same bytes while nothing changed, and a new
-// snapshot after a bump.
 func TestTheSnapshotIsReusedUntilSomethingChanges(t *testing.T) {
 	t.Parallel()
 

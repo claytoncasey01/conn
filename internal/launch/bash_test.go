@@ -15,15 +15,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// interactiveTimeout bounds one interactive shell run.
 const interactiveTimeout = 15 * time.Second
 
-// TestThePastedLineIsInertInAnInteractiveBash: the line to paste, typed into an interactive
-// bash on a terminal (the readline that acts on Ctrl-U and Ctrl-J, and in a C locale on every byte
-// of 0x80 or more as a Meta key, before any quote is read), with no locale and with LANG=C, lands
-// in the folder and hands the program exactly the arguments. A spec whose line a line editor could
-// turn into another command gives no line: a control character starts nothing at all, and a
-// character beyond printable ASCII starts inside Conn but offers nothing to paste.
 func TestThePastedLineIsInertInAnInteractiveBash(t *testing.T) {
 	t.Parallel()
 
@@ -57,7 +50,6 @@ func TestThePastedLineIsInertInAnInteractiveBash(t *testing.T) {
 	}
 }
 
-// commandDeps are an opener's deps with sessions set to open as a command: nothing is called.
 func commandDeps() launch.Deps {
 	return launch.Deps{
 		Sessions: func() settings.Sessions {
@@ -67,8 +59,6 @@ func commandDeps() launch.Deps {
 	}
 }
 
-// pasteIntoBash types the line to paste for a hostile but printable folder and arguments into an
-// interactive bash with locale, and checks it ran as the arguments say and nothing else ran.
 func pasteIntoBash(t *testing.T, locale []string) {
 	t.Helper()
 
@@ -118,8 +108,6 @@ func pasteIntoBash(t *testing.T, locale []string) {
 	}
 }
 
-// runInteractiveBash types typed into an interactive bash, with no profile and the locale
-// variables locale, on a terminal of its own, and waits for it to exit.
 func runInteractiveBash(t *testing.T, typed string, locale []string) {
 	t.Helper()
 
@@ -154,7 +142,6 @@ func runInteractiveBash(t *testing.T, typed string, locale []string) {
 	}
 }
 
-// drain reads the terminal until it closes, so the shell never blocks writing.
 func drain(process pty.Process) {
 	var sink bytes.Buffer
 

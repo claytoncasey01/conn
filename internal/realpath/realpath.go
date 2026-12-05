@@ -1,11 +1,9 @@
-// Package realpath is the one place a path is made comparable: made absolute with every link
-// followed, so a link to a folder and the folder itself are the same path.
+// Package realpath is the one place a path is made comparable, every link followed.
 package realpath
 
 import "path/filepath"
 
-// Resolve is the path with every link followed when it exists (a link to the real folder is the
-// real folder), else as written, made absolute.
+// Resolve is the path made absolute with every link followed when it exists.
 func Resolve(path string) string {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err == nil {

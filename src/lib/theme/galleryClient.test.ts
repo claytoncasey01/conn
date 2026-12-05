@@ -84,7 +84,6 @@ test('an index entry that is not an object, has no manifest or whose manifest na
   assert.equal(a.enabled, true)
   assert.equal(a.repo, 'me/conn-themes')
   assert.equal(a.checkedAt, 5)
-  // the server's own count and what this dropped
   assert.equal(a.dropped, 9)
 })
 

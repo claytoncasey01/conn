@@ -1,7 +1,6 @@
 import { markSeen, parseSeen, pruneSeen, type Seen } from './reviewSeen.ts'
 import type { ReviewRow } from './types.ts'
 
-// Per viewer: which waiting PRs this browser has already shown me. A convenience only, so it lives in localStorage and works without it.
 const KEY = 'conn.reviews.seen'
 const stored = (): Seen => {
   try {
@@ -21,8 +20,6 @@ function set(next: Seen) {
   } catch {}
 }
 
-/** The rows that were on the Reviews page: the waiting ones are seen now. */
 export const markShown = (shown: readonly ReviewRow[]) => set(markSeen(seen.map, shown))
 
-/** Forget PRs that stopped waiting, whichever page is open. */
 export const pruneShown = (rows: readonly ReviewRow[]) => set(pruneSeen(seen.map, rows))

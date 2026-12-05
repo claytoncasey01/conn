@@ -8,11 +8,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/myprs"
 )
 
-// The row's state: the cases the recorded answers (rowThreads, threadCounts, botReviewed,
-// protectedHead) do not reach: the bounds (they hold at most 5 threads), a protected list, a
-// bidi default branch and the exact boundaries.
-
-// eHeads is the protected list of these tests.
 func eHeads() []string { return []string{"main", "master", "develop", "staging", "release/*"} }
 
 func eWithThreads(threads ...myprs.Thread) *myprs.PR {
@@ -33,12 +28,10 @@ func TestEProtectedHead(t *testing.T) {
 	trunk := "trunk"
 	defaultMain := "main"
 	tests := []struct {
-		name, head string
-		// defaultBranch nil is a repo with no default branch.
+		name, head    string
 		defaultBranch *string
 		heads         []string
-		// want is "" for no refusal, else a pattern the reason must match.
-		want string
+		want          string
 	}{
 		{"feature", "feature/a", &defaultMain, eHeads(), ""},
 		{"main-fix", "main-fix", &defaultMain, eHeads(), ""},

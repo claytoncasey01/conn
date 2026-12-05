@@ -22,26 +22,15 @@ import (
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
-// The self-review launch. Every dependency is a fake: no real git, cmux or claude runs.
-// The recorded answers (selfName, selfFolder, selfPrompt, launches) cover the prompt's text, the
-// verb sequences of a new, reused and leftover worktree, the refusal texts for the git answers
-// they pick, the claude command, a failed write and a failed cmux; here are the refusal lists,
-// the git answers they never pick, the folder of each repo and the command as a shell runs it.
-// A self name being a selfreview session is internal/sessions' kind_test.go.
-
 const (
-	// eSha is the commit the fake worktree is at.
-	eSha  = "c0ffee0000000000000000000000000000000000"
-	eRepo = "/work/code/widget-app"
-	// eWorktree is acme/web#12's worktree; c52e5cc5 is the sha1 of acme/web, worked out apart.
+	eSha      = "c0ffee0000000000000000000000000000000000"
+	eRepo     = "/work/code/widget-app"
 	eWorktree = "/data/conn/myprs/acme-web-c52e5cc5-12/widget-app"
 	eBoom     = "fatal: boom\nhint: second line"
 )
 
-// eOut is one git answer: the call whose joined args start with prefix answers out.
 type eOut struct{ prefix, out string }
 
-// eOwn is what git says of a worktree that belongs to the clone at eRepo.
 func eOwn() eOut {
 	return eOut{"-C " + eWorktree + " rev-parse --git-common-dir", eRepo + "/.git\n"}
 }
@@ -58,20 +47,17 @@ type eWrite struct {
 	shared     bool
 }
 
-// eRig records every call in order. fail makes the git call whose joined args start with it
-// fail with stderr; outs answer by prefix; opened is what open answers.
 type eRig struct {
-	calls    []string
-	gits     []eGitCall
-	opens    [][3]string
-	writes   []eWrite
-	files    map[string]string
-	existing map[string]bool
-	fail     string
-	stderr   string
-	outs     []eOut
-	opened   termapp.Opened
-	// unlinkErr is what removing a replies file answers.
+	calls     []string
+	gits      []eGitCall
+	opens     [][3]string
+	writes    []eWrite
+	files     map[string]string
+	existing  map[string]bool
+	fail      string
+	stderr    string
+	outs      []eOut
+	opened    termapp.Opened
 	unlinkErr error
 }
 
@@ -103,8 +89,6 @@ func (r *eRig) git(_ context.Context, args []string, dir string) (string, error)
 	return eDefaultAnswer(args), nil
 }
 
-// eDefaultAnswer is the fake's answer to a call no out names: the commit for HEAD or an origin
-// branch read in a folder, the exclude file's path, else nothing.
 func eDefaultAnswer(args []string) string {
 	if args[0] == "rev-parse" {
 		return ".git/info/exclude\n"
@@ -163,7 +147,6 @@ func (r *eRig) deps() reviews.LaunchDeps {
 	}
 }
 
-// verbs are the git calls, each joined.
 func (r *eRig) verbs() []string {
 	out := make([]string, 0, len(r.gits))
 	for _, call := range r.gits {
@@ -179,7 +162,6 @@ func (r *eRig) ran(part string) bool {
 	})
 }
 
-// eOpts are the launch options of these tests, change editing them.
 func eOpts(change ...func(opts *myprs.LaunchOpts)) myprs.LaunchOpts {
 	out := myprs.LaunchOpts{
 		Repo: "acme/web", Number: 12, HeadRef: "feature/login-fix", Model: "sonnet",
@@ -198,7 +180,6 @@ func eLaunchWith(rig *eRig, opts myprs.LaunchOpts) myprs.LaunchResult {
 	return selfOf().Launch(context.Background(), rig.deps(), opts)
 }
 
-// eNothingDone fails when the rig wrote or opened anything.
 func eNothingDone(t *testing.T, rig *eRig) {
 	t.Helper()
 
@@ -388,8 +369,7 @@ func TestELaunchCommit(t *testing.T) {
 	head := "-C " + eWorktree + " rev-parse HEAD"
 	tests := []struct {
 		name, out string
-		// want is the commit, "" for a refusal.
-		want string
+		want      string
 	}{
 		{"read in the worktree", strings.Repeat("d", 40) + "\n", strings.Repeat("d", 40)},
 		{"sha-256", strings.Repeat("e", 64), strings.Repeat("e", 64)},
@@ -781,8 +761,6 @@ func TestELaunchPathWithASpaceAndAQuote(t *testing.T) {
 	}
 }
 
-// eShellWorktree is a worktree whose path a shell would split or expand unquoted, holding a
-// one-line prompt full of shell syntax that no shell reads, and the folder it is in.
 func eShellWorktree(t *testing.T) (string, string) {
 	t.Helper()
 
@@ -803,7 +781,6 @@ func eShellWorktree(t *testing.T) (string, string) {
 	return folder, worktree
 }
 
-// eShellArgs runs script with sh in dir and answers the lines printf printed.
 func eShellArgs(t *testing.T, dir, script string) []string {
 	t.Helper()
 
@@ -897,7 +874,6 @@ func TestELaunchOrder(t *testing.T) {
 		t.Errorf("git 6 in %q", exclude.dir)
 	}
 
-	// The prompt is Conn's own file (written private), the exclude file the clone's.
 	shared := []bool{rig.writes[0].shared, rig.writes[1].shared}
 	if !slices.Equal(shared, []bool{false, true}) {
 		t.Errorf("shared %v", shared)
@@ -953,9 +929,6 @@ func TestELaunchCarriesWhatTheOpenerSaid(t *testing.T) {
 	}
 }
 
-// TestELaunchStopsWhenTheRepliesFileCannotBeRemoved: a replies file the launch could not remove
-// (one the branch committed) would end the round at once, so the launch fails with why and
-// opens no session.
 func TestELaunchStopsWhenTheRepliesFileCannotBeRemoved(t *testing.T) {
 	t.Parallel()
 

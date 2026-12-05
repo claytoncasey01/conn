@@ -1,5 +1,3 @@
-// New session's answers, read from testdata/answers/sessions/new.json, which the Go tests hold the server's answers to, so
-// the page and the server agree on every case.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import answers from '../../testdata/answers/sessions/new.json'
@@ -83,7 +81,6 @@ test('a name is too long by the bytes the server counts, not by its characters',
   assert.equal(NAME_BYTES_MAX, 256)
   assert.equal(nameTooLong('a'.repeat(256)), false)
   assert.equal(nameTooLong('a'.repeat(257)), true)
-  // 86 characters of three bytes each are 258 bytes: within a 256-character maxlength, past the server's limit
   assert.equal(nameTooLong('\u65e5'.repeat(86)), true)
   assert.equal(nameTooLong('\u65e5'.repeat(85)), false)
 })

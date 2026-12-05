@@ -15,28 +15,20 @@ type Entry struct {
 	StartedAt, EndedAt, CostUSD                        float64
 	Agents, AdvisorCalls, Errors                       float64
 	Outcome                                            string
-	// Repo is the lowercase owner/repo of the session's folder when it was captured; "" when it
-	// is in no repo or the folder is gone.
-	Repo           string
-	PRNumber       *float64
-	TicketKey      *string
-	Source         string
-	ResumedFrom    *string
-	TranscriptPath string
-	// Detail and AgentDetails are stored as JSON, as JSON.stringify writes them.
-	Detail       any
-	AgentDetails *js.Object
-	FirstPrompt  string
-	FinalMessage string
-	SearchText   string
-	// Final is set for a full replay, not a capped live checkpoint; a final row is never
-	// replaced by a checkpoint of the same transcript.
-	Final bool
-	// TranscriptSize is the size the final replay ended at; nil for a checkpoint.
-	TranscriptSize *float64
-	// Named is set when the name is one a person or the transcript gave the session, not a
-	// snippet of its first prompt: a resume passes --name only for those.
-	Named bool
+	Repo                                               string
+	PRNumber                                           *float64
+	TicketKey                                          *string
+	Source                                             string
+	ResumedFrom                                        *string
+	TranscriptPath                                     string
+	Detail                                             any
+	AgentDetails                                       *js.Object
+	FirstPrompt                                        string
+	FinalMessage                                       string
+	SearchText                                         string
+	Final                                              bool
+	TranscriptSize                                     *float64
+	Named                                              bool
 }
 
 const upsertEntry = `INSERT INTO entries (id, name, cwd, project, branch, kind, model, started_at,
@@ -68,7 +60,6 @@ ON CONFLICT (session_id) DO UPDATE SET detail_json = excluded.detail_json,
   agents_json = excluded.agents_json, first_prompt = excluded.first_prompt,
   final_message = excluded.final_message`
 
-// number is a JavaScript number as SQLite stores it: an integer when it is one.
 func number(value float64) any {
 	if value == float64(int64(value)) {
 		return int64(value)
@@ -101,9 +92,6 @@ func bit(value bool) int {
 	return 0
 }
 
-// write inserts or replaces the entry's columns, blobs and search text. The summary columns are
-// never touched. What a later write cannot say does not erase what an earlier one did: a build
-// row keeps its kind, its ticket key, its PR number and a better outcome.
 func write(ctx context.Context, txn *sql.Tx, entry Entry) error {
 	var repo any
 	if entry.Repo != "" {
@@ -140,7 +128,6 @@ func write(ctx context.Context, txn *sql.Tx, entry Entry) error {
 		return fmt.Errorf("clearing the search text: %w", err)
 	}
 
-	// The summary is written later and by someone else, so a re-write carries it over.
 	_, err = txn.ExecContext(ctx, "INSERT INTO entries_fts (rowid, search_text, summary) "+
 		"SELECT rowid, ?, summary_text FROM entries WHERE id = ?", entry.SearchText,
 		entry.SessionID)
@@ -197,8 +184,7 @@ func (d *DB) Has(ctx context.Context, id string) (bool, error) {
 	return true, nil
 }
 
-// FinalSize is the transcript size a final entry was replayed to, and false when it is not
-// final, has no recorded size, or there is no such entry.
+// FinalSize is the transcript size a final entry was replayed to, and false when there is none.
 func (d *DB) FinalSize(ctx context.Context, sessionID string) (float64, bool, error) {
 	var (
 		final int
@@ -222,8 +208,7 @@ func (d *DB) FinalSize(ctx context.Context, sessionID string) (float64, bool, er
 	return size.Float64, size.Valid, nil
 }
 
-// DeleteIfNotFinal removes an entry that is only a live checkpoint (its blobs and search text
-// with it); a final entry is never touched. It says whether one was removed.
+// DeleteIfNotFinal removes a live checkpoint entry; a final entry is never touched.
 func (d *DB) DeleteIfNotFinal(ctx context.Context, sessionID string) (bool, error) {
 	removed := false
 
@@ -245,7 +230,6 @@ func (d *DB) DeleteIfNotFinal(ctx context.Context, sessionID string) (bool, erro
 			return fmt.Errorf("clearing its search text: %w", err)
 		}
 
-		// The blobs go with it (ON DELETE CASCADE).
 		_, err = txn.ExecContext(ctx, "DELETE FROM entries WHERE id = ?", sessionID)
 		if err != nil {
 			return fmt.Errorf("removing the checkpoint: %w", err)

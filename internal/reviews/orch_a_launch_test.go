@@ -10,8 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
-// aPinAndEnd shows PR 7's session at seenAt (one tick pins the launch to it), then has it gone at
-// goneAt (one tick closes the launch).
 func aPinAndEnd(t *testing.T, tab *reviews.Reviews, fakes *world, seenAt, goneAt float64) {
 	t.Helper()
 
@@ -35,8 +33,6 @@ func aPinAndEnd(t *testing.T, tab *reviews.Reviews, fakes *world, seenAt, goneAt
 	}
 }
 
-// A launch whose session has appeared (pinned) and then ended no longer blocks a start; one
-// that closed unpinned does not either.
 func TestEndedPinnedLaunchNoLongerBlocks(t *testing.T) {
 	t.Parallel()
 
@@ -46,17 +42,13 @@ func TestEndedPinnedLaunchNoLongerBlocks(t *testing.T) {
 	aEqual(t, "start", aBody(aStart(t, tab, worldRepo, "7", aSonnet)), aOKName2)
 }
 
-// A launch that was pinned within the 30 s window and whose session ended still blocks a
-// start until 30 s are up, then does not.
 func TestPinnedLaunchEndedEarlyBlocksForThirtySeconds(t *testing.T) {
 	t.Parallel()
 
 	tab, fakes := aReady(t, setupOpts{})
 	aStart(t, tab, worldRepo, "7", aSonnet)
-	// The session shows up about 10 s in and is gone a moment later.
 	aPinAndEnd(t, tab, fakes, worldT0+10_000, worldT0+11_000)
 
-	// 29 s after the click: still the double-click window.
 	fakes.with(func(fakes *world) { fakes.now = worldT0 + 29_000 })
 
 	early := aStart(t, tab, worldRepo, "7", aOpus)
@@ -68,19 +60,16 @@ func TestPinnedLaunchEndedEarlyBlocksForThirtySeconds(t *testing.T) {
 
 	aEqual(t, "launches", aLaunchCount(fakes), 1)
 
-	// 31 s after it: the other rules decide, and they allow it.
 	fakes.with(func(fakes *world) { fakes.now = worldT0 + 31_000 })
 	aEqual(t, "later", aBody(aStart(t, tab, worldRepo, "7", aOpus)), aOKName2)
 	aEqual(t, "launches after", aLaunchCount(fakes), 2)
 }
 
-// aStarted is a Start's answer from another goroutine.
 type aStarted struct {
 	reply reviews.Reply
 	err   error
 }
 
-// Two clicks at once launch once.
 func TestTwoClicksAtOnceLaunchOnce(t *testing.T) {
 	t.Parallel()
 
@@ -118,8 +107,6 @@ func TestTwoClicksAtOnceLaunchOnce(t *testing.T) {
 	aEqual(t, "launches", aLaunchCount(fakes), 1)
 }
 
-// A successful start launches with the PR's base branch, answers the name, and saves the
-// Launch with the head sha.
 func TestSuccessfulStartLaunchesAndSaves(t *testing.T) {
 	t.Parallel()
 
@@ -131,7 +118,6 @@ func TestSuccessfulStartLaunchesAndSaves(t *testing.T) {
 
 	aEqual(t, "code", reply.Code, 200)
 	aEqual(t, "body", aBody(reply), aOKName)
-	// The launch is made in the repo's own clone.
 	fakes.with(func(fakes *world) {
 		aEqual(t, "launches", fakes.launches, []reviews.LaunchOpts{{
 			Repo: worldRepo, Number: 7, BaseRef: "staging", Model: aOpus,
@@ -151,7 +137,6 @@ func TestSuccessfulStartLaunchesAndSaves(t *testing.T) {
 	aEqual(t, "row launches", view(t, tab).Rows[0].Launches, 1)
 }
 
-// aLaunchOK is a launch that worked.
 func aLaunchOK(fakes *world) func(opts reviews.LaunchOpts) reviews.LaunchResult {
 	return func(opts reviews.LaunchOpts) reviews.LaunchResult {
 		return reviews.LaunchResult{
@@ -186,15 +171,12 @@ func TestAReviewAnswersTheNoteOfWhereItOpened(t *testing.T) {
 	}
 }
 
-// aLaunchFails is a launch that failed with why (and the command to paste, when manual is set).
 func aLaunchFails(why, manual string) func(reviews.LaunchOpts) reviews.LaunchResult {
 	return func(reviews.LaunchOpts) reviews.LaunchResult {
 		return reviews.LaunchResult{OK: false, Worktree: "", Error: why, ManualCommand: manual}
 	}
 }
 
-// A cmux failure is a 200 with the command to paste, records no Launch, and can be tried
-// again at once.
 func TestCmuxFailureAnswersTheCommandToPaste(t *testing.T) {
 	t.Parallel()
 
@@ -217,9 +199,6 @@ func TestCmuxFailureAnswersTheCommandToPaste(t *testing.T) {
 	aEqual(t, "launches", aLaunchCount(fakes), 2)
 }
 
-// A review set to open as a command (or one whose session's start failed after the worktree was
-// made) is recorded as launched, by hand: the worktree is the launch's, the next press is the next
-// round, and the answer is the command to paste.
 func TestAReviewOpenedAsACommandIsRecorded(t *testing.T) {
 	t.Parallel()
 
@@ -249,7 +228,6 @@ func TestAReviewOpenedAsACommandIsRecorded(t *testing.T) {
 
 	aEqual(t, "row launches", view(t, tab).Rows[0].Launches, 1)
 
-	// Like any launch, it holds the PR while its session may still appear.
 	fakes.with(func(fakes *world) { fakes.now = worldT0 + 31_000 })
 	aEqual(t, "while it may appear", aStart(t, tab, worldRepo, "7", aSonnet).Code, 409)
 
@@ -260,8 +238,6 @@ func TestAReviewOpenedAsACommandIsRecorded(t *testing.T) {
 	aEqual(t, "the next round", aBody(aStart(t, tab, worldRepo, "7", aSonnet)), aOKName2)
 }
 
-// A review launched by hand leaves the earlier launch as it was: nothing started yet, so the
-// earlier session keeps its tracking (its close after the review) until a session really starts.
 func TestAReviewLaunchedByHandRetiresNoEarlierLaunch(t *testing.T) {
 	t.Parallel()
 
@@ -288,7 +264,6 @@ func TestAReviewLaunchedByHandRetiresNoEarlierLaunch(t *testing.T) {
 	}
 }
 
-// aPanicked is what a call panicked with ("" when it did not).
 func aPanicked(call func()) string {
 	found := ""
 
@@ -305,8 +280,6 @@ func aPanicked(call func()) string {
 	return found
 }
 
-// A git failure (no manual command) is the same shape, and a launch that panics leaves
-// start free to try again.
 func TestFailedOrThrowingLaunchLeavesStartFree(t *testing.T) {
 	t.Parallel()
 
@@ -326,7 +299,6 @@ func TestFailedOrThrowingLaunchLeavesStartFree(t *testing.T) {
 		_, _ = tab.Start(t.Context(), worldRepo, "7", aSonnet, nil)
 	})
 	aEqual(t, "thrown", thrown, "boom")
-	// Nothing was saved, so a 409 now can only be the start still marked as running.
 	aEqual(t, "saved", len(aLaunches(t, fakes)), 0)
 
 	fakes.with(func(fakes *world) { fakes.launchResult = aLaunchOK(fakes) })
@@ -336,14 +308,11 @@ func TestFailedOrThrowingLaunchLeavesStartFree(t *testing.T) {
 	aEqual(t, "start after a throw (body)", aBody(again), aOKName)
 }
 
-// REVIEW closes out an earlier launch that is still open (the new one owns the worktree).
 func TestReviewClosesOutAnEarlierOpenLaunch(t *testing.T) {
 	t.Parallel()
 
 	tab, fakes := aReady(t, setupOpts{})
 	aStart(t, tab, worldRepo, "7", aSonnet)
-	// The first launch never showed up as a session; its 5 minutes are over, and no tick has
-	// closed it yet.
 	fakes.advance(5 * minuteMs)
 	aStart(t, tab, worldRepo, "7", aSonnet)
 

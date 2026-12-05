@@ -7,10 +7,8 @@ import (
 	"unicode/utf16"
 )
 
-// maxTime is the largest time a JavaScript Date holds, in ms either side of the epoch.
 const maxTime = 8.64e15
 
-// The parts of a date-time string, as the ECMAScript format writes them.
 const (
 	yearDigits      = 4
 	yearDigitsLong  = 6
@@ -27,23 +25,14 @@ const (
 	digitBase       = 10
 )
 
-// replacement is U+FFFD, what a cut through a surrogate pair leaves in Go.
 const replacement = '�'
 
-// DateParse is Date.parse(text) for the date-time strings Claude Code writes, in the local time
-// zone. See DateParseIn.
+// DateParse is Date.parse(text) in the local time zone.
 func DateParse(text string) float64 {
-	// The machine's own zone, for a zone-less time.
 	return DateParseIn(text, time.Now().Location())
 }
 
-// DateParseIn is Date.parse(text) with local times in loc: the ECMAScript date-time format
-// (YYYY, YYYY-MM or YYYY-MM-DD, then optionally T and HH:mm, :ss and a fraction, then Z or an
-// offset), with JavaScriptCore's leniencies: a lowercase t or z, a space for the T, an offset
-// without its colon, any number of fraction digits (the first 3 count), 24:00 for the end of a
-// day and a day past its month's end rolling over. A date alone is UTC; a date-time without a
-// zone is local. Anything else is NaN: JavaScriptCore's guesses at other forms ("Nov 3 2026") are
-// not followed.
+// DateParseIn is Date.parse(text) with local times read in loc.
 func DateParseIn(text string, loc *time.Location) float64 {
 	reader := dateReader{text: text, at: 0}
 
@@ -77,9 +66,7 @@ func DateParseIn(text string, loc *time.Location) float64 {
 	return inRange(float64(local.UnixMilli()))
 }
 
-// Cut is the first units UTF-16 code units of text (all of it when shorter). Where JavaScript's
-// slice would keep half of a surrogate pair, Cut keeps U+FFFD: a Go string holds no lone
-// surrogate, and a page shows either as the same replacement mark.
+// Cut is the first units UTF-16 code units of text (all of it when shorter).
 func Cut(text string, units int) string {
 	if units <= 0 {
 		return ""
@@ -97,8 +84,7 @@ func Cut(text string, units int) string {
 	return string(utf16.Decode(encoded[:units]))
 }
 
-// Clip is s.length > n ? s.slice(0, n - 1) + '…' : s, s being text with its whitespace collapsed
-// and trimmed: the one-line preview Conn shows of a command, a path or a reply.
+// Clip is text on one line, cut to units UTF-16 code units and ended with an ellipsis.
 func Clip(text string, units int) string {
 	one := Trim(CollapseSpace(text))
 	if Len(one) <= units {
@@ -134,7 +120,6 @@ func (r *dateReader) peek() byte {
 	return r.text[r.at]
 }
 
-// digits reads exactly count digits.
 func (r *dateReader) digits(count int) (int, bool) {
 	if r.at+count > len(r.text) {
 		return 0, false
@@ -155,7 +140,6 @@ func (r *dateReader) digits(count int) (int, bool) {
 	return value, true
 }
 
-// field reads a separator and a two-digit number from 0 to highest.
 func (r *dateReader) field(separator byte, lowest, highest int) (int, bool) {
 	if r.peek() != separator {
 		return 0, false
@@ -224,8 +208,6 @@ func (r *dateReader) date() (dateParts, bool) {
 	return parts, valid
 }
 
-// clock reads the time after a date: its separator, HH:mm, optional :ss and fraction, and an
-// optional zone. It says whether a zone was given.
 func (r *dateReader) clock(parts dateParts) (dateParts, bool, bool) {
 	switch r.peek() {
 	case 'T', 't', ' ':
@@ -262,7 +244,6 @@ func (r *dateReader) clock(parts dateParts) (dateParts, bool, bool) {
 	return r.zone(parts)
 }
 
-// validHour allows 24 only as 24:00:00.000, the end of the day.
 func validHour(parts dateParts) bool {
 	if parts.hour < maxHour {
 		return true
@@ -275,7 +256,6 @@ func validHour(parts dateParts) bool {
 	return parts.minute+parts.second+parts.ms == 0
 }
 
-// fraction reads a '.' and its digits, keeping the first three as ms.
 func (r *dateReader) fraction() int {
 	if r.peek() != '.' {
 		return 0
@@ -353,7 +333,6 @@ func (r *dateReader) zone(parts dateParts) (dateParts, bool, bool) {
 	return parts, true, true
 }
 
-// utcMs is the time the parts name in UTC, a day past the month's end rolling over.
 func utcMs(parts dateParts) float64 {
 	moment := time.Date(parts.year, time.Month(parts.month), parts.day, parts.hour, parts.minute,
 		parts.second, parts.ms*int(time.Millisecond), time.UTC)
@@ -369,8 +348,7 @@ func inRange(ms float64) float64 {
 	return ms
 }
 
-// CutFrom is text.slice(start) for start >= 0, in UTF-16 units. Where JavaScript would keep half
-// of a surrogate pair at the start, CutFrom keeps U+FFFD.
+// CutFrom is text.slice(start) for start >= 0, in UTF-16 units.
 func CutFrom(text string, start int) string {
 	encoded := utf16.Encode([]rune(text))
 	if start >= len(encoded) {

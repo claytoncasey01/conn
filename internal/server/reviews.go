@@ -9,13 +9,9 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// tabHandler answers one route of a tab with a POST body.
 type tabHandler func(ctx context.Context, route string, body *js.Object) (reviews.Reply, error)
 
-// tabs answers /api/reviews and /api/myprs, and is false for any other path. Every route is a
-// POST with Conn's own header: REVIEW and SELF-REVIEW launch a process, refresh spends a gh
-// call, legacy rewrites reviews.json, and post and thread write to GitHub (a custom header forces
-// a CORS preflight).
+// Every route needs Conn's header: a custom header forces a CORS preflight.
 func (s *Server) tabs(w http.ResponseWriter, r *http.Request, urlPath string) bool {
 	if route, ours := reviews.RouteOf(urlPath); ours {
 		if s.Reviews != nil {
@@ -55,8 +51,6 @@ func (s *Server) tabPost(w http.ResponseWriter, r *http.Request, none bool, rout
 
 	defer s.recovered(w, r)
 
-	// A launch or a write goes on when the page that asked for it goes away: it is Conn's to
-	// finish.
 	reply, err := handle(context.WithoutCancel(r.Context()), route, body)
 	if err != nil {
 		if s.Logger != nil {

@@ -21,18 +21,12 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// replyLinesRead is how many screen lines a test reads.
 const replyLinesRead = 40
 
-// settledAfterBase is longer than the host's settle window for input (250 ms).
 const settledAfterBase = 400 * time.Millisecond
 
-// settledAfter is how long a test lets pass for input to count as settled, while it holds a write
-// or has a fake program wait: a lower bound, which a slow machine only makes longer.
 func settledAfter() time.Duration { return testtime.Scaled(settledAfterBase) }
 
-// waitSettled waits until a screen read of the session counts as settled (no input for the host's
-// settle window), so what the test does next sees the screen the host trusts.
 func waitSettled(t *testing.T, host *pty.Host, hostedID string) {
 	t.Helper()
 
@@ -54,15 +48,11 @@ func waitSettled(t *testing.T, host *pty.Host, hostedID string) {
 	t.Fatal("the session's input never settled")
 }
 
-// notSent is the answer to a reply whose message was typed and whose Enter was not pressed.
 const notSent = `{"error":"the message is in the session's input box but was not sent, ` +
 	`because its terminal changed meanwhile; send it from its terminal"}`
 
-// endShownWithin bounds the wait for an ended session's row, unscaled: it must stay below the 5 s
-// a snapshot is reused while its version stands.
 const endShownWithin = 4 * time.Second
 
-// questionPicker is Claude Code asking a question, its last row selected between two rules.
 func questionPicker() string {
 	return strings.Join([]string{
 		rule, " ☐ Color", "", "Red or blue?", "", "  1. Red", "     Pick red", "  2. Blue",
@@ -71,12 +61,10 @@ func questionPicker() string {
 	}, "\n")
 }
 
-// programExitCode is what a hosted fake program exits with once it is stopped.
 const programExitCode = 143
 
 var errProgramClosed = errors.New("the fake terminal is closed")
 
-// program is a hosted fake: a test sets what its screen shows and reads what was typed into it.
 type program struct {
 	pid       int
 	output    chan []byte
@@ -85,21 +73,13 @@ type program struct {
 	exited    chan struct{}
 	exitOnce  sync.Once
 
-	// gate, when set (holdWrites), holds every Write until it is closed; writing is told of a
-	// held one.
-	gate    atomic.Pointer[chan struct{}]
-	writing chan struct{}
-	// echo is the screen drawn once a message is typed, echoDelay after it is typed; when it is
-	// "", the box with the message's first line in it, as Claude Code draws it.
-	echo      string
-	echoDelay time.Duration
-	// background, when set, says a program this one started has the terminal; lineMode that a
-	// program reads a line on it.
+	gate       atomic.Pointer[chan struct{}]
+	writing    chan struct{}
+	echo       string
+	echoDelay  time.Duration
 	background atomic.Bool
 	lineMode   atomic.Bool
-	// cut, when above zero, is how many bytes the next Write takes before it fails as a
-	// terminal's write deadline does.
-	cut atomic.Int32
+	cut        atomic.Int32
 
 	mutex   sync.Mutex
 	written []byte
@@ -154,7 +134,6 @@ func (p *program) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-// boxWith is Claude Code's input box holding the first line of the message typed as data.
 func boxWith(data string) string {
 	message := strings.TrimSuffix(strings.TrimPrefix(data, "\x1b[200~"), "\x1b[201~")
 	first, _, _ := strings.Cut(message, "\n")
@@ -162,7 +141,6 @@ func boxWith(data string) string {
 	return "✻ done\n\n" + rule + "\n❯ " + first + "\n" + rule
 }
 
-// typedMessage is whether data is a message typed in, not a key, Enter or a query's answer.
 func typedMessage(data []byte) bool {
 	text := string(data)
 	if strings.HasPrefix(text, "\x1b[200~") {
@@ -209,7 +187,6 @@ func (p *program) Close() error {
 	return nil
 }
 
-// exit ends the program by itself, with no signal.
 func (p *program) exit() { p.exitOnce.Do(func() { close(p.exited) }) }
 
 func (p *program) signal(name string) error {
@@ -222,7 +199,6 @@ func (p *program) signal(name string) error {
 	return nil
 }
 
-// draw clears the screen and draws screen, unless the terminal is closed first.
 func (p *program) draw(screen string) {
 	select {
 	case p.output <- []byte("\x1b[2J\x1b[H" + strings.ReplaceAll(screen, "\n", "\r\n")):
@@ -244,7 +220,6 @@ func (p *program) stops() []string {
 	return slices.Clone(p.signals)
 }
 
-// holdWrites holds every Write from now on until the function it returns is called.
 func (p *program) holdWrites() func() {
 	gate := make(chan struct{})
 	p.gate.Store(&gate)
@@ -252,7 +227,6 @@ func (p *program) holdWrites() func() {
 	return func() { close(gate) }
 }
 
-// waitWriting waits until a Write is held at the gate.
 func (p *program) waitWriting(t *testing.T) {
 	t.Helper()
 
@@ -263,7 +237,6 @@ func (p *program) waitWriting(t *testing.T) {
 	}
 }
 
-// show clears the program's screen and draws screen on it.
 func (p *program) show(t *testing.T, screen string) {
 	t.Helper()
 
@@ -276,7 +249,6 @@ func (p *program) show(t *testing.T, screen string) {
 	}
 }
 
-// spawn is the host's Spawner: a fake program with the next process id.
 func (w *world) spawn(pty.Spec) (pty.Process, error) {
 	w.mutex.Lock()
 	defer w.mutex.Unlock()
@@ -293,8 +265,6 @@ func (w *world) spawn(pty.Spec) (pty.Process, error) {
 	return started, nil
 }
 
-// hostedSession starts a hosted fake program as process pid, named name, showing screen. With a
-// status it also registers as a live claude does.
 func (w *world) hostedSession(pid int, name, status, waitingFor, screen string,
 	stamp float64,
 ) (string, *program) {
@@ -330,8 +300,6 @@ func (w *world) hostedSession(pid int, name, status, waitingFor, screen string,
 	}
 
 	started := w.programs[pid]
-	// Claude Code asks for bracketed pastes. The host takes the screen on its own goroutine, so
-	// it is waited for: a test acts on a screen that is drawn, however slow the machine.
 	started.show(w.t, "\x1b[?2004h"+screen)
 	waitDrawn(w.t, w.host, sessionID, screen)
 
@@ -359,14 +327,12 @@ func (w *world) envRead(pid float64) bool {
 	return slices.Contains(w.envAsked, pid)
 }
 
-// rowOf waits until the snapshot has a row with id that passes ready, and returns it.
 func rowOf(t *testing.T, loop *sessions.Loop, rowID string, ready func(detail) bool) detail {
 	t.Helper()
 
 	return rowWithin(t, loop, rowID, ready, testtime.Scaled(5*time.Second))
 }
 
-// rowWithin is rowOf waiting at most limit, which is not scaled.
 func rowWithin(t *testing.T, loop *sessions.Loop, rowID string, ready func(detail) bool,
 	limit time.Duration,
 ) detail {
@@ -404,20 +370,15 @@ func ids(got snap) []string {
 	return out
 }
 
-// A hosted session is a row under the id the host issued, never its pid: one that registers
-// takes its registry entry's fields, one that has not yet is named as it was started, and one
-// that has ended can no longer be replied to.
 func TestAHostedSessionIsARowUnderItsIssuedID(t *testing.T) {
 	t.Parallel()
 
 	fake := newWorld(t)
 	registered, _ := fake.hostedSession(40, "build-1", "idle", "", idleBox, 1)
-	// The host's record names the process, whatever the program's file is called.
 	fake.procs[len(fake.procs)-1] = "40 1 2.1.319"
 	unregistered, _ := fake.hostedSession(41, "build-2", "", "", idleBox, 1)
 	ended, _ := fake.hostedSession(42, "build-3", "", "", idleBox, 1)
 	offList, _ := fake.hostedSession(58, "build-5", "idle", "", idleBox, 1)
-	// A repository off the allowlist hides a person's session; Conn started this one.
 	fake.repos[filepath.Join(fake.home, "work", "hosted-58")] = "other/hidden"
 
 	err := fake.host.Stop(t.Context(), pty.ID(ended))
@@ -448,7 +409,6 @@ func TestAHostedSessionIsARowUnderItsIssuedID(t *testing.T) {
 	}
 }
 
-// A hosted session that ends while it is listed stays a row, and can no longer be replied to.
 func TestAHostedSessionThatEndsCanNoLongerBeRepliedTo(t *testing.T) {
 	t.Parallel()
 
@@ -463,8 +423,6 @@ func TestAHostedSessionThatEndsCanNoLongerBeRepliedTo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Well within the 5 s a snapshot is reused while its version stands, whatever the test time
-	// scale, so it is the end that moved the version.
 	row := rowWithin(t, loop, hostedID, func(row detail) bool { return row.ExitCode != nil },
 		endShownWithin)
 	if row.CanReply {
@@ -481,7 +439,6 @@ func TestAHostedSessionThatEndsCanNoLongerBeRepliedTo(t *testing.T) {
 	}
 }
 
-// replyCase is a reply and what it should answer and type.
 type replyCase struct {
 	name, id, text, want string
 	code                 int
@@ -489,7 +446,6 @@ type replyCase struct {
 	wantTyped            string
 }
 
-// checkReply sends the reply and fails unless it answers and types as the case says.
 func checkReply(t *testing.T, loop *sessions.Loop, tt replyCase) {
 	t.Helper()
 
@@ -511,8 +467,6 @@ func checkReply(t *testing.T, loop *sessions.Loop, tt replyCase) {
 	}
 }
 
-// checkChangedPromptRefused redraws the prompt askID was shown for as another, and fails unless
-// an answer to askID is refused, carrying the ask as it is now, with nothing typed.
 func checkChangedPromptRefused(
 	t *testing.T, loop *sessions.Loop, hostedID string, held *program, askID string,
 ) {
@@ -537,8 +491,6 @@ func checkChangedPromptRefused(
 	}
 }
 
-// hostedAct is the send a test makes: a reply of text, or, when answer is set, a press of 1 on
-// the prompt shown now.
 func hostedAct(
 	t *testing.T, loop *sessions.Loop, hostedID string, answer bool, text string,
 ) func(ctx context.Context) sessions.Reply {
@@ -557,8 +509,6 @@ func hostedAct(
 	}
 }
 
-// checkOnlyTheViewersKey fails unless got is a refusal (with the body want, when it is not "")
-// and the program was given nothing but the viewer's key.
 func checkOnlyTheViewersKey(t *testing.T, got sessions.Reply, held *program, key, want string) {
 	t.Helper()
 
@@ -577,14 +527,12 @@ func checkOnlyTheViewersKey(t *testing.T, got sessions.Reply, held *program, key
 	}
 }
 
-// hostedRowCase is a hosted session's row as a test expects it.
 type hostedRowCase struct {
 	name, id, wantName, wantStatus string
 	wantCanReply                   bool
 	wantExit                       bool
 }
 
-// checkHostedRow fails unless row is the hosted row want describes.
 func checkHostedRow(t *testing.T, row detail, want hostedRowCase) {
 	t.Helper()
 
@@ -609,8 +557,6 @@ func checkHostedRow(t *testing.T, row detail, want hostedRowCase) {
 	}
 }
 
-// A reply types into a hosted session's program, as a paste and Enter, only once its screen
-// shows an empty input box; anything else is refused with nothing typed.
 func TestReplyToAHostedSessionTypesOnlyIntoAnEmptyBox(t *testing.T) {
 	t.Parallel()
 
@@ -670,9 +616,6 @@ func TestReplyToAHostedSessionTypesOnlyIntoAnEmptyBox(t *testing.T) {
 	}
 }
 
-// An answer to a hosted session presses the key of the prompt its screen still shows, read
-// from the host's model of its terminal; a prompt that changed since it was shown is refused
-// with the ask as it is now, and a second press of the same prompt is refused.
 func TestAnswerToAHostedSessionPressesTheKeyOfThePromptShown(t *testing.T) {
 	t.Parallel()
 
@@ -680,8 +623,6 @@ func TestAnswerToAHostedSessionPressesTheKeyOfThePromptShown(t *testing.T) {
 	stamp := float64(time.Now().UnixMilli() - 5000)
 	hostedID, hostedProgram := fake.hostedSession(47, "d", "waiting", "permission prompt",
 		permissionScreen("ls"), stamp)
-	// A person's session in a repository off the allowlist is never shown, so never looked up
-	// in cmux: a hosted session shares no workspace with it.
 	fake.procs = append(fake.procs, "70 1 claude")
 	fake.register("70.json", map[string]any{
 		"pid": 70, "sessionId": "s-70", "cwd": fake.folder("hidden", "other/hidden"),
@@ -720,15 +661,12 @@ func TestAnswerToAHostedSessionPressesTheKeyOfThePromptShown(t *testing.T) {
 	}
 }
 
-// pressOne is an answer that presses 1, the first choice, on the prompt askID names.
 func pressOne(askID string) sessions.AnswerBody {
 	return sessions.AnswerBody{
 		AskID: askID, Choice: "1", Text: nil, HasChoice: true, HasText: false,
 	}
 }
 
-// Stop stops a hosted session's program through the host, by the status the page shows: a busy
-// one needs force, as a cmux one does.
 func TestStopOfAHostedSessionStopsItsProgram(t *testing.T) {
 	t.Parallel()
 
@@ -775,9 +713,6 @@ func TestStopOfAHostedSessionStopsItsProgram(t *testing.T) {
 	}
 }
 
-// A hosted session never reaches cmux, even when its environment names a cmux surface and it
-// runs under the cmux app: its environment is never read, and opening its terminal, replying
-// and answering type nothing through cmux. A cmux session's dialog keeps its buttons beside it.
 func TestAHostedSessionNeverReachesCmux(t *testing.T) {
 	t.Parallel()
 
@@ -786,8 +721,6 @@ func TestAHostedSessionNeverReachesCmux(t *testing.T) {
 	fake.cmuxSession(50, "w50", "waiting", "permission prompt", permissionScreen("pwd"), stamp)
 	hostedID, _ := fake.hostedSession(51, "g", "waiting", "permission prompt",
 		permissionScreen("ls"), stamp)
-	// The hosted program sits under cmux's shell with cmux's variables, as one Conn started
-	// from a cmux pane would without its environment cleaned.
 	fake.procs[len(fake.procs)-1] = "51 600 claude"
 	fake.envs[51] = "claude CMUX_WORKSPACE_ID=" + uuid("w50") + " CMUX_SURFACE_ID=" +
 		uuid(surfaceOf(50))
@@ -828,8 +761,6 @@ func TestAHostedSessionNeverReachesCmux(t *testing.T) {
 	checkCmuxAnswered(t, fake, loop, cmuxAsk)
 }
 
-// checkCmuxAnswered answers the cmux session 50's ask: it goes through cmux, to its own surface,
-// as ever, the hosted session beside it sharing no workspace with it.
 func checkCmuxAnswered(t *testing.T, fake *world, loop *sessions.Loop, cmuxAsk map[string]any) {
 	t.Helper()
 
@@ -854,8 +785,6 @@ func checkCmuxAnswered(t *testing.T, fake *world, loop *sessions.Loop, cmuxAsk m
 	}
 }
 
-// A person-started session stays on the cmux path whatever its environment and screen hold: a
-// hosted session's id, Conn's or cmux's variables are text, never what makes a session hosted.
 func TestAPersonStartedSessionStaysOnTheCmuxPath(t *testing.T) {
 	t.Parallel()
 
@@ -897,7 +826,6 @@ func TestAPersonStartedSessionStaysOnTheCmuxPath(t *testing.T) {
 	}
 }
 
-// A hosted session's agent pages are found under its issued id, never its pid.
 func TestAHostedSessionsAgentPagesAreUnderItsIssuedID(t *testing.T) {
 	t.Parallel()
 
@@ -926,14 +854,12 @@ func TestAHostedSessionsAgentPagesAreUnderItsIssuedID(t *testing.T) {
 	}
 }
 
-// askByID waits until the snapshot shows the row's ask, read by the loop.
 func askByID(t *testing.T, loop *sessions.Loop, id string) map[string]any {
 	t.Helper()
 
 	return waitAsk(t, loop, id, func(map[string]any) bool { return true })
 }
 
-// waitAsk waits until the row's ask passes ready.
 func waitAsk(t *testing.T, loop *sessions.Loop, rowID string,
 	ready func(map[string]any) bool,
 ) map[string]any {
@@ -958,7 +884,6 @@ func waitAsk(t *testing.T, loop *sessions.Loop, rowID string,
 	return nil
 }
 
-// shownAsk is the ask the snapshot shows for the row, or nil.
 func shownAsk(t *testing.T, loop *sessions.Loop, rowID string) map[string]any {
 	t.Helper()
 
@@ -991,15 +916,10 @@ func shownAsk(t *testing.T, loop *sessions.Loop, rowID string) map[string]any {
 	return nil
 }
 
-// hostedGolden is the contract of a hosted row, shared with the page's tests: the fields of each
-// kind of hosted row the page reads to show it and its ask panel.
 const hostedGolden = "../../testdata/answers/sessions/hosted.json"
 
-// hostedStamp is the waiting session's status time, fixed so its ask's id is too.
 const hostedStamp = 1_700_000_000_000
 
-// TestHostedRowsKeepTheirContract holds the hosted rows in testdata/answers, which the page's
-// tests read too. CONN_UPDATE_GOLDEN=1 rewrites it.
 func TestHostedRowsKeepTheirContract(t *testing.T) {
 	t.Parallel()
 
@@ -1043,7 +963,6 @@ func TestHostedRowsKeepTheirContract(t *testing.T) {
 	}
 }
 
-// contractOf is a row's contract fields, its id replaced by its name: the host's ids are random.
 func contractOf(t *testing.T, loop *sessions.Loop, rowID string) *js.Object {
 	t.Helper()
 
@@ -1082,8 +1001,6 @@ func contractOf(t *testing.T, loop *sessions.Loop, rowID string) *js.Object {
 	return nil
 }
 
-// A registry entry an ended hosted session left behind is never taken for a new hosted session
-// the system gave the same process id: the new one is named as it was started.
 func TestAReusedPidIsNotTakenForTheEndedSession(t *testing.T) {
 	t.Parallel()
 
@@ -1106,8 +1023,6 @@ func TestAReusedPidIsNotTakenForTheEndedSession(t *testing.T) {
 	}
 }
 
-// Two sends to one hosted session never both pass the screen check: the second is refused while
-// the first is typing.
 func TestOneSendToAHostedSessionAtATime(t *testing.T) {
 	t.Parallel()
 
@@ -1140,7 +1055,6 @@ func TestOneSendToAHostedSessionAtATime(t *testing.T) {
 	}
 }
 
-// waitDrawn waits until the session's screen shows the last line of screen that is not blank.
 func waitDrawn(t *testing.T, host *pty.Host, sessionID pty.ID, screen string) {
 	t.Helper()
 
@@ -1170,15 +1084,11 @@ func waitDrawn(t *testing.T, host *pty.Host, sessionID pty.ID, screen string) {
 }
 
 const (
-	// drawnLinesRead is how many lines waitDrawn looks at: every line of a test's screen.
-	drawnLinesRead = 40
-	// screenWaitLimit bounds waitDrawn's and waitSettled's waits for the host.
+	drawnLinesRead  = 40
 	screenWaitLimit = 5 * time.Second
-	// settledPoll is how often waitSettled looks.
-	settledPoll = 10 * time.Millisecond
+	settledPoll     = 10 * time.Millisecond
 )
 
-// waitScreen waits until the session's screen has a line want.
 func waitScreen(t *testing.T, host *pty.Host, hostedID, want string) {
 	t.Helper()
 
@@ -1200,8 +1110,6 @@ func waitScreen(t *testing.T, host *pty.Host, hostedID, want string) {
 	t.Fatalf("the screen never showed %q", want)
 }
 
-// An answer is refused before the screen is read when there is nothing to answer: a hosted
-// session that has not registered, or has ended; and a text answer is never a control.
 func TestAnswerToAHostedSessionWithNothingToAnswer(t *testing.T) {
 	t.Parallel()
 
@@ -1258,14 +1166,8 @@ func TestAnswerToAHostedSessionWithNothingToAnswer(t *testing.T) {
 	}
 }
 
-// deviceAttributes is what the host answers a program that asks for its terminal's device
-// attributes.
 const deviceAttributes = "\x1b[?62;22c"
 
-// whileTurnHeld holds the program's input with the host's answer to its query for the
-// terminal's device attributes (an answer, not input, so what act reads stays good), starts
-// act, waits until act is parked behind the answer, then draws screen, waits until line shows,
-// and lets the input go. It returns act's reply.
 func whileTurnHeld(t *testing.T, fake *world, hostedID string, held *program,
 	act func(context.Context) sessions.Reply, screen, line string,
 ) sessions.Reply {
@@ -1298,10 +1200,6 @@ func whileTurnHeld(t *testing.T, fake *world, hostedID string, held *program,
 	return <-acted
 }
 
-// A reply or an answer waiting for its turn checks the screen again when its turn comes: a
-// screen that no longer shows what it checked (a draft, another prompt) refuses it with nothing
-// typed, and one that only redrew something else (Claude Code blinks the mark above a dialog
-// while it waits) does not.
 func TestASendChecksTheScreenAgainWhenItsTurnComes(t *testing.T) {
 	t.Parallel()
 
@@ -1357,8 +1255,6 @@ func TestASendChecksTheScreenAgainWhenItsTurnComes(t *testing.T) {
 	}
 }
 
-// A hosted session that has registered is a live session for the modules, carrying the id its
-// host issued, so an action a module takes on it names it as the page does.
 func TestAHostedSessionIsLiveUnderItsIssuedID(t *testing.T) {
 	t.Parallel()
 
@@ -1383,24 +1279,13 @@ func TestAHostedSessionIsLiveUnderItsIssuedID(t *testing.T) {
 	}
 }
 
-// How a viewer's key comes before a page's action, in TestOtherInputRefusesASendOnTheScreenBefore.
 const (
-	// keyJustBefore is typed and taken just before the action.
 	keyJustBefore = iota
-	// keySettledThenRedrawn is typed, then the same screen drawn again, past the settle window.
 	keySettledThenRedrawn
-	// keyHeldByTheTerminal is still being written (a full input queue) past the settle window
-	// when the action reads, and taken while the action waits for its turn.
 	keyHeldByTheTerminal
-	// keyTakenLateJustBefore is held by the terminal past the settle window, then taken, just
-	// before the action reads: the window counts from when it was taken.
 	keyTakenLateJustBefore
 )
 
-// Input another viewer typed refuses a click or a reply made on the screen as it looked before
-// it: an Allow pressed after a viewer's 3, a reply after a viewer's ! (Claude Code's shell
-// mode), a click on a prompt a viewer answered while an identical one is drawn again, and either
-// after a viewer's key the terminal took only after the settle window.
 func TestOtherInputRefusesASendOnTheScreenBeforeIt(t *testing.T) {
 	t.Parallel()
 
@@ -1454,7 +1339,6 @@ func TestOtherInputRefusesASendOnTheScreenBeforeIt(t *testing.T) {
 	}
 }
 
-// afterViewerKey types a viewer's key into the session as how says, and runs act after it.
 func afterViewerKey(t *testing.T, fake *world, hostedID string, held *program, key string,
 	how int, screen string, act func(context.Context) sessions.Reply,
 ) sessions.Reply {
@@ -1496,8 +1380,6 @@ func afterViewerKey(t *testing.T, fake *world, hostedID string, held *program, k
 	return act(t.Context())
 }
 
-// afterHeldKey has the terminal hold a viewer's key past the settle window, starts act, and
-// lets the key through once act waits for its turn.
 func afterHeldKey(t *testing.T, fake *world, hostedID string, held *program, key string,
 	act func(context.Context) sessions.Reply,
 ) sessions.Reply {
@@ -1515,8 +1397,6 @@ func afterHeldKey(t *testing.T, fake *world, hostedID string, held *program, key
 
 	go func() { acted <- act(context.WithoutCancel(t.Context())) }()
 
-	// An action is refused before its turn when what it read already counts the key (an
-	// answer's prompt id holds the count); else it waits for its turn behind the key.
 	var got *sessions.Reply
 
 	select {
@@ -1541,10 +1421,6 @@ func afterHeldKey(t *testing.T, fake *world, hostedID string, held *program, key
 	return <-acted
 }
 
-// A reply is typed as the terminal takes it: as keys where the program has not asked for
-// bracketed pastes (a message of several lines is then refused), never while a program the
-// session started has the terminal, and Enter only once the message shows in the box with no
-// dialog.
 func TestAReplyIsTypedAsTheTerminalTakesIt(t *testing.T) {
 	t.Parallel()
 
@@ -1577,7 +1453,6 @@ func TestAReplyIsTypedAsTheTerminalTakesIt(t *testing.T) {
 	}
 }
 
-// replyTypedCase is a reply, the terminal it meets, and what it answers and types.
 type replyTypedCase struct {
 	name, text, echo string
 	pasteOff         bool
@@ -1585,7 +1460,6 @@ type replyTypedCase struct {
 	want, wantTyped  string
 }
 
-// replyTypedCases are replies against terminals that take them, or refuse them, as they are.
 func replyTypedCases() []replyTypedCase {
 	return []replyTypedCase{
 		{
@@ -1603,8 +1477,6 @@ func replyTypedCases() []replyTypedCase {
 				`exiting), so nothing was sent","ask":null}`, "",
 		},
 		{
-			// A picker's last row between rules reads like a box with text in it: Enter on it
-			// would pick it.
 			"a question picker that looks like a box", "hello", questionPicker(), false, false,
 			notSent, "\x1b[200~hello\x1b[201~",
 		},
@@ -1623,9 +1495,6 @@ func replyTypedCases() []replyTypedCase {
 	}
 }
 
-// A person's claude started by a hosted session (a nested run, or a wrapper's child) is never a
-// cmux session, even when Conn runs under cmux and its environment names a cmux surface: its
-// environment is not read, and it cannot be replied to through cmux.
 func TestWhatAHostedSessionStartedIsNeverACmuxSession(t *testing.T) {
 	t.Parallel()
 
@@ -1656,8 +1525,6 @@ func TestWhatAHostedSessionStartedIsNeverACmuxSession(t *testing.T) {
 	}
 }
 
-// An ended hosted session's last row is kept only while the host keeps the session: once the
-// host forgets it, so does the session list.
 func TestAForgottenHostedSessionsLastRowIsDropped(t *testing.T) {
 	t.Parallel()
 
@@ -1676,7 +1543,6 @@ func TestAForgottenHostedSessionsLastRowIsDropped(t *testing.T) {
 		t.Fatal("the ended session's row was not kept")
 	}
 
-	// The host keeps 12 ended sessions: 12 more ending make it forget the first.
 	var group sync.WaitGroup
 
 	for index := range 12 {
@@ -1699,14 +1565,11 @@ func TestAForgottenHostedSessionsLastRowIsDropped(t *testing.T) {
 	t.Error("the row of a session the host forgot is still kept")
 }
 
-// An Enter waiting for its turn is not pressed when the screen turns, before its turn, into a
-// question picker whose selected row reads like a box with text in it: Enter would pick it.
 func TestAnEnterIsCheckedAgainWhenItsTurnComes(t *testing.T) {
 	t.Parallel()
 
 	fake := newWorld(t)
 	hostedID, held := fake.hostedSession(140, "w", "idle", "", idleBox, 1)
-	// The message is drawn only once the program's input is held below.
 	held.echoDelay = settledAfter()
 	loop := start(t, fake)
 
@@ -1718,7 +1581,6 @@ func TestAnEnterIsCheckedAgainWhenItsTurnComes(t *testing.T) {
 
 	waitTyped(t, held, "\x1b[200~hello\x1b[201~")
 
-	// The host's answer to a query holds the program's input before the reply's Enter.
 	release := held.holdWrites()
 
 	select {
@@ -1749,14 +1611,11 @@ func TestAnEnterIsCheckedAgainWhenItsTurnComes(t *testing.T) {
 	}
 }
 
-// Text a viewer types after the message, while the reply waits to press Enter, is never sent
-// with it: Enter is pressed only if nothing was typed after the message.
 func TestTextTypedAfterTheMessageIsNotSent(t *testing.T) {
 	t.Parallel()
 
 	fake := newWorld(t)
 	hostedID, held := fake.hostedSession(142, "y", "idle", "", idleBox, 1)
-	// The box shows the message whatever else is typed, so only what was typed refuses it.
 	held.echo = boxWith("hello")
 	held.echoDelay = settledAfter()
 	loop := start(t, fake)
@@ -1784,8 +1643,6 @@ func TestTextTypedAfterTheMessageIsNotSent(t *testing.T) {
 	}
 }
 
-// A reply is refused while a program the session started reads a line on its terminal (a
-// password prompt in Claude Code's own process group): the message would be its answer.
 func TestAReplyIsRefusedWhileAProgramReadsALine(t *testing.T) {
 	t.Parallel()
 
@@ -1811,7 +1668,6 @@ func TestAReplyIsRefusedWhileAProgramReadsALine(t *testing.T) {
 	}
 }
 
-// waitTyped waits until the program has been sent want.
 func waitTyped(t *testing.T, held *program, want string) {
 	t.Helper()
 
@@ -1827,8 +1683,6 @@ func waitTyped(t *testing.T, held *program, want string) {
 	t.Fatalf("the program was sent %q, want %q", held.typed(), want)
 }
 
-// A message the program draws in its box only after the settle window is still sent: Enter
-// waits for the box to show it.
 func TestAMessageDrawnLateIsStillSent(t *testing.T) {
 	t.Parallel()
 
@@ -1849,8 +1703,6 @@ func TestAMessageDrawnLateIsStillSent(t *testing.T) {
 	}
 }
 
-// An answer to a prompt read after earlier input is pressed: the prompt's id holds the input
-// count it was read at, and the click is checked against the same count.
 func TestAnAnswerAfterEarlierInputIsPressed(t *testing.T) {
 	t.Parallel()
 
@@ -1885,8 +1737,6 @@ func TestAnAnswerAfterEarlierInputIsPressed(t *testing.T) {
 	}
 }
 
-// waitPastesUnbracketed waits until the session's screen has taken the program's turning
-// bracketed paste off.
 func waitPastesUnbracketed(t *testing.T, host *pty.Host, hostedID string) {
 	t.Helper()
 
@@ -1907,10 +1757,6 @@ func waitPastesUnbracketed(t *testing.T, host *pty.Host, hostedID string) {
 	t.Fatal("the screen never took bracketed paste off")
 }
 
-// A prompt the page has just answered stays the answered prompt while it is still on screen,
-// whatever the answer's own key did to the input count: the page is shown it under the id it
-// answered, and a second press, under that id or under the count after it, is refused, so one
-// press reaches the program, never a second that would land on the next dialog.
 func TestASecondPressOfAJustAnsweredPromptIsRefused(t *testing.T) {
 	t.Parallel()
 
@@ -1927,8 +1773,6 @@ func TestASecondPressOfAJustAnsweredPromptIsRefused(t *testing.T) {
 		t.Fatalf("the answer: %d %s", first.Code, body(first))
 	}
 
-	// The program has not redrawn: the prompt is still on screen, read again past the settle
-	// window.
 	waitSettled(t, fake.host, hostedID)
 
 	shown, _ := askByID(t, loop, hostedID)["id"].(string)
@@ -1956,7 +1800,6 @@ func TestASecondPressOfAJustAnsweredPromptIsRefused(t *testing.T) {
 		t.Errorf("typed %q, want one 1", typed)
 	}
 
-	// A viewer's key while the prompt still stands does not show it again as a new prompt.
 	err := fake.host.Write(pty.ID(hostedID), []byte("x"))
 	if err != nil {
 		t.Fatal(err)
@@ -1969,9 +1812,6 @@ func TestASecondPressOfAJustAnsweredPromptIsRefused(t *testing.T) {
 	}
 }
 
-// Two identical dialogs back to back on one status stamp: the second, drawn after a frame with
-// no dialog, is shown locked under the first's answered id, a click on it is refused, and the
-// program gets one key. It is answered in the terminal (see keepAnswered).
 func TestAnIdenticalDialogOnTheSameStampStaysAnswered(t *testing.T) {
 	t.Parallel()
 
@@ -1988,8 +1828,6 @@ func TestAnIdenticalDialogOnTheSameStampStaysAnswered(t *testing.T) {
 		t.Fatalf("the answer: %d %s", first.Code, body(first))
 	}
 
-	// The loop reads a frame with no dialog, then the same dialog drawn again: each is on the
-	// screen before it is read, however slow the machine.
 	held.show(t, "✻ working")
 	waitScreen(t, fake.host, hostedID, "✻ working")
 	loop.ReadAsks(t.Context())
@@ -2016,8 +1854,6 @@ func TestAnIdenticalDialogOnTheSameStampStaysAnswered(t *testing.T) {
 	}
 }
 
-// While the page's answer is being typed, a read of the prompt already shows it locked under
-// the id it is answered as, never under the count its own key moved.
 func TestAPromptBeingAnsweredIsShownLocked(t *testing.T) {
 	t.Parallel()
 
@@ -2054,8 +1890,6 @@ func TestAPromptBeingAnsweredIsShownLocked(t *testing.T) {
 	}
 }
 
-// An answer refused before anything was typed leaves the prompt unanswered: once what refused
-// it is over, the prompt can be answered.
 func TestAnAnswerThatTypedNothingLeavesThePromptOpen(t *testing.T) {
 	t.Parallel()
 
@@ -2089,8 +1923,6 @@ func TestAnAnswerThatTypedNothingLeavesThePromptOpen(t *testing.T) {
 	}
 }
 
-// A text answer is locked like a choice: with the empty box drawn again on the same stamp, the
-// prompt is shown under the answered id, and a second text answer is refused as just answered.
 func TestASecondTextAnswerIsRefused(t *testing.T) {
 	t.Parallel()
 
@@ -2134,16 +1966,12 @@ func TestASecondTextAnswerIsRefused(t *testing.T) {
 	}
 }
 
-// A text answer whose text was typed but whose Enter was not pressed keeps the prompt answered:
-// the text is in the box, so a click on the prompt as shown is refused, and nothing more is
-// typed.
 func TestATextAnswerLeftInTheBoxKeepsThePromptAnswered(t *testing.T) {
 	t.Parallel()
 
 	fake := newWorld(t)
 	stamp := float64(time.Now().UnixMilli() - 5000)
 	hostedID, held := fake.hostedSession(150, "g", "waiting", "input needed", idleBox, stamp)
-	// The program never shows the text: the reply's Enter waits, and is not pressed.
 	held.echo = idleBox
 	loop := start(t, fake)
 
@@ -2174,9 +2002,6 @@ func TestATextAnswerLeftInTheBoxKeepsThePromptAnswered(t *testing.T) {
 	}
 }
 
-// A reply whose message was cut short by the terminal's write deadline leaves a paste open in the
-// program. Every later reply is refused, and says why and what to do: not "something else was
-// typed", which would never go away by trying again.
 func TestARepliesAfterACutPasteSayThePasteIsOpen(t *testing.T) {
 	t.Parallel()
 
@@ -2207,7 +2032,6 @@ func TestARepliesAfterACutPasteSayThePasteIsOpen(t *testing.T) {
 		t.Errorf("%d %s", got.Code, body(got))
 	}
 
-	// The page shows a 409 with no ask as the server's own reason.
 	if got.Code != http.StatusConflict {
 		t.Errorf("status %d, want %d", got.Code, http.StatusConflict)
 	}

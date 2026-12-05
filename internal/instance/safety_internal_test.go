@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// The checks on plain facts, for the cases a test cannot make on disk: a file another user owns.
 func TestFileProblem(t *testing.T) {
 	t.Parallel()
 

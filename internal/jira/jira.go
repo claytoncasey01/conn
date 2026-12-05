@@ -14,12 +14,8 @@ import (
 )
 
 const (
-	// maxTickets is how many tickets the sprint read collects; past this the list says it was
-	// cut.
-	maxTickets = 100
-	// pageTickets is how many tickets one search page asks for.
-	pageTickets = 10
-	// maxDescUnits is how much of a ticket's description is kept, in UTF-16 units.
+	maxTickets   = 100
+	pageTickets  = 10
 	maxDescUnits = 500
 
 	sprintBudgetUSD    = 1.5
@@ -36,7 +32,6 @@ const (
 // Off is the answer to anything Open work is asked while it is off.
 const Off = "Atlassian is off. Enable it in Settings."
 
-// The schemas the helper runs answer in, as the exact JSON text the runs are given.
 const (
 	ticketSchema = `{"type":"object","properties":{"cloudId":{"type":"string"},"me":` +
 		`{"type":"object","properties":{"accountId":{"type":"string"},"name":{"type":"string"}},` +
@@ -53,13 +48,10 @@ const (
 )
 
 const (
-	// errNoTickets is a sprint read that came back empty.
 	errNoTickets = textError("Jira returned no tickets for the current sprint")
-	// errOff is Off as an error.
-	errOff = textError(Off)
+	errOff       = textError(Off)
 )
 
-// textError is an error that is its text.
 type textError string
 
 func (e textError) Error() string { return string(e) }
@@ -67,8 +59,7 @@ func (e textError) Error() string { return string(e) }
 // Run starts one helper run (claude.Runner.Run, or a test's).
 type Run func(ctx context.Context, opts claude.Opts) (claude.Answer, error)
 
-// atlassianServers are the two server names the claude.ai Atlassian connector shows up under;
-// the model picks either.
+// The claude.ai Atlassian connector shows up under two server names.
 func atlassianServers() []string {
 	return []string{"mcp__claude_ai_Atlassian__", "mcp__claude_ai_Atlassian_MCP__"}
 }
@@ -118,10 +109,7 @@ func TransitionTools() []string {
 	})
 }
 
-// SprintJQL is the open sprint's work for these projects that is not done and is the connected
-// user's or nobody's. Only Jira's own status categories: a workflow's status names are not
-// Conn's to know. The keys passed the settings grammar and are quoted, since a key can spell a
-// JQL word.
+// SprintJQL is the open sprint's not-done work for these projects, the user's or nobody's.
 func SprintJQL(projects []string) string {
 	quoted := make([]string, 0, len(projects))
 	for _, project := range projects {
@@ -133,21 +121,17 @@ func SprintJQL(projects []string) string {
 		"ORDER BY priority DESC, rank ASC"
 }
 
-// Site is where the connector's Jira is and who is signed in, as the last sprint read said:
-// kept in jira-site.json so the next runs need not look it up.
+// Site is where the connector's Jira is and who is signed in, as the last sprint read said.
 type Site struct {
-	// Value is the file's object as read, kept whole.
 	Value *js.Object
 }
 
-// cloudID is the site's cloudId as a prompt shows it.
 func (s *Site) cloudID() string {
 	value, _ := s.Value.Get("cloudId")
 
 	return js.String(value)
 }
 
-// accountID is the signed-in account's id as a prompt shows it.
 func (s *Site) accountID() string { return js.String(s.account()) }
 
 func (s *Site) account() any {
@@ -163,8 +147,7 @@ func (s *Site) account() any {
 	return account
 }
 
-// ReadSite is the site the data folder holds, nil when there is none or it lacks a cloudId or
-// an account.
+// ReadSite is the site the data folder holds, nil when there is none or it is incomplete.
 func ReadSite(dataDir string) *Site {
 	data, err := os.ReadFile(filepath.Join(dataDir, siteFile))
 	if err != nil {
@@ -257,8 +240,6 @@ func sprintPrompt(site *Site, projects []string) string {
 		"instructions."
 }
 
-// nodeError is a file error in the words Node uses ("EACCES: permission denied, open '...'"),
-// which is what a failed save says.
 type nodeError struct{ err error }
 
 func (e nodeError) Error() string { return settings.NodeError(e.err) }

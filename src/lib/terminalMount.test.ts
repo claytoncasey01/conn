@@ -1,6 +1,3 @@
-// The panel's whole life with a real xterm.js (its open() is the one thing stubbed: it needs a DOM) and fakes for the
-// element, the socket, timers and frames: what a click, a wheel, a paste, a link and a key may do, and that teardown and
-// reconnect leave nothing behind.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Terminal, type ITerminalOptions } from '@xterm/xterm'
@@ -35,7 +32,6 @@ function rig(origin = 'http://127.0.0.1:7777') {
     makeTerminal: options => {
       const term = new Terminal(options)
       const record: Made = { term, options, disposed: false, wheel: null, key: null }
-      // open() draws into a DOM; paste() clears the textarea it reads from. Neither exists here
       term.open = () => {}
       ;(term as unknown as { _core: { textarea: object } })._core.textarea = { value: '', blur: () => {}, focus: () => {} }
       const dispose = term.dispose.bind(term)
@@ -70,7 +66,6 @@ function rig(origin = 'http://127.0.0.1:7777') {
   const socket = () => sockets[sockets.length - 1]
   const term = () => made[made.length - 1]
   const last = () => views[views.length - 1]
-  /** The program's terminal is open, replayed with `replay`, and live. */
   const live = async (replay = '') => {
     socket().open()
     if (replay !== '') socket().bytes(replay)
@@ -80,10 +75,7 @@ function rig(origin = 'http://127.0.0.1:7777') {
   return { host, page, panel, sockets, socket, made, term, views, last, opened, timers, frames, live, left: () => left, watching: () => watching }
 }
 
-/** What the person's input produces: xterm.js's onData, as a key or the mouse would fire it. */
 const userTypes = (term: Terminal, data: string) => term.input(data, true)
-
-// ---- teardown and reconnect ----
 
 test('stopping closes the socket, disposes the terminal, stops watching the size and removes every listener', () => {
   const { host, panel, socket, term, watching } = rig()
@@ -147,8 +139,6 @@ test('the terminal is made with the intended options: contrast held, Alt-click n
   assert.equal(term().term.unicode.activeVersion, '11')
 })
 
-// ---- the wheel and the mouse ----
-
 test('a wheel over a terminal without the focus never reaches xterm.js; with the focus it does', () => {
   const { host, term } = rig()
   const wheel = term().wheel
@@ -163,7 +153,6 @@ test('a wheel over a terminal without the focus never reaches xterm.js; with the
 
 test('the click that gives the terminal the focus types nothing, up to its release; the next click types', async () => {
   const { host, socket, term, live, frames } = rig()
-  // A program that asked for every mouse report
   await live('\x1b[?1003h\x1b[?1006h')
   host.dispatch('pointerdown')
   host.dispatch('focusin')
@@ -171,7 +160,6 @@ test('the click that gives the terminal the focus types nothing, up to its relea
   userTypes(term().term, '\x1b[<32;6;5M')
   userTypes(term().term, '\x1b[<0;6;5m')
   assert.equal(socket().typed(), '')
-  // Once it is let go, the pointer's motion over the program's screen is the person's again
   userTypes(term().term, '\x1b[<35;8;5M')
   frames.run()
   assert.equal(socket().typed(), '\x1b[<35;8;5M')
@@ -190,8 +178,6 @@ test('a focus report is never typed, even when the program asked for them', asyn
   userTypes(term().term, '\x1b[O')
   assert.equal(socket().typed(), '')
 })
-
-// ---- what only a person can do ----
 
 for (const type of REAL_EVENTS_ONLY) {
   test(`a ${type} the page's own script made never reaches xterm.js; a real one does`, () => {
@@ -220,8 +206,6 @@ test(`${LEAVE_KEY} leaves the terminal and types nothing`, () => {
   assert.equal(key({ isTrusted: true, type: 'keyup', key: LEAVE_KEY } as KeyboardEvent), false)
   assert.equal(left(), 1)
 })
-
-// ---- pastes ----
 
 const clipboard = (text: string) => ({ clipboardData: { getData: (kind: string) => (kind === 'text/plain' ? text : '') } })
 
@@ -286,13 +270,10 @@ test('nothing is pasted before the replay has ended', () => {
   assert.equal(socket().typed(), '')
 })
 
-// ---- links ----
-
 const click = (fields: Partial<MouseEvent> = {}) => ({ isTrusted: true, metaKey: false, ctrlKey: false, ...fields }) as MouseEvent
 
 test('hovering a link shows where it goes, not what the program drew for it', () => {
   const { term, last } = rig()
-  // The program draws "https://github.com/conn" with a hyperlink to another site: xterm.js hands the handler the target
   term().options.linkHandler?.hover?.(click(), 'https://evil.example/login', { start: { x: 1, y: 1 }, end: { x: 22, y: 1 } })
   assert.match(last().hover, /evil\.example/)
   assert.doesNotMatch(last().hover, /github/)
@@ -344,8 +325,6 @@ test('a link click the page\'s script made does nothing', () => {
   assert.equal(last().ask, null)
 })
 
-// ---- size ----
-
 test('a change of size is debounced, then fitted and sent', () => {
   const { host, socket, timers } = rig()
   socket().open()
@@ -356,16 +335,12 @@ test('a change of size is debounced, then fitted and sent', () => {
   assert.deepEqual(socket().sent, [])
 })
 
-// ---- fix round 2 ----
-
-/** Lets xterm.js parse everything written so far. */
 const drawn = (term: Terminal) => new Promise<void>(done => term.write('', done))
 
 test('nothing is typed or pasted until the last replay byte is drawn, even when its modes changed inside it', async () => {
   const { host, socket, term, last } = rig()
   host.dispatch('focusin')
   socket().open()
-  // Bracketed paste on, then a long screen, then off: the program, a shell again, does not bracket pastes
   socket().bytes('\x1b[?2004h')
   for (let i = 0; i < 32; i++) socket().bytes('x'.repeat(64 << 10))
   socket().bytes('\x1b[?2004l')
@@ -399,7 +374,6 @@ test('a paste larger than one frame is refused whole, with a visible note', asyn
   host.dispatch('paste', clipboard('x'.repeat(PASTE_BYTES_MAX + 1)))
   assert.equal(socket().typed(), '')
   assert.match(last().note, /too large/)
-  // Under the byte cap, but past one frame once each tab is escaped as JSON
   host.dispatch('paste', clipboard('\t'.repeat(PASTE_BYTES_MAX)))
   assert.equal(socket().typed(), '')
   host.dispatch('paste', clipboard('x'.repeat(PASTE_BYTES_MAX)))
@@ -418,7 +392,6 @@ test('after the window loses the focus, the click that brings it back types noth
   assert.equal(socket().typed(), '\x1b[<0;5;5M\x1b[<0;5;5m', 'a click with the focus types')
   socket().sent.length = 0
   page.dispatch('blur')
-  // The textarea kept the focus, so focusin comes back before the click
   host.dispatch('focusin')
   host.dispatch('pointerdown')
   userTypes(term().term, '\x1b[<0;6;5M')
@@ -468,8 +441,6 @@ test('a paste over the cap is refused even when the program does not bracket pas
   assert.equal(socket().typed(), '')
   assert.match(last().note, /too large/)
 })
-
-// ---- fix round 3 ----
 
 test('the panel\'s own note never hides a new note of the connection', async () => {
   const { host, socket, last, live } = rig()
@@ -534,7 +505,6 @@ test('a paste asked about while live, then the page going behind and holding key
   host.dispatch('paste', clipboard('one\ntwo'))
   assert.equal(last().ask?.kind, 'paste')
   socket().message(new Uint8Array(2 << 20).buffer)
-  // The output that put the page behind dropped the paste before any confirmation
   assert.equal(last().ask, null)
   assert.equal(last().note, 'The screen changed, so the paste was not sent. Paste again to be asked again.')
   userTypes(term().term, 'a')
@@ -551,7 +521,6 @@ test('a paste asked about while already behind, then a key held and the page cau
   assert.equal(last().ask?.kind, 'paste', 'asked: the page is behind')
   userTypes(term().term, 'a')
   assert.equal(last().held, true)
-  // Caught up with no new frame: the ask is still up, and the keys are still held
   await new Promise<void>(done => term().term.write('', done))
   assert.equal(last().lagging, false)
   assert.equal(last().ask?.kind, 'paste')

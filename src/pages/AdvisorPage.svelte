@@ -32,7 +32,6 @@
   const waiting = $derived(!source.archived && session ? waitingAgents(session, live.snap?.sessions ?? []) : new Set<string>())
   const labels = $derived(agentLabels(agents))
 
-  // ---- consults ----
   const ordered = $derived(
     [...(session?.consults ?? [])].sort((x, y) => x.at - y.at).map((c, i) => ({ c, n: i + 1 })),
   )
@@ -40,18 +39,15 @@
   let picked = $state<string | null>(null)
   const cur = $derived(ordered.find(r => r.c.id === picked) ?? ordered[ordered.length - 1])
 
-  // ---- timeline across the session runtime ----
   const t0 = $derived(session?.startedAt ?? 0)
   const total = $derived(Math.max(source.now() - t0, 1))
   const pct = (v: number) => Math.min(100, Math.max(0, ((v - t0) / total) * 100))
   const TICKS = [0, 25, 50, 75, 100]
 
-  // ---- stats: only finished consults have a duration ----
   const spans = $derived(ordered.flatMap(r => (r.c.endedAt === null ? [] : [r.c.endedAt - r.c.at])))
   const sumMs = $derived(spans.reduce((a, b) => a + b, 0))
   const avgMs = $derived(spans.length ? sumMs / spans.length : null)
   const maxMs = $derived(spans.length ? Math.max(...spans) : null)
-  // A consult with no answer. On an archive nothing is still answering it, so it is UNANSWERED and nothing animates.
   const unanswered = $derived(ordered.some(r => r.c.endedAt === null))
   const inFlight = $derived(!source.archived && unanswered)
   const askers = $derived.by(() => {
@@ -71,7 +67,6 @@
 
   <div class="page-scan" aria-hidden="true" style="position: absolute; inset: 0; z-index: 5; pointer-events: none"></div>
 
-  <!-- top bar -->
   <header class="page-head" style="position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; padding: 14px 32px; background: color-mix(in oklch, var(--panel) var(--look-head-fill, 72%), transparent); border-bottom: 1px var(--border-style) color-mix(in oklch, var(--edge) 16%, transparent)">
     <div class="glint" style="position: absolute; left: 0; right: 0; bottom: -1px; height: 1px"></div>
     <Brand />
@@ -116,7 +111,6 @@
       </section>
     {:else}
 
-    <!-- hero -->
     <section aria-label="Advisor summary" class="surf brk" style="--c: var(--role-advisor); position: relative; display: flex; flex-wrap: wrap; gap: 20px 40px; align-items: center; justify-content: space-between; --wash: linear-gradient(120deg, color-mix(in oklch, var(--role-advisor) 16%, transparent), color-mix(in oklch, var(--panel) 88%, transparent) 55%); --rim: color-mix(in oklch, var(--role-advisor) 30%, transparent); --r: var(--radius); padding: 22px 28px; backdrop-filter: var(--look-surf-blur, blur(6px)); --halo: 0 0 30px color-mix(in oklch, var(--role-advisor) calc(10% * var(--glow)), transparent), inset 0 1px 0 color-mix(in oklch, var(--bright) 6%, transparent)">
       <div class="beam" aria-hidden="true"></div>
       <div style="flex: 1 1 380px; min-width: 0">
@@ -140,7 +134,6 @@
 
     <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
 
-      <!-- left: timeline, list, detail -->
       <div style="flex: 1 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
 
         <section aria-label="Consult timeline" class="surf brk" style="--c: color-mix(in oklch, var(--role-advisor) 50%, transparent); --wash: color-mix(in oklch, var(--panel) 80%, transparent); --rim: color-mix(in oklch, var(--role-advisor) 20%, transparent); --r: var(--radius); padding: 18px 22px 16px; backdrop-filter: var(--look-surf-blur, blur(6px))">
@@ -221,7 +214,6 @@
         </section>
       </div>
 
-      <!-- right: stats -->
       <aside aria-label="Advisor stats" style="flex: 0 1 360px; min-width: min(280px, 100%); display: flex; flex-direction: column; gap: 20px">
 
         <section class="surf brk" style="--c: var(--role-advisor); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; --wash: linear-gradient(180deg, color-mix(in oklch, var(--role-advisor) 12%, transparent), color-mix(in oklch, var(--panel) 88%, transparent) 30%); --rim: color-mix(in oklch, var(--role-advisor) 30%, transparent); --r: var(--radius); padding: 18px; backdrop-filter: var(--look-surf-blur, blur(6px))">

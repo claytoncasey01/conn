@@ -14,11 +14,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// The Slack draft. The recorded answers (draftText, drafts) cover the options the helper gets
-// (tools, deny list, schema, prompt, model, budget, timeout), the draft that exists already and
-// a signed-out Slack; here are the refusal lists and each named answer. A run that fails at once
-// and one that fails later are one case: a run returns an error.
-
 const ePRURL = "https://github.com/org/repo/pull/7"
 
 var (
@@ -26,7 +21,6 @@ var (
 	errEBoom     = errors.New("boom")
 )
 
-// eHidden are the characters a draft's text never holds.
 var eHidden = regexp.MustCompile("[\u0000-\u001f\u007f\u0080-\u009f\u200b-\u200f\u202a-\u202e" +
 	"\u2066-\u2069]")
 
@@ -100,8 +94,6 @@ func TestEDraftTextRefuses(t *testing.T) {
 	}
 }
 
-// eRun is a fake helper run: it reports auth as signed out, then answers answer (JSON) or fails
-// with err. runs counts the runs.
 type eRun struct {
 	answer string
 	auth   []string
@@ -193,9 +185,8 @@ func TestERunDraftFails(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		run  *eRun
-		// signIn is whether the error asks to sign in.
+		name   string
+		run    *eRun
 		signIn bool
 	}{
 		{"not ok", &eRun{answer: `{"ok":false}`}, false},
@@ -295,12 +286,10 @@ func TestERunDraftKeepsTheConnectorsAndIsStrict(t *testing.T) {
 	run := &eRun{answer: `{"ok":true}`}
 	eDraft(run.run, "#code-review")
 
-	// NoMCP is unset: the run needs the claude.ai Slack connector.
 	if run.opts.NoMCP {
 		t.Error("the run has no MCP servers")
 	}
 
-	// The run is strict: a denied tool fails it.
 	if run.opts.Lenient {
 		t.Error("the run is lenient")
 	}

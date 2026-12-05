@@ -9,8 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// An unmatched PR starts one scan, only with a client, then waits per the back-off and stops
-// after four.
 func TestUnmatchedPRScansOnBackoffAndStopsAfterFour(t *testing.T) {
 	t.Parallel()
 
@@ -51,7 +49,6 @@ func TestUnmatchedPRScansOnBackoffAndStopsAfterFour(t *testing.T) {
 	}
 }
 
-// A scan does not start while one is running.
 func TestScanDoesNotStartWhileOneRuns(t *testing.T) {
 	t.Parallel()
 
@@ -66,7 +63,6 @@ func TestScanDoesNotStartWhileOneRuns(t *testing.T) {
 		}
 	})
 
-	// The scan is held, so its goroutine cannot be waited for: the ticks are not settled.
 	aOnce(tab)
 	tab.Tick()
 	held.reached(t)
@@ -80,8 +76,6 @@ func TestScanDoesNotStartWhileOneRuns(t *testing.T) {
 	tab.Settle()
 }
 
-// A channel scan that finishes after Slack was switched off is dropped: no post, cursor,
-// try or "Slack ok".
 func TestChannelScanFinishingAfterSlackOffIsDropped(t *testing.T) {
 	t.Parallel()
 
@@ -118,8 +112,6 @@ func TestChannelScanFinishingAfterSlackOffIsDropped(t *testing.T) {
 	aEqual(t, "last scan", view(t, tab).LastScanAt, (*float64)(nil))
 }
 
-// A DM scan that finishes after the DM switch was turned off is dropped: no DM, cursor or
-// "Slack ok".
 func TestDMScanFinishingAfterDMsOffIsDropped(t *testing.T) {
 	t.Parallel()
 
@@ -158,7 +150,6 @@ func TestDMScanFinishingAfterDMsOffIsDropped(t *testing.T) {
 	aEqual(t, "DM", js.Stringify(aDMOf(after)), js.Stringify(aDMOf(before)))
 }
 
-// aDMOf is the DM of PR 7's record (nil when it has none).
 func aDMOf(file *reviews.File) *reviews.DMPost {
 	entry, found := file.PRs.Get(keyOf(7))
 	if !found {
@@ -168,11 +159,9 @@ func aDMOf(file *reviews.File) *reviews.DMPost {
 	return entry.DM
 }
 
-// A post attaches to its PR and lists it, and the cursor moves up and never back.
 func TestPostAttachesAndCursorNeverMovesBack(t *testing.T) {
 	t.Parallel()
 
-	// 7 is found by its post alone; 8 and 9 request me, and have no post yet.
 	tab, fakes := setup(t, setupOpts{open: []*reviews.PR{
 		aNumbered(7), aRequested(8), aRequested(9),
 	}})
@@ -191,29 +180,23 @@ func TestPostAttachesAndCursorNeverMovesBack(t *testing.T) {
 	saved := aEntry(t, fakes, keyOf(7))
 	aEqual(t, "post ts", saved.Slack.TS, aTS)
 	aEqual(t, "posted at", saved.Slack.PostedAt, float64(1_799_999_000_000))
-	// The run read the channel up to when it started: the cursor is that moment less the overlap.
 	aEqual(t, "cursor", aCursor(fakes), reviews.MsTS(aMinutes(-15)))
 
 	aCursorSteps(t, tab, fakes)
 }
 
-// aCursorSteps are the later scans of TestPostAttachesAndCursorNeverMovesBack.
 func aCursorSteps(t *testing.T, tab *reviews.Reviews, fakes *world) {
 	t.Helper()
 
-	// The next scan reads from the cursor, and an older post cannot pull it back.
 	fakes.with(func(fakes *world) {
 		fakes.now = aMinutes(10)
 		fakes.scanResult = aPosts(aPost(8, "1799990000.000001"))
 	})
 	tickAndSettle(tab)
-	// PRs 8 and 9 have no post: the scan reads from 15 minutes before the older of the cursor and
-	// their first sighting.
 	aEqual(t, "second since", aSince(fakes.snapshotCalls().scan[1], aCodeReview),
 		reviews.MsTS(aMinutes(-30)))
 	aEqual(t, "second cursor", aCursor(fakes), reviews.MsTS(aMinutes(-5)))
 
-	// A post newer than the run's start moves it past that.
 	fakes.with(func(fakes *world) {
 		fakes.now = aMinutes(30)
 		fakes.scanResult = aPosts(aPost(8, reviews.MsTS(aMinutes(20))))
@@ -221,7 +204,6 @@ func aCursorSteps(t *testing.T, tab *reviews.Reviews, fakes *world) {
 	tickAndSettle(tab)
 	aEqual(t, "third cursor", aCursor(fakes), reviews.MsTS(aMinutes(20)))
 
-	// A run that finds Slack signed out, or fails, moves no cursor.
 	fakes.with(func(fakes *world) {
 		fakes.now = aMinutes(60)
 		fakes.scanResult = aNeedsAuth
@@ -231,8 +213,6 @@ func aCursorSteps(t *testing.T, tab *reviews.Reviews, fakes *world) {
 	aEqual(t, "signed-out cursor", aCursor(fakes), reviews.MsTS(aMinutes(20)))
 }
 
-// A post about a PR not known yet is read from GitHub before it counts: open, it is listed
-// with its post; closed or gone, it is dropped.
 func TestPostAboutUnknownPRIsReadFirst(t *testing.T) {
 	t.Parallel()
 
@@ -250,8 +230,6 @@ func TestPostAboutUnknownPRIsReadFirst(t *testing.T) {
 	})
 	tickAndSettle(tab)
 
-	// One read for the leads, after the scan: 8 is open, 9 closed, 10 is not on GitHub, 12 is
-	// open in another allowed repo.
 	aEqual(t, "reads", fakes.snapshotCalls().fetch,
 		[][]string{{keyOf(8), keyOf(9), keyOf(10), keyOf(12, aGadgets)}})
 
@@ -270,6 +248,5 @@ func TestPostAboutUnknownPRIsReadFirst(t *testing.T) {
 		[]string{keyOf(12, aGadgets), keyOf(7), keyOf(8)})
 	aEqual(t, "channel", aText(aEntry(t, fakes, keyOf(8)).Slack.Channel), aCodeReview)
 	aEqual(t, "every lead was answered", saved.Found.Len(), 0)
-	// The cursor moved past all four posts: they were kept as leads, so none is lost.
 	aEqual(t, "cursor", aCursor(fakes), reviews.MsTS(aMinutes(-15)))
 }

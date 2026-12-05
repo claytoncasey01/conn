@@ -12,7 +12,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// The view carries the chosen channels and the sources, in every shape (live, off, dry).
 func TestViewCarriesChannelsAndSources(t *testing.T) {
 	t.Parallel()
 
@@ -37,7 +36,6 @@ func TestViewCarriesChannelsAndSources(t *testing.T) {
 	aEqual(t, "dry channel", aDrySnapshot(t, dry).Channel, aCodeReview)
 }
 
-// A poll runs every reviewPollMs, and login is read once.
 func TestPollRunsEveryPollMsAndLoginOnce(t *testing.T) {
 	t.Parallel()
 
@@ -54,7 +52,6 @@ func TestPollRunsEveryPollMsAndLoginOnce(t *testing.T) {
 	aEqual(t, "logins", fakes.snapshotCalls().login, 1)
 }
 
-// Refresh polls now.
 func TestRefreshPollsNow(t *testing.T) {
 	t.Parallel()
 
@@ -66,7 +63,6 @@ func TestRefreshPollsNow(t *testing.T) {
 	aEqual(t, "polls", fakes.snapshotCalls().list, 2)
 }
 
-// A tick that finds a poll still running starts no second one.
 func TestTickWithPollRunningStartsNoSecond(t *testing.T) {
 	t.Parallel()
 
@@ -94,7 +90,6 @@ func TestTickWithPollRunningStartsNoSecond(t *testing.T) {
 	aEqual(t, "last poll", *shown.LastPollAt, fakes.clock())
 }
 
-// A gh failure keeps the previous rows, sets the error, and never throws out of tick.
 func TestGhFailureKeepsRowsAndSetsError(t *testing.T) {
 	t.Parallel()
 
@@ -115,7 +110,6 @@ func TestGhFailureKeepsRowsAndSetsError(t *testing.T) {
 	aEqual(t, "rows kept", len(shown.Rows), 1)
 	aEqual(t, "enabled", shown.Enabled, true)
 
-	// And recovers.
 	fakes.with(func(fakes *world) {
 		fakes.listErr = nil
 		fakes.now += pollMs
@@ -124,8 +118,6 @@ func TestGhFailureKeepsRowsAndSetsError(t *testing.T) {
 	aEqual(t, "error after", aText(view(t, tab).Error), "<nil>")
 }
 
-// A gh that fails from the start gives an error and an empty list, and the tab is off with
-// that reason.
 func TestGhFailingFromStartTurnsTheTabOff(t *testing.T) {
 	t.Parallel()
 
@@ -153,7 +145,6 @@ func TestGhFailingFromStartTurnsTheTabOff(t *testing.T) {
 	aEqual(t, "reason after", aText(view(t, tab).DisabledReason), "<nil>")
 }
 
-// aWideGh is a GitHub whose searches answer every open PR, whatever they were asked for.
 type aWideGh struct {
 	worldGh
 }
@@ -169,7 +160,6 @@ func (g aWideGh) Search(_ context.Context, _ []reviews.Query) (
 	return []reviews.SearchResult{{PRs: open, Capped: false, Error: nil}}, nil, nil
 }
 
-// Every PR a search returns is checked against the list again.
 func TestEverySearchedPRIsCheckedAgainstTheList(t *testing.T) {
 	t.Parallel()
 
@@ -182,7 +172,6 @@ func TestEverySearchedPRIsCheckedAgainstTheList(t *testing.T) {
 	aEqual(t, "rows", aKeys(view(t, tab).Rows), []string{keyOf(7)})
 }
 
-// The saved file is plain JSON that loads back.
 func TestSavedFileIsPlainJSON(t *testing.T) {
 	t.Parallel()
 

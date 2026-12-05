@@ -12,10 +12,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/transcript"
 )
 
-// The answers in testdata/answers/sessions/model.json.gz are recorded: seeded synthetic sessions
-// (a lead transcript and its agents) fed through LeadState and AgentState, and the details,
-// statuses and agent pages built from them at three clocks.
-
 func readModel(t *testing.T) *js.Object {
 	t.Helper()
 
@@ -80,8 +76,6 @@ func optional(value any) *string {
 	return &typed
 }
 
-// normal is a value's JSON as JSON.parse then JSON.stringify would give it: what the code
-// marshals, read back, so both sides compare as the same text.
 func normal(t *testing.T, value any) string {
 	t.Helper()
 
@@ -93,7 +87,6 @@ func normal(t *testing.T, value any) string {
 	return js.Stringify(parsed)
 }
 
-// check compares got with the recorded answer and reports where they first part.
 func check(t *testing.T, what string, got, want any) {
 	t.Helper()
 
@@ -231,7 +224,6 @@ func agentDump(agent *transcript.AgentState, now float64) *js.Object {
 	return dump
 }
 
-// unique counts a list's distinct values, as a Set's size does.
 func unique(list any) int {
 	seen := map[string]bool{}
 	for _, item := range items(list) {
@@ -241,7 +233,6 @@ func unique(list any) int {
 	return len(seen)
 }
 
-// withCounts swaps the recorded id lists for their sizes, since the snapshot keeps them as sets.
 func withCounts(dump any, keys ...string) any {
 	object, _ := dump.(*js.Object)
 	for _, key := range keys {

@@ -21,7 +21,6 @@ test('readyCount counts the rows that need me and is 0 for undefined', () => {
 
 test('a ready row whose draft is not saved yet is not counted', () => {
   assert.equal(readyCount(view([row({ status: 'ready', slackDraft: null }), row({ number: 2, status: 'ready' })])), 0)
-  // a draft kept for the head but failed shows as draft-failed, which counts; a failed draft on a ready row cannot come from the server but is not "there"
   assert.equal(readyCount(view([row({ status: 'ready', slackDraft: draft({ state: 'failed' }) })])), 0)
 })
 
@@ -31,7 +30,6 @@ test('a failed draft counts only once its retries are used up', () => {
   assert.equal(readyCount(view([failed(2)])), 0)
   assert.equal(readyCount(view([failed(3)])), 1)
   assert.equal(readyCount(view([failed(4)])), 1)
-  // the cap is the server's, not a number of the page's own
   assert.equal(readyCount({ ...view([failed(2)]), draftMaxTries: 2 }), 1)
 })
 

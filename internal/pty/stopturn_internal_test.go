@@ -14,15 +14,13 @@ import (
 
 var errTurnFakeClosed = errors.New("closed")
 
-// turnFake is a program whose Terminate notes whether its session's write turn was held then.
 type turnFake struct {
-	output    chan []byte
-	closed    chan struct{}
-	closeOnce sync.Once
-	exited    chan struct{}
-	exitOnce  sync.Once
-	gone      atomic.Bool
-	// heldAtTerminate is set by Terminate: whether held said the turn was taken.
+	output          chan []byte
+	closed          chan struct{}
+	closeOnce       sync.Once
+	exited          chan struct{}
+	exitOnce        sync.Once
+	gone            atomic.Bool
 	held            func() bool
 	terminates      atomic.Int32
 	heldAtTerminate atomic.Bool
@@ -80,10 +78,8 @@ func (f *turnFake) Close() error {
 	return nil
 }
 
-// terminatedExit is the exit code the fake reports.
 const terminatedExit = 143
 
-// turnHost is a host of one turnFake session, and the session.
 func turnHost(t *testing.T) (*Host, *turnFake, ID) {
 	t.Helper()
 
@@ -114,8 +110,6 @@ func turnHost(t *testing.T) (*Host, *turnFake, ID) {
 	return host, fake, sessionID
 }
 
-// TestStopIfStillSendsThePoliteStopInsideTheWriteTurn: the polite stop is sent while the write
-// turn is held, so no input can reach the program between the check and the stop.
 func TestStopIfStillSendsThePoliteStopInsideTheWriteTurn(t *testing.T) {
 	t.Parallel()
 
@@ -137,8 +131,6 @@ func TestStopIfStillSendsThePoliteStopInsideTheWriteTurn(t *testing.T) {
 	}
 }
 
-// TestStopIfStillSignalsNoGroupThatIsGone: a group that emptied just before is not signalled in
-// the turn: its number may belong to another program by now.
 func TestStopIfStillSignalsNoGroupThatIsGone(t *testing.T) {
 	t.Parallel()
 
@@ -158,8 +150,6 @@ func TestStopIfStillSignalsNoGroupThatIsGone(t *testing.T) {
 	}
 }
 
-// TestStopIfStillSignalsNoGroupKnownEmpty: a group the host knows emptied is never signalled
-// again, even when its number answers as if taken: a new program may have been given it.
 func TestStopIfStillSignalsNoGroupKnownEmpty(t *testing.T) {
 	t.Parallel()
 
@@ -185,16 +175,11 @@ func TestStopIfStillSignalsNoGroupKnownEmpty(t *testing.T) {
 }
 
 const (
-	// turnWaitLimit bounds how long a test waits for the session's input to settle.
 	turnWaitLimit = 5 * time.Second
-	// stopWait bounds a stop whose answer the test does not look at.
-	stopWait = 200 * time.Millisecond
-	// quietPoll is how often quietMark looks.
-	quietPoll = 10 * time.Millisecond
+	stopWait      = 200 * time.Millisecond
+	quietPoll     = 10 * time.Millisecond
 )
 
-// quietMark is a screen read taken once the session's input has settled, so StopIfStill reaches
-// its check in the turn rather than refusing the read as one other input may have moved.
 func quietMark(t *testing.T, host *Host, sessionID ID) ScreenMark {
 	t.Helper()
 

@@ -15,22 +15,16 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// The cmux ids the environment helper is started with: the real one in its environment, the
-// decoy only in its arguments.
 const (
 	realWorkspace  = "CMUX_WORKSPACE_ID=11111111-1111-1111-1111-111111111111"
 	decoyWorkspace = "CMUX_WORKSPACE_ID=22222222-2222-2222-2222-222222222222"
 	helperSwitch   = "CONN_ENV_HELPER=1"
 )
 
-// readyLine is what the environment helper prints once it runs.
 const readyLine = "ready\n"
 
-// helperReadyTimeout bounds the wait for the environment helper to say it runs.
 const helperReadyTimeout = 10 * time.Second
 
-// TestEnvironmentHelper is not a test: started by TestEnvReadsOnlyTheEnvironment, it says it
-// runs, then waits for a line on its input, so its environment can be read meanwhile.
 func TestEnvironmentHelper(t *testing.T) {
 	t.Parallel()
 
@@ -44,9 +38,6 @@ func TestEnvironmentHelper(t *testing.T) {
 	os.Exit(0)
 }
 
-// Env reads a process's environment, never its arguments: a cmux id written into a command
-// line (a prompt, a ticket's text) is not an entry of it, nor does an empty first argument move
-// where the environment starts.
 func TestEnvReadsOnlyTheEnvironment(t *testing.T) {
 	t.Parallel()
 
@@ -75,8 +66,6 @@ func TestEnvReadsOnlyTheEnvironment(t *testing.T) {
 	}
 }
 
-// startEnvironmentHelper starts the environment helper, its first argument first, its others
-// holding a decoy cmux id, and its environment the real one, and returns its pid.
 func startEnvironmentHelper(t *testing.T, first string) int {
 	t.Helper()
 
@@ -116,9 +105,7 @@ func startEnvironmentHelper(t *testing.T, first string) int {
 	return helper.Process.Pid
 }
 
-// waitForReady waits for the helper's ready line. Start returns once the helper's program is
-// loaded, but on Linux its environment is readable only a moment later; a helper that has
-// printed has started running, so its environment is in place.
+// On Linux a helper's environment is readable only a moment after Start returns.
 func waitForReady(t *testing.T, output io.Reader) {
 	t.Helper()
 
@@ -139,8 +126,6 @@ func waitForReady(t *testing.T, output io.Reader) {
 	}
 }
 
-// procArgs is a kern.procargs2 record: the argument count, the path padded to the kernel's
-// alignment, the arguments, then the environment.
 func procArgs(path string, arguments, environment []string) []byte {
 	var count uint32
 	for range arguments {
@@ -162,7 +147,6 @@ func procArgs(path string, arguments, environment []string) []byte {
 	return append(raw, 0, 0)
 }
 
-// The environment of a kern.procargs2 record is what follows its arguments, entry by entry.
 func TestProcArgsEnvironmentIsWhatFollowsTheArguments(t *testing.T) {
 	t.Parallel()
 
@@ -218,8 +202,6 @@ func TestProcArgsEnvironmentIsWhatFollowsTheArguments(t *testing.T) {
 	}
 }
 
-// A cmux id is an entry of its own name, whole: one written into another entry's value, or
-// with more after it, is not.
 func TestACmuxIDIsAWholeEntry(t *testing.T) {
 	t.Parallel()
 

@@ -13,55 +13,41 @@ import (
 )
 
 const (
-	// maxWait bounds every wait for something that must happen: a Run that does not do it in
-	// this long has hung, and the test fails instead of hanging the binary.
 	maxWait = 10 * time.Second
 
-	// quietWait is how long a test watches for something that must not happen. It only costs
-	// time when the code is right, and a wrong Run shows the event well inside it.
 	quietWait = 100 * time.Millisecond
 
-	// channelSlots is the room in each of the fakes' channels, so Run never waits on a test that
-	// is not looking.
 	channelSlots = 16
 )
 
 var errNoNetwork = errors.New("no network")
 
-// reply is what the fake Fetch answers to one call.
 type reply struct {
 	latest string
 	err    error
 }
 
-// appReply is what the fake AppAttached answers to one call.
 type appReply struct {
 	attached bool
 	err      error
 }
 
-// timer is one wait Run asked After for: how long, and the way to fire it.
 type timer struct {
 	wait time.Duration
 	fire chan<- time.Time
 }
 
-// world is the fake clock, fetch and reporter of one Run. Everything Run does is a value on one
-// of its channels, so a test waits for what it needs and never sleeps for an order.
 type world struct {
-	t       *testing.T
-	replies []reply
-	gate    chan struct{}
-	timers  chan timer
-	started chan struct{}
-	events  chan update.Event
-	asked   chan struct{}
-	// appReplies are AppAttached's answers in order, repeating the last; none means attached.
+	t          *testing.T
+	replies    []reply
+	gate       chan struct{}
+	timers     chan timer
+	started    chan struct{}
+	events     chan update.Event
+	asked      chan struct{}
 	appReplies []appReply
 	appTags    chan string
-	// appHeld, when set, makes AppAttached wait for its context to end, as a request that never
-	// answers does.
-	appHeld bool
+	appHeld    bool
 
 	calls    atomic.Int32
 	appCalls atomic.Int32
@@ -69,8 +55,6 @@ type world struct {
 	peak     atomic.Int32
 }
 
-// newWorld is a world whose Fetch answers replies in order, repeating the last. With gated, each
-// Fetch waits for a value on gate (or its context ending) before it answers.
 func newWorld(t *testing.T, gated bool, replies ...reply) *world {
 	t.Helper()
 
@@ -167,7 +151,6 @@ func (w *world) appAttached(ctx context.Context, tag string) (bool, error) {
 	return answer.attached, answer.err
 }
 
-// ask is what the app does when the menu item is chosen: a send that never blocks.
 func (w *world) ask() {
 	select {
 	case w.asked <- struct{}{}:
@@ -175,33 +158,28 @@ func (w *world) ask() {
 	}
 }
 
-// release lets one blocked Fetch answer.
 func (w *world) release() {
 	w.gate <- struct{}{}
 }
 
-// nextTimer is the next wait Run asked for.
 func (w *world) nextTimer() timer {
 	w.t.Helper()
 
 	return receive(w.t, w.timers, "a wait from After")
 }
 
-// nextEvent is the next thing Run reported.
 func (w *world) nextEvent() update.Event {
 	w.t.Helper()
 
 	return receive(w.t, w.events, "a report")
 }
 
-// awaitFetch returns once a Fetch has started.
 func (w *world) awaitFetch() {
 	w.t.Helper()
 
 	receive(w.t, w.started, "a Fetch to start")
 }
 
-// receive is the next value on channel, or a failed test when none comes within maxWait.
 func receive[T any](t *testing.T, channel <-chan T, what string) T {
 	t.Helper()
 
@@ -217,15 +195,12 @@ func receive[T any](t *testing.T, channel <-chan T, what string) T {
 	}
 }
 
-// running is a Run in a goroutine that a test can stop and know has returned.
 type running struct {
 	t      *testing.T
 	cancel context.CancelFunc
 	done   chan struct{}
 }
 
-// start runs update.Run on deps. The context also ends with the test, so a failed test leaves no
-// goroutine behind.
 func start(t *testing.T, deps update.Deps) *running {
 	t.Helper()
 
@@ -243,7 +218,6 @@ func start(t *testing.T, deps update.Deps) *running {
 	return run
 }
 
-// stop ends the context and fails the test when Run has not returned within maxWait.
 func (r *running) stop() {
 	r.t.Helper()
 
@@ -256,7 +230,6 @@ func (r *running) stop() {
 	}
 }
 
-// checkEvent compares the parts of an event a test cares about, one fact per check.
 func checkEvent(t *testing.T, got, want update.Event) {
 	t.Helper()
 
@@ -584,7 +557,6 @@ func TestRunAsksMadeDuringACheckMakeOneMoreFetch(t *testing.T) {
 
 	world.awaitFetch()
 
-	// The app sends without blocking into a buffer of one, so of these asks one is kept.
 	world.ask()
 	world.ask()
 

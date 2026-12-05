@@ -39,7 +39,6 @@ func appendFile(t *testing.T, name, text string) {
 	}
 }
 
-// numbered is count lines of {"n": i, ...extra(i)}, each ending in a newline.
 func numbered(count int, extra func(index int) string) string {
 	var builder strings.Builder
 
@@ -50,7 +49,6 @@ func numbered(count int, extra func(index int) string) string {
 	return builder.String()
 }
 
-// drain reads in budgets of maxBytes until the tail is at its end.
 func drain(t *testing.T, tail *transcript.Tail, maxBytes int64) ([]any, int) {
 	t.Helper()
 
@@ -153,7 +151,6 @@ func TestAFileDeletedMidReplayEndsTheLoop(t *testing.T) {
 		t.Error("read every line of a deleted file")
 	}
 
-	// A file that comes back is read again (shorter than the offset, so it restarts).
 	writeFile(t, name, `{"back":1}`+"\n")
 
 	if len(tail.ReadAll()) < 1 {

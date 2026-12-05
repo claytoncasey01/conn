@@ -13,8 +13,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/myprs"
 )
 
-// cGhFake is one fake gh for the list, the login and the ask: what the ask posts is what the
-// next list shows, by the same login.
 type cGhFake struct {
 	mu       sync.Mutex
 	world    *World
@@ -107,7 +105,6 @@ func TestCOwnGreptileAskIsNotTheLastComment(t *testing.T) {
 		tick(myPrs)
 	}
 
-	// The round's session never showed up: it is over, and its push is asked for.
 	poll(6 * cMinuteMs)
 	fake.mu.Lock()
 	cSame(t, "posted", len(fake.posted), 1)

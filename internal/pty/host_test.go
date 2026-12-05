@@ -15,10 +15,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// errSpawnFailed is a spawner that cannot start the program.
 var errSpawnFailed = errors.New("no such program")
 
-// testGrace is a stop grace short enough for a test to wait it out.
 const testGrace = 200 * time.Millisecond
 
 func TestDefaultLimitsAreTheDesignedOnes(t *testing.T) {
@@ -193,7 +191,6 @@ func TestStartChecksTheSpec(t *testing.T) {
 	}
 }
 
-// variables is count distinct environment entries, none of them TERM.
 func variables(count int) []string {
 	entries := make([]string, 0, count)
 	for index := range count {
@@ -203,7 +200,6 @@ func variables(count int) []string {
 	return entries
 }
 
-// The limit bounds the environment the program gets, TERM and COLORTERM included.
 func TestStartAcceptsAnEnvironmentAtTheLimit(t *testing.T) {
 	t.Parallel()
 
@@ -299,8 +295,6 @@ func TestIDsAreRandomAndLongEnough(t *testing.T) {
 	}
 }
 
-// ParseID takes only the shape the host makes, so a client's text that is anything else is
-// refused before any session is looked up.
 func TestParseIDRefusesEverythingElse(t *testing.T) {
 	t.Parallel()
 
@@ -393,7 +387,6 @@ func TestAViewerSeesTheReplayThenLiveOutput(t *testing.T) {
 	}
 }
 
-// subscribeAfter subscribes to sessionID once its scrollback holds want.
 func subscribeAfter(t *testing.T, host *pty.Host, sessionID pty.ID, want []byte) pty.Viewer {
 	t.Helper()
 
@@ -442,7 +435,6 @@ func TestASlowViewerIsDroppedAndTheReaderGoesOn(t *testing.T) {
 	}
 	defer fast.Close()
 
-	// Twice the queue, in the largest chunks a read makes.
 	chunk := bytes.Repeat([]byte{'x'}, pty.ReadBufferBytes)
 	total := 2 * pty.MaxViewerQueueBytes
 
@@ -467,8 +459,6 @@ func TestASlowViewerIsDroppedAndTheReaderGoesOn(t *testing.T) {
 	}
 }
 
-// A viewer's queue is counted in bytes: many small writes, like a burst of echoed keystrokes,
-// do not fill it.
 func TestABurstOfSmallOutputKeepsAViewer(t *testing.T) {
 	t.Parallel()
 
@@ -503,7 +493,6 @@ func TestABurstOfSmallOutputKeepsAViewer(t *testing.T) {
 	}
 }
 
-// receiveBytes reads output until it has count bytes.
 func receiveBytes(t *testing.T, output <-chan []byte, count int) []byte {
 	t.Helper()
 
@@ -613,7 +602,6 @@ func TestWriteReachesTheProgram(t *testing.T) {
 	}
 }
 
-// Writes to one session take turns, and one that cannot get its turn in time gives up.
 func TestWritesToASessionTakeTurns(t *testing.T) {
 	t.Parallel()
 
@@ -657,7 +645,6 @@ func TestWritesToASessionTakeTurns(t *testing.T) {
 	_ = host.StopAll(context.WithoutCancel(t.Context()))
 }
 
-// waitWriting waits until a Write is inside the program.
 func waitWriting(t *testing.T, process *fakeProcess) {
 	t.Helper()
 
@@ -882,9 +869,6 @@ func TestEndedSessionsAreBounded(t *testing.T) {
 	}
 }
 
-// A replay starts with the modes the program's screen is in, so a viewer that joins after the
-// sequences that set them have left the scrollback still has them: a paste stays bracketed, the
-// mouse and the cursor keys stay as the program asked.
 func TestAReplayStartsWithTheModesTheProgramSet(t *testing.T) {
 	t.Parallel()
 
@@ -898,7 +882,6 @@ func TestAReplayStartsWithTheModesTheProgramSet(t *testing.T) {
 	process := spawner.last(t)
 	process.feed(t, []byte("\x1b[?2004h\x1b[?1h\x1b[?1003;1006h"))
 
-	// Enough plain output that the mode switches leave the scrollback.
 	maxScrollbackBytes := pty.DefaultLimits().MaxScrollbackBytes
 
 	var everything []byte
@@ -915,7 +898,6 @@ func TestAReplayStartsWithTheModesTheProgramSet(t *testing.T) {
 	viewer := subscribeAfter(t, host, sessionID, want)
 	viewer.Close()
 
-	// Once the program has turned them off, a replay holds no modes: exactly the newest output.
 	const off = "\x1b[?2004l\x1b[?1l\x1b[?1003l\x1b[?1006l"
 	process.feed(t, []byte(off))
 	process.finish(0)
@@ -934,9 +916,6 @@ func TestAReplayStartsWithTheModesTheProgramSet(t *testing.T) {
 	}
 }
 
-// An editor opened inside the replay's window (the switch to the alternate screen is still in
-// it) gets no switch in front of the replay: the replay switches itself, so the main screen's
-// output before it stays on the main screen, there when the editor exits.
 func TestAReplayDoesNotRepeatAnAlternateSwitchItHolds(t *testing.T) {
 	t.Parallel()
 
@@ -955,8 +934,6 @@ func TestAReplayDoesNotRepeatAnAlternateSwitchItHolds(t *testing.T) {
 	viewer.Close()
 }
 
-// An editor whose switch to the alternate screen has left the window gets the switch in front,
-// so the replay is drawn on the alternate screen, as the program draws it.
 func TestAReplayStartsOnTheAlternateScreenWhenItsSwitchHasLeft(t *testing.T) {
 	t.Parallel()
 
@@ -985,7 +962,6 @@ func TestAReplayStartsOnTheAlternateScreenWhenItsSwitchHasLeft(t *testing.T) {
 	viewer.Close()
 }
 
-// An ended session's replay starts with its modes too.
 func TestAnEndedSessionsReplayStartsWithItsModes(t *testing.T) {
 	t.Parallel()
 

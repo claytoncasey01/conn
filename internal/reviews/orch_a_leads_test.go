@@ -6,8 +6,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// At most 30 leads are read per scan, the oldest first; the rest wait for the next scan,
-// and a lead whose read failed waits too.
 func TestAtMostThirtyLeadsReadPerScan(t *testing.T) {
 	t.Parallel()
 
@@ -21,7 +19,6 @@ func TestAtMostThirtyLeadsReadPerScan(t *testing.T) {
 		posts = append(posts, aPost(number, reviews.MsTS(aMinutes(-60)+float64(index)*1000)))
 	}
 
-	// The DM scan is off: its own read would take the next 30.
 	tab, fakes := setup(t, setupOpts{
 		open: open, settings: aSettingsOf(settingsOpts{dms: new(false)}),
 	})
@@ -39,7 +36,6 @@ func TestAtMostThirtyLeadsReadPerScan(t *testing.T) {
 		reviews.LoadFile(fakes.file).Found.Len(), 6)
 	aEqual(t, "rows", len(view(t, tab).Rows), 1+reviews.FetchPerScan-1)
 
-	// The next scan reads the rest (no new post needed).
 	fakes.with(func(fakes *world) {
 		clear(fakes.readFails)
 		fakes.scanResult = aEmptyScan
@@ -51,8 +47,6 @@ func TestAtMostThirtyLeadsReadPerScan(t *testing.T) {
 	aEqual(t, "leads after", reviews.LoadFile(fakes.file).Found.Len(), 0)
 }
 
-// A lead about a repo that is not allowed is never read, and a lead waits while GitHub
-// cannot be read.
 func TestLeadOfDisallowedRepoIsNotRead(t *testing.T) {
 	t.Parallel()
 
@@ -66,8 +60,6 @@ func TestLeadOfDisallowedRepoIsNotRead(t *testing.T) {
 	})
 	aOnce(tab)
 	tab.Tick()
-	// The DM scan of the same tick finishes while the channel scan's read of its lead
-	// is out (so it does not read the lead again): the read is held until the DM scan is done.
 	held.reached(t)
 	aWaitRecord(t, fakes, "Slack DMs")
 	tab.Snapshot()
@@ -76,7 +68,6 @@ func TestLeadOfDisallowedRepoIsNotRead(t *testing.T) {
 	aEqual(t, "leads", reviews.LoadFile(fakes.file).Found.Keys(), []string{keyOf(8)})
 	aEqual(t, "rows", aNumbers(view(t, tab).Rows), []int64{7})
 
-	// The repo leaves the list: the lead is kept, not read.
 	fakes.setSettings(settingsOf(settingsOpts{allow: []string{"jane/*"}}))
 	fakes.advance(10 * minuteMs)
 	aRefresh(t, tab)
@@ -86,12 +77,10 @@ func TestLeadOfDisallowedRepoIsNotRead(t *testing.T) {
 	aEqual(t, "leads after", reviews.LoadFile(fakes.file).Found.Keys(), []string{keyOf(8)})
 }
 
-// aReadFrom forces a scan of PR 7 a minute on, and answers where it read #code-review from.
 func aReadFrom(t *testing.T, tab *reviews.Reviews, fakes *world) string {
 	t.Helper()
 
 	fakes.advance(minuteMs)
-	// An unmatched PR with a scan due now.
 	tab.WithFile(func(file *reviews.File) {
 		entry, _ := file.PRs.Get(keyOf(7))
 		entry.Scan = reviews.Scan{Tries: 0, LastAt: 0}
@@ -104,7 +93,6 @@ func aReadFrom(t *testing.T, tab *reviews.Reviews, fakes *world) string {
 	return aSince(scans[len(scans)-1], aCodeReview)
 }
 
-// aSetCursor sets #code-review's cursor ("" deletes it).
 func aSetCursor(tab *reviews.Reviews, cursor string) {
 	tab.WithFile(func(file *reviews.File) {
 		if cursor == "" {
@@ -117,7 +105,6 @@ func aSetCursor(tab *reviews.Reviews, cursor string) {
 	})
 }
 
-// aSetFirstSeen sets when PR 7 was first seen.
 func aSetFirstSeen(tab *reviews.Reviews, at float64) {
 	tab.WithFile(func(file *reviews.File) {
 		entry, _ := file.PRs.Get(keyOf(7))
@@ -127,7 +114,6 @@ func aSetFirstSeen(tab *reviews.Reviews, at float64) {
 
 const aWindowMs = 2 * 24 * 60 * minuteMs
 
-// A scan never reads later than the cursor, and never earlier than the first-scan window.
 func TestScanReadsFromCursorWithinWindow(t *testing.T) {
 	t.Parallel()
 
@@ -136,11 +122,9 @@ func TestScanReadsFromCursorWithinWindow(t *testing.T) {
 	tickAndSettle(tab)
 	fakes.with(func(fakes *world) { fakes.clients = true })
 
-	// An old cursor and a PR first seen just now: 15 minutes before the cursor.
 	aSetCursor(tab, reviews.MsTS(aMinutes(-60)))
 	aEqual(t, "old cursor", aReadFrom(t, tab, fakes), reviews.MsTS(aMinutes(-75)))
 
-	// A cursor from 5 minutes ago, a PR first seen 3 minutes ago: 15 minutes before the cursor.
 	readAt := fakes.clock() + minuteMs
 	aSetCursor(tab, reviews.MsTS(readAt-5*minuteMs))
 	aSetFirstSeen(tab, readAt-3*minuteMs)
@@ -150,11 +134,9 @@ func TestScanReadsFromCursorWithinWindow(t *testing.T) {
 	aScanWindowSteps(t, tab, fakes)
 }
 
-// aScanWindowSteps are the window steps of TestScanReadsFromCursorWithinWindow.
 func aScanWindowSteps(t *testing.T, tab *reviews.Reviews, fakes *world) {
 	t.Helper()
 
-	// A recent cursor and a PR first seen long ago: not before the window (2 days).
 	aSetCursor(tab, reviews.MsTS(worldT0))
 	aSetFirstSeen(tab, worldT0-5*24*60*minuteMs)
 
@@ -166,16 +148,13 @@ func aScanWindowSteps(t *testing.T, tab *reviews.Reviews, fakes *world) {
 		t.Errorf("the window %v is not before the cursor", floor)
 	}
 
-	// A cursor older than the window reads the window, not from the old cursor.
 	aSetCursor(tab, reviews.MsTS(worldT0-10*24*60*minuteMs))
 	got = aReadFrom(t, tab, fakes)
 	aEqual(t, "old cursor past the window", got, reviews.MsTS(fakes.clock()-aWindowMs))
 
-	// No cursor yet: the first-scan window, as before.
 	aSetCursor(tab, "")
 	aEqual(t, "no cursor", aReadFrom(t, tab, fakes), "<nil>")
 
-	// A scan with no unmatched PR (threads only) reads from the cursor itself.
 	aSetCursor(tab, reviews.MsTS(worldT0))
 	tab.WithFile(func(file *reviews.File) {
 		entry, _ := file.PRs.Get(keyOf(7))

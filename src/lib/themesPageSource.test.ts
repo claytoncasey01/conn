@@ -1,6 +1,3 @@
-// The tests run without a browser, so the Themes page is not mounted here. Its decisions are pure (theme/galleryModel.ts,
-// theme/galleryView.ts); these checks pin, as text, what the markup must keep: a sandboxed preview, the lines the gallery owes
-// the person, a confirmation before an uninstall, and no hard-coded color.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -17,12 +14,10 @@ test('every preview iframe is sandboxed with nothing granted, carries the csp, a
     assert.match(tag, /csp=\{previewAttrs\.csp\}/)
     assert.match(tag, /srcdoc=\{previewDoc\(/)
     assert.match(tag, /title="Preview of \{c\.name\}"/)
-    // nothing inside a preview takes focus, so the frame is not a stop between card buttons
     assert.match(tag, /tabindex="-1"/)
     assert.ok(Number(/\bheight="(\d+)"/.exec(tag)?.[1]) >= 250, tag)
   }
   assert.match(page, /\.pv \{[^}]*height: 25\d+px/)
-  // nothing is ever granted to a frame: no sandbox token and no permission-policy attribute anywhere in the file
   assert.doesNotMatch(page, /allow-/)
   assert.doesNotMatch(page, /\ballow=/)
   assert.doesNotMatch(page, /sandbox="[^"]/)
@@ -48,7 +43,6 @@ test('the page is titled, and its card names sit one level under the title', () 
   assert.match(markup, /<h1>Themes<\/h1>/)
   assert.doesNotMatch(markup, /<h3/)
   assert.equal(markup.match(/<h2 data-content>/g)?.length, 2)
-  // the app's own .card and .seg are global (Neon lifts a .card on hover): this page's tiles and filters use other names
   assert.doesNotMatch(page, /class="(card|seg)\b|\.(card|seg)\b/)
 })
 
@@ -74,7 +68,6 @@ test('the page has a search box and the three filters, All, Installed and Commun
   assert.match(page, /\{ id: 'installed', label: 'Installed' \}/)
   assert.match(page, /\{ id: 'community', label: 'Community' \}/)
   assert.match(markup, /aria-pressed=\{filter === f\.id\}/)
-  // the search box is named for a screen reader
   assert.match(markup, /<span class="sr">Search themes<\/span>/)
 })
 
@@ -87,10 +80,8 @@ test('offline, rate-limited and off show the notice, and an install shows what i
   assert.match(markup, /\{#if why\}[\s\S]*?\{why\.text\}[\s\S]*?\{why\.reason\}/)
   assert.match(markup, /'Installing…'/)
   assert.match(markup, /aria-disabled=\{working\[k\]\}/)
-  // the broken card's Update and the normal card's say the same thing while they work
   assert.equal(markup.match(/'Updating…'/g)?.length, 2)
   assert.doesNotMatch(markup, /working\[k\] \? 'Installing…' : 'Update'/)
-  // an error from the API stays on its card
   assert.match(markup, /\{#if failures\[k\]\}<p class="err" role="alert"/)
 })
 
@@ -103,18 +94,15 @@ test('an uninstall asks first, through the app\'s own confirm step, and reads th
     assert.match(u, /confirmLabel="Uninstall"/)
     assert.match(u, /run=\{\(\) => uninstall\(c\)\}/)
   }
-  // no browser dialog, and no direct call that skips the confirm
   assert.doesNotMatch(page, /\bconfirm\(/)
   assert.equal(page.match(/uninstallTheme\(/g)?.length, 1)
   assert.match(page, /const r = await uninstallTheme\(c\.id\)\s*if \(r\.ok\) \{\s*await refreshThemes\(\)/)
-  // install reads them again too, so the card turns into Installed
   assert.match(page, /const r = await installTheme\(c\.id\)[\s\S]*?await refreshThemes\(\)/)
 })
 
 test('the page paints from tokens only, and every control has the keyboard focus ring and a 44px target', () => {
   assert.doesNotMatch(page, /(?<![\w&])#[0-9a-fA-F]{3,8}(?![\w-])|\b(?:rgba?|hsla?)\(|\boklch\(\s*[.\d]/)
-  assert.equal(page.match(/min-height: 44px/g)?.length, 4) // the search box, a filter, the Check again button, and .btn
-  // the global ring (app.css) covers button, a and input; nothing here removes it
+  assert.equal(page.match(/min-height: 44px/g)?.length, 4)
   assert.doesNotMatch(page, /outline:\s*(none|0)/)
   assert.match(page, /@media \(prefers-reduced-motion: no-preference\)/)
   assert.match(page, /@media \(max-width: 600px\)/)
@@ -131,7 +119,6 @@ test('a busy or idle button keeps keyboard focus: aria-disabled and a guard, nev
   assert.doesNotMatch(page, /:disabled/)
   assert.match(markup, /<button type="button" class="btn" class:primary=\{!current\} aria-disabled=\{current\} onclick=\{\(\) => !current && use\(c\)\}>\{current \? 'In use' : 'Use'\}<\/button>/)
   assert.match(page, /\.btn\[aria-disabled='true'\] \{[^}]*opacity/)
-  // each handler ignores a press while it is busy
   assert.match(page, /async function check\(\) \{\s*if \(checking\) return/)
   assert.match(page, /if \(working\[k\]\) return/)
 })
@@ -140,8 +127,6 @@ test('long text wraps instead of being clipped or widening a card: the by-line, 
   const style = page.slice(page.indexOf('<style>'))
   const rule = (selector: string) => new RegExp(`(?:^|\\n)  ${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(style)?.[1] ?? ''
   for (const sel of ['.desc', '.flag', '.reason', 'h2']) assert.match(rule(sel), /overflow-wrap: anywhere/, sel)
-  // .ver, .by and .meta share one rule
   assert.match(style, /\.ver,\n  \.by,\n  \.meta \{[^}]*overflow-wrap: anywhere/)
-  // a flex child may shrink below its content
   assert.match(rule('.head > *'), /min-width: 0/)
 })

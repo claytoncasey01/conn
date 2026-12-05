@@ -27,15 +27,10 @@ const CheckUsage = "usage: conn theme check [<id> | <path to a theme folder>]...
 	"(as conn theme index and the gallery install judge it: theme.json alone, no theme.css)"
 
 var (
-	// modeLine is a contrast line ("dark (Green): tx on ..."), which already reads as a field.
-	modeLine = regexp.MustCompile(`^(?:light|dark)\b`)
-	// fieldStart is the field a problem starts with, which gets a colon after it.
+	modeLine   = regexp.MustCompile(`^(?:light|dark)\b`)
 	fieldStart = regexp.MustCompile(`^((?:accent variant "[^"]*" )?[A-Za-z][\w.\[\]-]*) `)
 )
 
-// field makes "tokens.dark.tx contains ..." and "id must be ..." read as "tokens.dark.tx:
-// contains ...", the shape of the other lines. A contrast line and one that already has its
-// colon are left alone.
 func field(problem string) string {
 	if modeLine.MatchString(problem) {
 		return problem
@@ -44,7 +39,6 @@ func field(problem string) string {
 	return fieldStart.ReplaceAllString(problem, "$1: ")
 }
 
-// target is one folder to check: its shelf and name, and the source it is judged as.
 type target struct {
 	shelf   themes.Shelf
 	name    string
@@ -52,14 +46,12 @@ type target struct {
 	problem string
 }
 
-// verdict is a folder's problems (empty when it passed) and notes.
 type verdict struct {
 	problems []string
 	notes    []string
 }
 
-// Check runs `conn theme check` and returns the exit code. Problems go to Err, passes and notes
-// to Out.
+// Check runs `conn theme check` and returns the exit code.
 func Check(args []string, streams IO) int {
 	flags, names := split(args)
 
@@ -102,7 +94,6 @@ func Check(args []string, streams IO) int {
 	return ExitOK
 }
 
-// split parts the arguments into flags and names.
 func split(args []string) ([]string, []string) {
 	var flags, names []string
 
@@ -117,7 +108,6 @@ func split(args []string) ([]string, []string) {
 	return flags, names
 }
 
-// usage answers --help and bad usage; done is false when the check should run.
 func usage(flags, names []string, streams IO) (int, bool) {
 	help := func(flag string) bool { return slices.Contains([]string{"-h", "--help"}, flag) }
 	if slices.ContainsFunc(flags, help) {
@@ -156,7 +146,6 @@ func usage(flags, names []string, streams IO) (int, bool) {
 	return ExitOK, false
 }
 
-// targets are the folders the arguments name: every built-in with none, else each path or id.
 func targets(names []string, streams IO, base themes.Base) []target {
 	found := []target{}
 
@@ -181,9 +170,6 @@ func targets(names []string, streams IO, base themes.Base) []target {
 	return found
 }
 
-// targetOf is the folder an argument names: a path is anything with a separator, or a name that
-// is already a folder (or a link, which is then refused) here; an id is looked up in the
-// built-ins first, then the user's folder.
 func targetOf(name string, streams IO) target {
 	if strings.Contains(name, "/") {
 		return pathTarget(name, streams)
@@ -229,8 +215,6 @@ func pathTarget(name string, streams IO) target {
 	return target{shelf: themes.Disk(filepath.Dir(dir)), name: filepath.Base(dir), source: source}
 }
 
-// folderLike is whether a folder, or a link (refused later rather than passed over as "no such
-// folder"), is at path.
 func folderLike(path string) bool {
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -267,7 +251,6 @@ func judge(each target, base themes.Base, strict bool) verdict {
 	return judgeFolder(each, base)
 }
 
-// judgeFolder is the server's judgment of a theme folder, for one named by hand.
 func judgeFolder(each target, base themes.Base) verdict {
 	shelf, name := each.shelf, each.name
 
@@ -311,8 +294,6 @@ func judgeFolder(each target, base themes.Base) verdict {
 	return judgeStyle(judged, each, gallery)
 }
 
-// judgeStyle adds what theme.css says: the server never serves a gallery theme's stylesheet, so
-// one beside a .source.json is a mistake; a user theme's is applied only after the user agrees.
 func judgeStyle(judged verdict, each target, gallery bool) verdict {
 	if gallery {
 		if each.shelf.Exists(each.name, themes.StyleFile) {

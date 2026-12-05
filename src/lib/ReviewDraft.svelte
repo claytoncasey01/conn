@@ -4,19 +4,16 @@
   import { postReview } from './reviewsApi.ts'
   import type { ReviewDraft } from './types.ts'
 
-  // The summary, the findings and every problem came from the model's file and the PR: they are only ever shown as plain text (never as markup), and each sits in a data-content element so a theme's case does not rewrite it.
+  // Model and PR text is shown only as plain text, never as markup.
   let { rowKey, draft, greyed }: {
-    /** `owner/repo#number`: what POST /api/reviews/post names the PR by */
     rowKey: string
     draft: ReviewDraft
-    /** Why the draft cannot be posted any more (the PR has ended), or null */
     greyed: string | null
   } = $props()
 
   const uid = $props.id()
   const kind = $derived(draftKind(draft))
 
-  // null is "not touched yet": everything ticked, and Claude's verdict. The row keys this panel by the file, so a new write starts over.
   let tickedPick = $state<number[] | null>(null)
   let verdictPick = $state<Verdict | null>(null)
   const ticked = $derived(tickedPick ?? allTicked(draft))

@@ -14,27 +14,19 @@ import (
 )
 
 const (
-	// temporaryPattern names the file a write goes to before it takes the record's place.
-	temporaryPattern = ".hosted-*.json"
-	// fileMode is the record's mode, as CreateTemp makes it: its owner's alone.
-	fileMode os.FileMode = 0o600
+	temporaryPattern             = ".hosted-*.json"
+	fileMode         os.FileMode = 0o600
 	// RefusedSuffix names, after FileName, where a record file Read refused is set aside.
-	RefusedSuffix = ".refused"
-	// maxFolderEntries bounds the entries of the data folder RemoveTemporaries looks at: far
-	// more than Conn keeps there.
+	RefusedSuffix    = ".refused"
 	maxFolderEntries = 1024
 )
 
-// file is the record file's shape.
 type file struct {
 	Version  int      `json:"version"`
 	Sessions []Record `json:"sessions"`
 }
 
-// Write replaces the record in dir with records, atomically: the old file is whole until the
-// rename, a failed write leaves it and no temporary file behind, and the new file is readable by
-// its owner only from its first byte. A link at the record's name is replaced, never followed.
-// A record that CheckRecord refuses, or more than MaxRecords, is an error and nothing is written.
+// Write replaces the record in dir with records, atomically.
 func Write(dir string, records []Record) error {
 	err := checkAll(records)
 	if err != nil {
@@ -53,8 +45,7 @@ func Write(dir string, records []Record) error {
 
 	text = append(text, '\n')
 
-	// What Read would refuse is not written: JSON writes some bytes longer than they are (an
-	// escaped "&", a byte that is not UTF-8), so a record in bounds can read back out of them.
+	// JSON writes some bytes longer than they are, so a record in bounds can read back out of them.
 	err = readsBack(text)
 	if err != nil {
 		return fmt.Errorf("writing the hosted sessions: %w", err)
@@ -74,7 +65,7 @@ func Write(dir string, records []Record) error {
 		return fmt.Errorf("writing the hosted sessions: replacing %s: %w", path, renameCause(err))
 	}
 
-	// The rename is atomic; flushing the folder makes it last through a power loss too.
+	// Flushing the folder makes the rename last through a power loss.
 	err = syncFolder(dir)
 	if err != nil {
 		return fmt.Errorf("writing the hosted sessions: %w", err)
@@ -83,7 +74,6 @@ func Write(dir string, records []Record) error {
 	return nil
 }
 
-// syncFolder flushes dir's entries to the disk.
 func syncFolder(dir string) error {
 	folder, err := os.Open(dir)
 	if err != nil {
@@ -101,9 +91,7 @@ func syncFolder(dir string) error {
 	return nil
 }
 
-// SetAside moves a record file Read refused out of the way, to FileName+RefusedSuffix (in place
-// of one set aside before), so the record written next does not destroy it: a regular file, or
-// a link as it is (never followed). Nothing else at the name is moved, and no file is no error.
+// SetAside moves a record file Read refused out of the way, so the next record does not destroy it.
 func SetAside(dir string) error {
 	path := filepath.Join(dir, FileName)
 
@@ -128,7 +116,6 @@ func SetAside(dir string) error {
 	return nil
 }
 
-// settable is whether a file of mode is set aside: a regular file or a link.
 func settable(mode os.FileMode) bool {
 	if mode.IsRegular() {
 		return true
@@ -137,9 +124,7 @@ func settable(mode os.FileMode) bool {
 	return mode&os.ModeSymlink != 0
 }
 
-// RemoveTemporaries removes the temporary files of writes a crash cut short from dir: regular
-// files named as Write names them, among the first maxFolderEntries entries. Only the Conn
-// holding the data folder calls it, so no write of its own is under way.
+// RemoveTemporaries removes the temporary files of writes a crash cut short from dir.
 func RemoveTemporaries(dir string) error {
 	folder, err := os.Open(dir)
 	if err != nil {
@@ -173,7 +158,6 @@ func RemoveTemporaries(dir string) error {
 	return nil
 }
 
-// isTemporary is whether entry is a regular file named as Write names its temporary files.
 func isTemporary(entry os.DirEntry) bool {
 	if !entry.Type().IsRegular() {
 		return false
@@ -187,9 +171,6 @@ func isTemporary(entry os.DirEntry) bool {
 	return matched
 }
 
-// checkWritable is every problem with record, as CheckRecord says them, or as the record reads
-// back once Write has written it: JSON writes some bytes longer than they are. A record written
-// in more than maxRecordBytes bytes is refused, so the records of a full host always fit.
 func checkWritable(record Record) error {
 	err := CheckRecord(record)
 	if err != nil {
@@ -201,7 +182,6 @@ func checkWritable(record Record) error {
 		return fmt.Errorf("%w: %w", ErrBadRecord, err)
 	}
 
-	// Each record within its bound is what keeps MaxRecords of them within the file's.
 	if len(written) > maxRecordBytes {
 		return fmt.Errorf("%w: it is written in %d bytes, more than %d", ErrBadRecord,
 			len(written), maxRecordBytes)
@@ -215,8 +195,6 @@ func checkWritable(record Record) error {
 	return readsBack(append(text, '\n'))
 }
 
-// readsBack is nil when Read reads text: no larger than a record file is, and parsed back into
-// records it would write as text again.
 func readsBack(text []byte) error {
 	if int64(len(text)) > maxFileBytes() {
 		return fmt.Errorf("%w: it would be more than %d bytes", ErrBadFile, maxFileBytes())
@@ -230,8 +208,6 @@ func readsBack(text []byte) error {
 	return nil
 }
 
-// renameCause is why a rename failed, without the paths: the temporary file's name is new at
-// each try, so the same failure reads the same.
 func renameCause(err error) error {
 	linkErr, isLink := errors.AsType[*os.LinkError](err)
 	if isLink {
@@ -241,7 +217,6 @@ func renameCause(err error) error {
 	return err
 }
 
-// checkAll is every problem with records: too many, and each record's own.
 func checkAll(records []Record) error {
 	problems := []error{}
 
@@ -257,8 +232,6 @@ func checkAll(records []Record) error {
 	return errors.Join(problems...)
 }
 
-// writeTemporary writes text to a new file in dir, made with no other file in its place
-// (CreateTemp's O_EXCL) and mode 0600, flushed to the disk, and returns its path.
 func writeTemporary(dir string, text []byte) (string, error) {
 	temporary, err := os.CreateTemp(dir, temporaryPattern)
 	if err != nil {
@@ -284,18 +257,11 @@ func writeTemporary(dir string, text []byte) (string, error) {
 	return path, nil
 }
 
-// Read is the record in dir: none when there is no file. The file is opened with no link
-// followed and without waiting (a fifo at its name opens and is refused), and is read only when
-// it is a regular file of the person running Conn, of mode 0600, at most maxFileBytes bytes,
-// with at most MaxRecords records, each of which CheckRecord passes, and exactly the bytes Write
-// writes for them (an unknown field, such as a command line, a key in another case or a key
-// twice refuses the file). A file that is not is ErrBadFile, or every record's problems, and no
-// record of it is returned: Conn never writes such a file, so nothing in it is trusted.
+// Read is the record in dir: none when there is no file.
 func Read(dir string) ([]Record, error) {
 	return readAs(dir, os.Getuid())
 }
 
-// readAs is Read for the person whose user id is uid.
 func readAs(dir string, uid int) ([]Record, error) {
 	path := filepath.Join(dir, FileName)
 
@@ -323,7 +289,6 @@ func readAs(dir string, uid int) ([]Record, error) {
 	return records, nil
 }
 
-// openNoFollow opens path for reading with no link followed and without blocking on a fifo.
 func openNoFollow(path string) (*os.File, error) {
 	descriptor, err := unix.Open(path,
 		unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
@@ -340,8 +305,6 @@ func openNoFollow(path string) (*os.File, error) {
 	return os.NewFile(uintptr(descriptor), path), nil
 }
 
-// readOwnFile is the text of opened when it is a regular file the user uid owns, readable and
-// writable by it alone (fileMode), of at most maxFileBytes bytes.
 func readOwnFile(opened *os.File, uid int) ([]byte, error) {
 	info, err := opened.Stat()
 	if err != nil {
@@ -378,7 +341,6 @@ func readOwnFile(opened *os.File, uid int) ([]byte, error) {
 	return text, nil
 }
 
-// parse is the records in text, which must be exactly the bytes Write writes for them.
 func parse(text []byte) ([]Record, error) {
 	decoder := json.NewDecoder(bytes.NewReader(text))
 	decoder.DisallowUnknownFields()
@@ -407,8 +369,7 @@ func parse(text []byte) ([]Record, error) {
 		return nil, err
 	}
 
-	// encoding/json matches keys whatever their case and lets the last of two win: only the
-	// bytes Write would write for these records are its shape.
+	// encoding/json matches keys in any case and lets the last of two win: only Write's bytes pass.
 	written, err := json.Marshal(parsed)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrBadFile, err)

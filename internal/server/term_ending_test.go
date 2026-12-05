@@ -17,11 +17,8 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// sessionShape is an id of the host's shape, for a scripted host that holds any.
 const sessionShape = "0123456789abcdef0123456789abcdef"
 
-// Typing while the program exits (the person types /exit, Enter, then moves the mouse) still
-// ends the terminal with the exit and a normal close, never as a failure.
 func TestTypingWhileTheProgramExitsEndsWithTheExit(t *testing.T) {
 	t.Parallel()
 
@@ -30,7 +27,6 @@ func TestTypingWhileTheProgramExitsEndsWithTheExit(t *testing.T) {
 	conn := rig.open(t, sessionID)
 	readOutputUntilText(t, conn)
 
-	// The program exits; its output stays open while the host drains it.
 	program.exit(3)
 
 	for range 5 {
@@ -47,8 +43,6 @@ func TestTypingWhileTheProgramExitsEndsWithTheExit(t *testing.T) {
 	}
 }
 
-// A program that does not take its input (busy, or stopped with Ctrl-Z) loses that input, as on
-// any terminal, and the terminal stays open.
 func TestAProgramNotTakingInputKeepsTheTerminal(t *testing.T) {
 	t.Parallel()
 
@@ -72,7 +66,6 @@ func TestAProgramNotTakingInputKeepsTheTerminal(t *testing.T) {
 	readOutputUntil(t, conn, "still open")
 }
 
-// held is a write gate that the test opens once it is done, so a program's held writes end.
 func held(t *testing.T) chan struct{} {
 	t.Helper()
 
@@ -83,13 +76,6 @@ func held(t *testing.T) chan struct{} {
 	return gate
 }
 
-// Input waiting for a program never holds up the reading of the viewer's frames: pings are
-// answered, and the terminal stays open, however long the input waits.
-//
-// The server reads a ping only from the reader that reads the input frames, so each ping the
-// viewer sends after them, answered, shows that reader still reading. Nothing here races a
-// clock: the server's own pings come often, but may wait as long as the test's limit for their
-// answer, so a slow machine never drops the terminal for a late pong.
 func TestPingsAreAnsweredWhileInputWaits(t *testing.T) {
 	t.Parallel()
 
@@ -103,7 +89,6 @@ func TestPingsAreAnsweredWhileInputWaits(t *testing.T) {
 	conn := rig.open(t, sessionID)
 	readOutputUntilText(t, conn)
 
-	// The reader keeps reading, so the server's pings and the answers to the viewer's are read.
 	output := make(chan []byte, 1)
 
 	go func() {
@@ -115,7 +100,6 @@ func TestPingsAreAnsweredWhileInputWaits(t *testing.T) {
 		close(output)
 	}()
 
-	// One frame is in the program, held there, and the queue holds the next ones.
 	for range 3 {
 		sendMessage(t, conn, websocket.MessageText, inputFrame("x"))
 	}
@@ -152,15 +136,10 @@ func TestPingsAreAnsweredWhileInputWaits(t *testing.T) {
 }
 
 const (
-	// serverPingInterval has the server ping often while the test runs.
-	serverPingInterval = 10 * time.Millisecond
-	// pingsWhileInputWaits is how many pings the viewer sends while its input waits.
+	serverPingInterval   = 10 * time.Millisecond
 	pingsWhileInputWaits = 20
 )
 
-// Input that backs up past the queue a viewer may have waiting is dropped, as input a program
-// does not take is: the terminal stays open, and once the program takes input again, what was
-// queued reaches it.
 func TestInputBackedUpPastTheQueueIsDropped(t *testing.T) {
 	t.Parallel()
 
@@ -170,7 +149,6 @@ func TestInputBackedUpPastTheQueueIsDropped(t *testing.T) {
 	conn := rig.open(t, sessionID)
 	readOutputUntilText(t, conn)
 
-	// One is in the program, the queue holds the next ones, and the rest have nowhere to go.
 	sendMessage(t, conn, websocket.MessageText, inputFrame("x"))
 	eventually(t, "the first frame never reached the program", func() bool {
 		return program.attemptsSoFar() == 1
@@ -180,8 +158,6 @@ func TestInputBackedUpPastTheQueueIsDropped(t *testing.T) {
 		sendMessage(t, conn, websocket.MessageText, inputFrame("x"))
 	}
 
-	// The server reads frames in order, so once a ping sent after them is answered, it has
-	// queued or dropped every one; and the terminal is still open.
 	output := readOutputs(conn)
 	pingRead(t, conn)
 	close(gate)
@@ -202,8 +178,6 @@ func TestInputBackedUpPastTheQueueIsDropped(t *testing.T) {
 	})
 }
 
-// When the program does not take a frame in time, the frames queued behind it are dropped with
-// it, so text is never typed after a gap; input sent after that is typed.
 func TestABlockedWriteDropsWhatIsQueuedBehindIt(t *testing.T) {
 	t.Parallel()
 
@@ -222,18 +196,13 @@ func TestABlockedWriteDropsWhatIsQueuedBehindIt(t *testing.T) {
 		sendMessage(t, conn, websocket.MessageText, inputFrame(queued))
 	}
 
-	// The server reads frames in order: once a ping sent after them is answered, the reader has
-	// queued them behind the first.
 	readOutputs(conn)
 	pingRead(t, conn)
 
-	// Every write after the second waits for a reply the test never sends, until the end.
 	t.Cleanup(func() { close(replies) })
 
 	replies <- fmt.Errorf("write: %w", os.ErrDeadlineExceeded)
 
-	// The queue is emptied after the refusal, apart from the reader: an "e" read before that is
-	// dropped with the rest, so "e" is sent until one reaches the program.
 	sendUntilAttempted(t, conn, program, inputFrame("e"), 2)
 
 	replies <- nil
@@ -247,9 +216,6 @@ func TestABlockedWriteDropsWhatIsQueuedBehindIt(t *testing.T) {
 	}
 }
 
-// readOutputs reads conn's output on its own goroutine, so pings are answered, and hands each
-// message on the channel it returns (which it closes when the reading ends). A test that does
-// not want the output leaves it: one message waits, and the reading stops there.
 func readOutputs(conn *websocket.Conn) <-chan []byte {
 	output := make(chan []byte, 1)
 
@@ -269,8 +235,6 @@ func readOutputs(conn *websocket.Conn) <-chan []byte {
 	return output
 }
 
-// pingRead pings the server over conn and waits for the answer: the server reads frames in
-// order, so it has read every frame sent before. Someone must be reading conn (readOutputs).
 func pingRead(t *testing.T, conn *websocket.Conn) {
 	t.Helper()
 
@@ -283,7 +247,6 @@ func pingRead(t *testing.T, conn *websocket.Conn) {
 	}
 }
 
-// sendUntilAttempted sends frame until the program has been given attempts writes.
 func sendUntilAttempted(
 	t *testing.T, conn *websocket.Conn, program *fakeProgram, frame string, attempts int,
 ) {
@@ -307,12 +270,8 @@ func sendUntilAttempted(
 	t.Fatalf("the program was given %d writes, want %d", program.attemptsSoFar(), attempts)
 }
 
-// resendAfter is how long sendUntilAttempted waits for a frame before sending it again.
 const resendAfter = 200 * time.Millisecond
 
-// The terminal ends as the host says its viewer's output ended: a viewer that fell behind is
-// told to come back (1013) while every write to it still succeeds, and one whose program ended
-// gets the exit and a normal close, whatever the host lists by then.
 func TestATerminalEndsAsTheHostSays(t *testing.T) {
 	t.Parallel()
 
@@ -359,7 +318,6 @@ func TestATerminalEndsAsTheHostSays(t *testing.T) {
 	}
 }
 
-// Once the terminals are stopping, a new handshake is refused before the host is asked.
 func TestAStoppingServerRefusesNewTerminals(t *testing.T) {
 	t.Parallel()
 
@@ -379,11 +337,8 @@ func TestAStoppingServerRefusesNewTerminals(t *testing.T) {
 	}
 }
 
-// bigReplay is a replay larger than any socket's buffers, so a viewer that does not read holds
-// the server in the middle of it.
 const bigReplayBytes = 16 << 20
 
-// Stopping closes a terminal in the middle of its replay, without writing the rest.
 func TestStoppingInterruptsAReplay(t *testing.T) {
 	t.Parallel()
 
@@ -394,7 +349,6 @@ func TestStoppingInterruptsAReplay(t *testing.T) {
 	})
 	conn := rig.open(t, sessionShape)
 
-	// The server is now stuck writing the replay to a viewer that has read nothing.
 	time.Sleep(testtime.Scaled(200 * time.Millisecond))
 	rig.stop()
 
@@ -421,9 +375,6 @@ func TestStoppingInterruptsAReplay(t *testing.T) {
 	}
 }
 
-// The replays being written at once are bounded in bytes, so viewers that do not read cannot
-// hold more than that much of them in memory. One replay the size of the bound, larger than a
-// socket's buffers can take, holds it while its viewer reads nothing.
 func TestReplaysInFlightAreBounded(t *testing.T) {
 	t.Parallel()
 
@@ -445,8 +396,6 @@ func TestReplaysInFlightAreBounded(t *testing.T) {
 	}
 }
 
-// Resizes have their own small rate, so a flood of them cannot make the program redraw (and the
-// host reallocate its screen) hundreds of times a second.
 func TestResizesHaveTheirOwnRate(t *testing.T) {
 	t.Parallel()
 
@@ -455,7 +404,6 @@ func TestResizesHaveTheirOwnRate(t *testing.T) {
 	conn := rig.open(t, sessionID)
 	readOutputUntilText(t, conn)
 
-	// Each resize is taken before the next is sent, so the rate is met, never the queue's bound.
 	for index := range server.InputResizesBurst + 1 {
 		sendMessage(t, conn, websocket.MessageText,
 			fmt.Sprintf(`{"t":"resize","cols":%d,"rows":24}`, 80+index))
@@ -478,8 +426,6 @@ func TestResizesHaveTheirOwnRate(t *testing.T) {
 	}
 }
 
-// Coming back does not refill a session's input budget: a viewer closed for overspending finds
-// it as it left it.
 func TestReconnectingDoesNotRefillTheBudget(t *testing.T) {
 	t.Parallel()
 
@@ -512,8 +458,6 @@ func TestReconnectingDoesNotRefillTheBudget(t *testing.T) {
 	}
 }
 
-// A replay counts against the bound only while it is being written: viewers that have read
-// theirs leave room for more, though they stay open.
 func TestAWrittenReplayNoLongerCounts(t *testing.T) {
 	t.Parallel()
 
@@ -534,8 +478,6 @@ func TestAWrittenReplayNoLongerCounts(t *testing.T) {
 	}
 }
 
-// A replay is not kept once it has been written: its memory can be collected while the terminal
-// is still open.
 func TestAReplayIsCollectedOnceWritten(t *testing.T) {
 	t.Parallel()
 
@@ -558,7 +500,6 @@ func TestAReplayIsCollectedOnceWritten(t *testing.T) {
 		return host.replayCollected(0)
 	})
 
-	// The terminal is still open: a ping goes both ways.
 	pingCtx, cancel := context.WithTimeout(t.Context(), testtime.Scaled(waitLimit))
 	defer cancel()
 
@@ -570,23 +511,15 @@ func TestAReplayIsCollectedOnceWritten(t *testing.T) {
 	}
 }
 
-// slowReadPause is how long a slow viewer waits between the frames it reads: far under the
-// write timeout of one frame, so only the bound on the whole replay can end it.
 const slowReadPause = 900 * time.Millisecond
 
-// A viewer that reads its replay just fast enough to meet each frame's write timeout still has
-// it ended within replayWriteTimeout, and the replay's bytes go back to the bound, so viewers
-// like it cannot keep new terminals out.
 func TestASlowReplayIsBounded(t *testing.T) {
 	t.Parallel()
 
-	// One replay fills the bound, and is larger than a socket's buffers can take.
 	host := &scriptedHost{replay: bytes.Repeat([]byte{'r'}, server.MaxReplayBytesInFlight)}
 	rig := newTerminalRig(t, rigSetup{
 		host: host,
 		times: server.TerminalTimes{
-			// A frame may wait for TCP to reopen its window long after the reader has read, so
-			// the frame's own timeout is far above the reader's pause.
 			FrameWriteTimeout:  testtime.Scaled(30 * time.Second),
 			ReplayWriteTimeout: testtime.Scaled(3 * time.Second),
 		},
@@ -616,8 +549,6 @@ func TestASlowReplayIsBounded(t *testing.T) {
 	})
 }
 
-// Close closes every terminal open as going away and returns once each has closed, and the
-// terminals refuse every handshake from then on, before the host is asked.
 func TestCloseReturnsOnceEveryTerminalHasClosed(t *testing.T) {
 	t.Parallel()
 
@@ -628,8 +559,6 @@ func TestCloseReturnsOnceEveryTerminalHasClosed(t *testing.T) {
 
 	rig.terminals.Close()
 
-	// Each terminal has given back its viewer's place by then: the session's every place is
-	// free.
 	for range pty.DefaultLimits().MaxViewers {
 		viewer, err := rig.host.Subscribe(sessionID)
 		if err != nil {
@@ -662,8 +591,6 @@ func TestCloseReturnsOnceEveryTerminalHasClosed(t *testing.T) {
 	}
 }
 
-// watchClosed reads each terminal past its replay's end until it closes, and sends the close's
-// status.
 func watchClosed(t *testing.T, conns []*websocket.Conn) <-chan websocket.StatusCode {
 	t.Helper()
 
@@ -689,7 +616,6 @@ func watchClosed(t *testing.T, conns []*websocket.Conn) <-chan websocket.StatusC
 	return closed
 }
 
-// Close with no terminal open returns at once.
 func TestCloseWithNoTerminalReturnsAtOnce(t *testing.T) {
 	t.Parallel()
 
@@ -703,8 +629,6 @@ func TestCloseWithNoTerminalReturnsAtOnce(t *testing.T) {
 	}
 }
 
-// The replay bound holds eight full replays, each a mode preamble and a whole scrollback, so the
-// eighth viewer to join at once is never refused for the preamble's few bytes.
 func TestReplayBoundHoldsEightFullReplays(t *testing.T) {
 	t.Parallel()
 
@@ -720,8 +644,6 @@ func TestReplayBoundHoldsEightFullReplays(t *testing.T) {
 	}
 }
 
-// Input refused because a cut paste was closed in its place keeps the terminal, and the page is
-// told, so it can say to look at the screen before typing.
 func TestAClosedPasteIsToldToThePage(t *testing.T) {
 	t.Parallel()
 
@@ -736,7 +658,6 @@ func TestAClosedPasteIsToldToThePage(t *testing.T) {
 		t.Fatalf("text %s, want the paste-closed frame", text)
 	}
 
-	// The terminal is still open: the next input is answered too.
 	sendMessage(t, conn, websocket.MessageText, `{"t":"input","d":"x"}`)
 
 	if _, text := readOutputUntilText(t, conn); text != `{"t":"paste-closed"}` {
@@ -744,8 +665,6 @@ func TestAClosedPasteIsToldToThePage(t *testing.T) {
 	}
 }
 
-// The frames queued behind the input a cut paste was closed in place of are dropped: they were
-// typed against a screen the person has not seen yet.
 func TestFramesQueuedBehindAClosedPasteAreDropped(t *testing.T) {
 	t.Parallel()
 

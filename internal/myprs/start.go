@@ -11,8 +11,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/reviews"
 )
 
-// askOwedReason is why no round starts while the session of a round that is over stays open
-// (nothing closes it: I do).
 const askOwedReason = "the last round of this PR has not been settled yet: conn asks Greptile " +
 	"for its push (a failed ask is tried again, up to 3 tries) or sees it made none, on its " +
 	"polls. REFRESH starts one (a round that pushed nothing needs a minute after its session " +
@@ -42,8 +40,6 @@ func reply(fields ...any) reviews.Reply {
 	return reviews.Reply{Code: http.StatusOK, Body: body}
 }
 
-// prOf is a repo and number as a request sent them: a repo by the grammar and a positive safe
-// integer, or the refusal.
 func prOf(repo, number any) (string, float64, *reviews.Reply) {
 	name, isText := repo.(string)
 	if !isText {
@@ -74,10 +70,7 @@ func prOf(repo, number any) (string, float64, *reviews.Reply) {
 	return name, count, nil
 }
 
-// Start is SELF-REVIEW or RE-REVIEW pressed for a PR: it refuses before any git or cmux call,
-// else launches the next round. The origin of the clone must be the PR's repo, so a wrong clone
-// entry never pushes another repo's branch. Nothing is recorded unless the launch opened, or cmux
-// alone failed and the command to paste was given (that round is recorded, marked manual).
+// Start is SELF-REVIEW or RE-REVIEW pressed for a PR: it refuses before any call, else launches.
 func (m *MyPrs) Start(ctx context.Context, repo, number, model, chosenAdvisor any) reviews.Reply {
 	name, count, refusal := prOf(repo, number)
 	if refusal != nil {
@@ -94,7 +87,6 @@ func (m *MyPrs) Start(ctx context.Context, repo, number, model, chosenAdvisor an
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	// A press with no poll behind it has nothing real to start.
 	if m.dry() {
 		return reply("ok", true, "dry", true)
 	}
@@ -113,8 +105,6 @@ func (m *MyPrs) Start(ctx context.Context, repo, number, model, chosenAdvisor an
 	return m.launch(ctx, target, chosen, advisorChoice)
 }
 
-// startTarget is the PR a press names when a round may start on it: listed, read at the last
-// poll, not a fork, not a protected branch, with a clone.
 type startTarget struct {
 	key, clone string
 	pull       *PR
@@ -168,9 +158,6 @@ func (m *MyPrs) startTarget(repo string, number float64) (startTarget, *reviews.
 	}, nil
 }
 
-// listRefusal is why a press is refused before the PR is looked up: the gate, a list that could
-// not be refreshed, or a repo whose search failed (what is listed for it may be a poll or more
-// old).
 func (m *MyPrs) listRefusal(repo string) *reviews.Reply {
 	if refused := m.gate(repo); refused != "" {
 		refusal := bad(http.StatusConflict, refused)
@@ -178,8 +165,6 @@ func (m *MyPrs) listRefusal(repo string) *reviews.Reply {
 		return &refusal
 	}
 
-	// While the poll fails the list is the last good one, and a PR on it may have merged since:
-	// a paid round must not start on it.
 	if m.err != nil {
 		refusal := bad(http.StatusConflict, "the PR list could not be refreshed: "+*m.err)
 
@@ -198,8 +183,6 @@ func (m *MyPrs) listRefusal(repo string) *reviews.Reply {
 	return nil
 }
 
-// refuseBeside refuses a round beside one that is running, just started, coming up or not yet
-// settled, and names the round.
 func (m *MyPrs) refuseBeside(target *startTarget) *reviews.Reply {
 	now := m.now()
 	live := m.deps.Sessions()
@@ -222,8 +205,6 @@ func (m *MyPrs) refuseBeside(target *startTarget) *reviews.Reply {
 		return &refusal
 	}
 
-	// The last round's session is gone but Conn has not settled it: a push it made is still to
-	// be asked for, and a press now would disarm it.
 	if m.askOwed(target.pull, target.entry) {
 		refusal := bad(http.StatusConflict, askOwedReason)
 
@@ -244,8 +225,6 @@ func (m *MyPrs) refuseBeside(target *startTarget) *reviews.Reply {
 	return nil
 }
 
-// tooSoon is why a press comes too soon after the last: a round just started, or one whose
-// session has not appeared yet (claude can take longer than restartMs to register it).
 func (m *MyPrs) tooSoon(target *startTarget, now float64) string {
 	const justStarted = "a self-review of this PR was just started: give it a few seconds"
 
@@ -286,9 +265,6 @@ func (m *MyPrs) tooSoon(target *startTarget, now float64) string {
 	return "a self-review of this PR was started a moment ago and has not appeared yet"
 }
 
-// resumingRound is whether launch's session may be one this launch of Conn resumes and has not
-// shown yet: the last quit's record named a session in its worktree, it was started inside Conn
-// and not closed, and the launch has not settled, or did less than appearMs ago.
 func (m *MyPrs) resumingRound(launch *Launch, now float64) bool {
 	if !m.resumeHeld(now) {
 		return false
@@ -305,9 +281,6 @@ func (m *MyPrs) resumingRound(launch *Launch, now float64) bool {
 	return m.deps.Recorded(launch.Worktree)
 }
 
-// askOwed is whether the newest round is still armed with its ask possibly owed: it is armed,
-// the PR is not a draft, its session has been seen (seen is memory only), and the tries for the
-// head are not used up.
 func (m *MyPrs) askOwed(pull *PR, entry *Entry) bool {
 	if entry == nil {
 		return false
@@ -338,8 +311,6 @@ func (m *MyPrs) askOwed(pull *PR, entry *Entry) bool {
 	return tried.Tries < MaxAskTries
 }
 
-// headRefusal is why the PR's branch is one a round must not push to, cleaned to show; "" when
-// it is not.
 func (m *MyPrs) headRefusal(pull *PR) string {
 	why := ProtectedHead(pull, m.deps.Config.ProtectedHeads)
 	if why == "" {
@@ -362,6 +333,7 @@ func (m *MyPrs) launch(
 		err     error
 	)
 
+	// The clone's origin must be the PR's repo, so a wrong clone never pushes another branch.
 	m.outside(func() { matches, err = m.deps.RepoMatches(ctx, pull.Repo, target.clone) })
 
 	if err != nil {
@@ -385,8 +357,6 @@ func (m *MyPrs) launch(
 	})
 
 	if !result.OK {
-		// Only cmux failed: the worktree and the prompt are there, and the session the command
-		// opens is this round's, tracked like any other.
 		if launchedByHand(result) {
 			m.recordLaunch(target, model, result, true)
 		}
@@ -413,8 +383,6 @@ func launchedByHand(result LaunchResult) bool {
 	return !slices.Contains([]string{result.ManualCommand, result.Worktree, result.HeadSha}, "")
 }
 
-// recordLaunch records the round at the head the worktree was put at, not the last poll's.
-// Every older round still armed is disarmed: only the newest is ever asked for.
 func (m *MyPrs) recordLaunch(target startTarget, model string, result LaunchResult,
 	manual bool,
 ) {

@@ -10,7 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/settingsapi"
 )
 
-// maxBodyBytes is the most a request body may hold. The rest of a larger one is not read.
 const maxBodyBytes = 64 << 10
 
 var (
@@ -18,8 +17,6 @@ var (
 	errNotObject = errors.New("the request body must be a JSON object")
 )
 
-// settings answers a route under /api/settings: 404 for a path that names nothing, 405 for the
-// wrong method, then for anything but GET the write guard and the body.
 func (s *Server) settings(w http.ResponseWriter, r *http.Request, route settingsapi.Route) {
 	if route.Kind == settingsapi.KindNone {
 		sendJSON(w, http.StatusNotFound, errorBody{Error: textNotFound})
@@ -42,9 +39,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request, route settings
 		return
 	}
 
-	// A PUT changes what Conn may read, and browse and check spend gh calls and metered runs. A
-	// custom header forces a CORS preflight, and a browser always sends an Origin on a PUT or a
-	// POST (ServeHTTP has refused one that is not local), so no page that is not Conn's can ask.
+	// A custom header forces a CORS preflight, and a browser always sends an Origin on a write.
 	if !fromOwnPage(r) {
 		sendJSON(w, http.StatusForbidden, errorBody{Error: textForbidden})
 
@@ -67,7 +62,6 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request, route settings
 	sendJSON(w, reply.Code, reply.Body)
 }
 
-// fromOwnPage reports whether a write carries Conn's header and an Origin.
 func fromOwnPage(r *http.Request) bool {
 	if r.Header.Get("X-Conn") != "1" {
 		return false
@@ -76,7 +70,6 @@ func fromOwnPage(r *http.Request) bool {
 	return r.Header.Get("Origin") != ""
 }
 
-// readObject reads a request body of at most maxBodyBytes as a JSON object; an empty body is {}.
 func readObject(r *http.Request) (*js.Object, error) {
 	data, err := io.ReadAll(io.LimitReader(r.Body, maxBodyBytes+1))
 	if err != nil {
@@ -104,8 +97,6 @@ func readObject(r *http.Request) (*js.Object, error) {
 	return object, nil
 }
 
-// recovered answers a request whose handler panicked with a 500, and logs why. A panic is a
-// program error in one request: the server keeps serving the others.
 func (s *Server) recovered(w http.ResponseWriter, r *http.Request) {
 	failure := recover()
 	if failure == nil {

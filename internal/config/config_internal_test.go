@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// updateGolden rewrites the golden files from the code: CONN_UPDATE_GOLDEN=1 go test ./... after
-// a deliberate change, so the review shows the change's diff.
 const updateGolden = "CONN_UPDATE_GOLDEN"
 
 func lookupFrom(env map[string]string) LookupFunc {
@@ -301,7 +299,6 @@ func TestThemeIndex(t *testing.T) {
 		{" me/my.repo_1 ", "me/my.repo_1"},
 		{"none/no", "none/no"},
 		{"0/false", "0/false"},
-		// Only the whole value counts: these are not off-values, so they give the default.
 		{"nonsense", defaultThemeIndex},
 		{"a/b/c", defaultThemeIndex},
 		{"../x", defaultThemeIndex},
@@ -324,8 +321,6 @@ func TestThemeIndex(t *testing.T) {
 	}
 }
 
-// The docs check reads the off-values from testdata/theme-index-off.json: the server's list is
-// that list.
 func TestThemeIndexOffIsTheSharedList(t *testing.T) {
 	t.Parallel()
 
@@ -346,7 +341,6 @@ func TestThemeIndexOffIsTheSharedList(t *testing.T) {
 	}
 }
 
-// The prompts are held by golden files, so a change to one shows in review as a diff.
 func TestPromptsMatchTheirGoldenFiles(t *testing.T) {
 	t.Parallel()
 

@@ -17,12 +17,10 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// stopLimit bounds the stop of a test's hosted sessions.
 const stopLimit = 5 * time.Second
 
 var errNoRealProgram = errors.New("no real program in this test")
 
-// openerRig is the app's opener over a store and a host that runs only dry sessions.
 func openerRig(t *testing.T) (launch.Opener, *settings.Store, *pty.Host) {
 	t.Helper()
 
@@ -60,9 +58,6 @@ func setWhere(t *testing.T, store *settings.Store, body string) {
 	}
 }
 
-// TestTheOpenerReadsWhereSessionsOpenAtEachStart: inside Conn a session runs on the host; saved
-// to show the command, the next start shows it and starts nothing; saved to my terminal, cmux is
-// asked, and its failure leaves the line to paste.
 func TestTheOpenerReadsWhereSessionsOpenAtEachStart(t *testing.T) {
 	t.Parallel()
 

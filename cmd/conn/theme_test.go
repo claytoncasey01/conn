@@ -17,7 +17,6 @@ func TestTheThemeCommand(t *testing.T) {
 		inStderr string
 	}{
 		{
-			// The test runs inside the checkout, so its themes/ folder is what is checked.
 			name: "check with no argument judges every built-in", args: []string{"theme", "check"},
 			code: exitOK, stdout: "crt: ok\ndefault: ok\nmatrix: ok\nneon: ok\n",
 		},

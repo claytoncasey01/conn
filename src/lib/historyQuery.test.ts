@@ -151,7 +151,6 @@ test('the repo group is there only for more than one repo (or a selected one); c
   const g = bar.find(x => x.id === 'repo')!
   assert.equal(g.label, 'Repo')
   assert.deepEqual(g.chips.map(c => [c.id, c.label, c.count]), [['acme/gadgets', 'acme/gadgets', 0], ['acme/widgets', 'acme/widgets', 4]])
-  // the five groups before it are unchanged, and a selected repo keeps the group when the archive holds one
   assert.deepEqual(bar.slice(0, 5).map(x => x.id), ['range', 'kind', 'outcome', 'model', 'project'])
   assert.deepEqual(historyBar({}, [], { repo: ['acme/gone'] }, [], ['acme/widgets']).find(x => x.id === 'repo')!.chips.map(c => c.id), ['acme/gone', 'acme/widgets'])
 })

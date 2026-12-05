@@ -11,10 +11,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// The answers in testdata/answers/ask/ask.json.gz are recorded: every screen the parser tests use,
-// and seeded mutations of them (lines dropped, doubled, swapped, re-indented, rules and borders
-// added, emoji and line separators inserted), each through parseAsk, unreadAsk and promptState.
-
 func answers(t *testing.T) *js.Object {
 	t.Helper()
 
@@ -58,7 +54,6 @@ func list(value any) []any {
 	return items
 }
 
-// same compares a value with the recorded one as JSON text, both read back the same way.
 func same(t *testing.T, got, want any) bool {
 	t.Helper()
 

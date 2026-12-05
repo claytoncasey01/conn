@@ -14,8 +14,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/myprs"
 )
 
-// The poll tests: the list, the rows and the file.
-
 const aDayMs = 86_400_000
 
 var (
@@ -24,43 +22,36 @@ var (
 	errANotLoggedIn = errors.New("gh: not logged in")
 	errAGhMissing   = errors.New("gh missing")
 	errADirty       = errors.New("gh: \u001b[31mnot logged in\u202e\u2028\u0085")
-	// aUnsafe are the characters a shown error never holds.
-	aUnsafe = regexp.MustCompile(
+	aUnsafe         = regexp.MustCompile(
 		`[\x00-\x1f\x7f-\x9f\x{200b}-\x{200f}\x{2028}-\x{202e}\x{2066}-\x{2069}\x{feff}]`)
 )
 
-// aFile is a fresh myprs.json in a temp folder.
 func aFile(t *testing.T) string {
 	t.Helper()
 
 	return filepath.Join(t.TempDir(), "myprs.json")
 }
 
-// aNew is My PRs over the world with myprs.json at file.
 func aNew(world *World, file string) *myprs.MyPrs {
 	return myprs.New(context.Background(), world.Deps(file))
 }
 
-// aFailing is a search that fails with err.
 func aFailing(err error) func() (myprs.Search, error) {
 	return func() (myprs.Search, error) {
 		return myprs.Search{PRs: nil, Capped: false, Failed: nil, Rate: nil}, err
 	}
 }
 
-// aListing is a search that answers prs.
 func aListing(capped bool, prs ...*myprs.PR) func() (myprs.Search, error) {
 	return func() (myprs.Search, error) {
 		return myprs.Search{PRs: prs, Capped: capped, Failed: nil, Rate: nil}, nil
 	}
 }
 
-// aSetSource makes the world's search answer source.
 func aSetSource(world *World, source func() (myprs.Search, error)) {
 	world.Change(func(w *World) { w.Source = source })
 }
 
-// aText is a nullable text, "" for nil.
 func aText(value *string) string {
 	if value == nil {
 		return ""
@@ -69,7 +60,6 @@ func aText(value *string) string {
 	return *value
 }
 
-// aSeed writes a file holding an entry for each key, seen at seenAt.
 func aSeed(t *testing.T, file string, seenAt float64, keys ...string) {
 	t.Helper()
 
@@ -84,7 +74,6 @@ func aSeed(t *testing.T, file string, seenAt float64, keys ...string) {
 	}
 }
 
-// aCounters are the searches and the logins the world has seen.
 func aCounters(world *World) (int, int) {
 	var calls, logins int
 
@@ -93,7 +82,6 @@ func aCounters(world *World) (int, int) {
 	return calls, logins
 }
 
-// aAuthors are the logins the searches were for.
 func aAuthors(world *World) []string {
 	var authors []string
 
@@ -102,10 +90,8 @@ func aAuthors(world *World) []string {
 	return authors
 }
 
-// aHas is whether the file on disk has an entry for key.
 func aHas(file, key string) bool { return myprs.LoadFile(file).PRs.Has(key) }
 
-// aRow is the first row of the snapshot.
 func aRow(t *testing.T, poller *myprs.MyPrs) *myprs.Row {
 	t.Helper()
 
@@ -117,7 +103,6 @@ func aRow(t *testing.T, poller *myprs.MyPrs) *myprs.Row {
 	return rows[0]
 }
 
-// aPolled is My PRs over a world listing prs, polled once.
 func aPolled(t *testing.T, prs ...*myprs.PR) (*World, *myprs.MyPrs, string) {
 	t.Helper()
 
@@ -218,7 +203,6 @@ func TestALoadedTurnsTrueWithTheFirstGoodPoll(t *testing.T) {
 		t.Fatal("not loaded after a good poll")
 	}
 
-	// A later failure keeps the list it had, and that list is still a loaded one.
 	aSetSource(world, aFailing(errABoom))
 	world.Advance(pollMs)
 	tick(poller)
@@ -243,7 +227,6 @@ func TestALoginOfTheList(t *testing.T) {
 		wantLogins int
 	}{
 		{name: "gh's login", me: "", wantAuthor: "jane", wantLogins: 1},
-		// Config trims CONN_REVIEW_ME; gh is then not asked.
 		{name: "CONN_REVIEW_ME", me: "someone", wantAuthor: "someone", wantLogins: 0},
 	}
 
@@ -358,7 +341,6 @@ func TestANoPollWithoutAClient(t *testing.T) {
 		t.Errorf("logins = %d, want 0", logins)
 	}
 
-	// A poll runs as soon as a client connects.
 	world.Change(func(w *World) { w.Clients = true })
 	tick(poller)
 
@@ -386,7 +368,6 @@ func TestAPollRepeatsEveryPollMs(t *testing.T) {
 	tick(poller)
 	calls(2)
 
-	// The login is asked once.
 	if _, logins := aCounters(world); logins != 1 {
 		t.Errorf("logins = %d, want 1", logins)
 	}
@@ -413,7 +394,6 @@ func TestAFailedPollKeepsTheRows(t *testing.T) {
 		t.Errorf("error = %q, want not logged in", aText(view.Error))
 	}
 
-	// The next good poll clears the error and replaces the rows.
 	world.SetList(pr())
 	world.Advance(pollMs)
 	tick(poller)
@@ -450,7 +430,6 @@ func TestAErrorTextIsCleanedAndCut(t *testing.T) {
 	}
 }
 
-// aFailLogin is gh whose login fails.
 type aFailLogin struct{ myprs.GitHub }
 
 func (aFailLogin) Login(context.Context) (string, error) { return "", errAGhMissing }
@@ -477,7 +456,6 @@ func TestAFailedLoginLeavesNoRows(t *testing.T) {
 func TestACappedListPrunesNothing(t *testing.T) {
 	t.Parallel()
 
-	// A PR that left the list long ago is only forgotten by a list that proves it is gone.
 	file := aFile(t)
 	aSeed(t, file, worldT0-30*aDayMs, myprs.EntryKey("org/repo", 99))
 
@@ -547,8 +525,7 @@ func TestARowStatus(t *testing.T) {
 		change       []func(p *myprs.PR)
 		wantStatus   string
 		wantCanStart bool
-		// wantReason is a pattern the reason matches; "" is no reason.
-		wantReason string
+		wantReason   string
 	}{
 		{
 			name: "a repo without a clone", change: []func(p *myprs.PR){other},
@@ -667,7 +644,6 @@ func TestALongLivedBranchCannotStart(t *testing.T) {
 func TestALongLivedBranchNameIsCleaned(t *testing.T) {
 	t.Parallel()
 
-	// The branch name is GitHub's text: it is cleaned before it is shown.
 	world := newWorld(t, pr(func(p *myprs.PR) { p.HeadRef = "develop\u202e\u0007x" }))
 	deps := world.Deps(aFile(t))
 	deps.Config.ProtectedHeads = append(slices.Clone(deps.Config.ProtectedHeads), "develop*")

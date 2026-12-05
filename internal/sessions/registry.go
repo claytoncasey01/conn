@@ -1,6 +1,4 @@
-// Package sessions is the live session list: the Claude Code sessions the CLI registers in
-// ~/.claude/sessions, the processes behind them, and their transcripts, read as they grow. One
-// goroutine owns all of it (Loop); the page reads the snapshot it builds.
+// Package sessions is the live session list: Claude Code's registered sessions and transcripts.
 package sessions
 
 import (
@@ -14,36 +12,31 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// surrogatePair is how many UTF-16 units a character beyond U+FFFF takes.
 const surrogatePair = 2
 
-// Registry statuses.
 const (
 	regBusy    = "busy"
 	regWaiting = "waiting"
 	regIdle    = "idle"
 )
 
-// procLine is one line of `ps -A -o pid=,ppid=,comm=`, trimmed.
 var procLine = regexp.MustCompile(`^(\d+)[` + js.SpaceClass + `]+(\d+)[` + js.SpaceClass +
 	`]+([^\n\r\x{2028}\x{2029}]*)$`)
 
 // Reg is a session as the CLI registers it: one JSON file per process.
 type Reg struct {
-	PID       float64
-	SessionID string
-	Cwd       string
-	Name      *string
-	Status    string
-	// WaitingFor is set with status waiting: what the session is stopped on.
+	PID        float64
+	SessionID  string
+	Cwd        string
+	Name       *string
+	Status     string
 	WaitingFor *string
 	StartedAt  *float64
 	UpdatedAt  *float64
-	// StatusUpdatedAt is when Status last changed, if the CLI says; a new value is a new prompt.
+	// A new value of StatusUpdatedAt is a new prompt.
 	StatusUpdatedAt *float64
 }
 
-// status is the registry's status as the page knows it: busy, waiting or idle.
 func (r Reg) status() string {
 	switch r.Status {
 	case regBusy, regWaiting:
@@ -53,7 +46,6 @@ func (r Reg) status() string {
 	return regIdle
 }
 
-// name is the name a session shows: its registry name, else the start of its id.
 func (r Reg) name() string {
 	if r.Name != nil {
 		if *r.Name != "" {
@@ -64,10 +56,8 @@ func (r Reg) name() string {
 	return js.Cut(r.SessionID, sessionIDShown)
 }
 
-// key is the pid as the page names a session.
 func (r Reg) key() string { return js.Number(r.PID) }
 
-// changed is whether the fields compared between two reads differ.
 func (r Reg) changed(next Reg) bool {
 	if r.Status != next.Status {
 		return true
@@ -112,8 +102,6 @@ func sameNumber(left, right *float64) bool {
 	return *left == *right
 }
 
-// parseReg reads a registry file. A file that is not a JSON object, or whose pid is not a number
-// or whose sessionId or cwd is not a string, is not a session: the file is skipped.
 func parseReg(data []byte) (Reg, bool) {
 	parsed, err := js.Parse([]byte(js.DecodeUTF8(data, false)))
 	if err != nil {
@@ -170,8 +158,7 @@ func optionalNumber(object *js.Object, key string) *float64 {
 	return &number
 }
 
-// listDir is a folder's entries in the order the file system gives them, unsorted, as readdirSync
-// gives them (os.ReadDir would sort them by name).
+// The order is the file system's, as readdirSync gives it; os.ReadDir would sort by name.
 func listDir(dir string) []string {
 	folder, err := os.Open(dir)
 	if err != nil {
@@ -192,11 +179,9 @@ func listDir(dir string) []string {
 type Proc struct {
 	PPID float64
 	Comm string
-	// Path is the executable as ps prints it, with its directory.
 	Path string
 }
 
-// parseProcs reads `ps -A -o pid=,ppid=,comm=`.
 func parseProcs(out string) map[float64]Proc {
 	procs := map[float64]Proc{}
 
@@ -214,15 +199,13 @@ func parseProcs(out string) map[float64]Proc {
 	return procs
 }
 
-// nodeBase is node's path.basename: the last part of a path, trailing slashes ignored.
 func nodeBase(path string) string {
 	trimmed := strings.TrimRight(path, "/")
 
 	return trimmed[strings.LastIndexByte(trimmed, '/')+1:]
 }
 
-// slug is the project folder Claude Code names after a working folder: every UTF-16 unit that is
-// not an ASCII letter or digit becomes '-', so a character beyond U+FFFF becomes two.
+// Every UTF-16 unit that is not an ASCII letter or digit becomes '-', so U+10000 and up become two.
 func slug(cwd string) string {
 	var builder strings.Builder
 
@@ -263,8 +246,6 @@ func isAlphanumeric(char rune) bool {
 	return false
 }
 
-// transcriptOf is a session's transcript: under the slug of its folder first, then in any
-// project folder that holds its id; "" when there is none yet.
 func transcriptOf(projects, cwd, sessionID string) string {
 	name := sessionID + ".jsonl"
 

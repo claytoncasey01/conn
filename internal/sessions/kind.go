@@ -14,20 +14,14 @@ const (
 	KindSelfReview = "selfreview"
 )
 
-// KindRules are what tells the kinds apart: the review and self-review name patterns, and where
-// conn keeps its review worktrees.
+// KindRules tell the kinds apart: the review name patterns and conn's worktree folder.
 type KindRules struct {
 	ReviewName  *regexp.Regexp
 	SelfName    *regexp.Regexp
 	ReviewsRoot string
 }
 
-// KindOf is a session's kind. One Open work started is named after its run key; one a Reviews
-// click started is named after its PR and works in a review worktree under ReviewsRoot, so a
-// session that merely looks like one elsewhere is not labelled a review; one a My PRs
-// Self-Review press started is named after its repo and PR; every other session (an unnamed one
-// too, whose name is its session-id prefix) is ad hoc. A run key wins over the patterns. A nil
-// cwd is a session whose folder is not known: its name alone decides.
+// KindOf is a session's kind; a review name counts only in a worktree under ReviewsRoot.
 func KindOf(name string, cwd *string, runKeys map[string]bool, rules KindRules) string {
 	if runKeys[name] {
 		return KindBuild
@@ -50,7 +44,6 @@ func KindOf(name string, cwd *string, runKeys map[string]bool, rules KindRules) 
 	return KindAdhoc
 }
 
-// within is whether child is parent or inside it: a path comparison, nothing read from disk.
 func within(parent, child string) bool {
 	parentPath, err := filepath.Abs(parent)
 	if err != nil {
@@ -78,13 +71,7 @@ func within(parent, child string) bool {
 	return !filepath.IsAbs(relative)
 }
 
-// StartedByConn is whether conn itself started a session, so it stays on Sessions while its
-// repo is off the list.
-//   - An Open work run: the session carries the run's key as its name and works in that run's
-//     recorded worktree (runWorktree, "" when there is no run). A name alone is a Jira key anyone
-//     can give a session.
-//   - A review or self-review is known by its name, which anyone can give a session, so it
-//     counts only with a folder under conn's data folder.
+// StartedByConn is whether conn itself started a session; a name alone is not proof.
 func StartedByConn(kind, cwd, dataDir, runWorktree string) bool {
 	if kind == KindBuild {
 		if runWorktree == "" {

@@ -11,8 +11,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/server"
 )
 
-// apiRoutes is one request for every route family the server answers under /api, plus paths that
-// name no route: the gate stands in front of all of them, so a route added later is behind it too.
 func apiRoutes() []apiRoute {
 	return []apiRoute{
 		{http.MethodGet, "/api/health"},
@@ -54,7 +52,6 @@ func apiRoutes() []apiRoute {
 		{http.MethodPost, "/api/term/0123456789abcdef0123456789abcdef/interrupt"},
 		{http.MethodGet, "/api"},
 		{http.MethodGet, "/api/no-such-route"},
-		// Routes match the path as sent; one spelled with an escape is still under /api.
 		{http.MethodGet, "/%61pi/snapshot"},
 		{http.MethodGet, "/api%2Fsnapshot"},
 	}
@@ -69,12 +66,10 @@ const (
 	pageOrigin = "http://127.0.0.1:7777"
 )
 
-// knock is one way a request can come to an /api route.
 type knock struct {
-	name   string
-	host   string
-	origin string
-	// authorization is the Authorization header's values: none, one, or several.
+	name          string
+	host          string
+	origin        string
 	authorization []string
 	want          int
 }
@@ -113,13 +108,10 @@ func knocks(t *testing.T, made secret.Secret) []knock {
 		{"no origin, the secret", ownHost, "", right, http.StatusOK},
 		{"own origin, the secret", ownHost, pageOrigin, right, http.StatusOK},
 		{"localhost, own origin", "localhost:7777", "http://localhost:7777", right, http.StatusOK},
-		// The dev server forwards its own Host and Origin: the same page, one origin.
 		{"through the dev server", "127.0.0.1:5173", "http://127.0.0.1:5173", right, http.StatusOK},
 	}
 }
 
-// TestEveryAPIRouteNeedsTheSecret runs every way in against every /api route through the gate
-// ServeHTTP uses, with a handler that says whether it ran: a refused request never reaches it.
 func TestEveryAPIRouteNeedsTheSecret(t *testing.T) {
 	t.Parallel()
 
@@ -154,7 +146,6 @@ func TestEveryAPIRouteNeedsTheSecret(t *testing.T) {
 	}
 }
 
-// TestTheRealServerRefusesWithoutTheSecret is the same through ServeHTTP itself.
 func TestTheRealServerRefusesWithoutTheSecret(t *testing.T) {
 	t.Parallel()
 
@@ -187,8 +178,6 @@ func TestTheRealServerRefusesWithoutTheSecret(t *testing.T) {
 	}
 }
 
-// A server with no secret set is a program error, never an open door: it refuses every /api
-// request, even one that sends an empty bearer.
 func TestAServerWithoutASecretRefusesEverything(t *testing.T) {
 	t.Parallel()
 
@@ -229,9 +218,6 @@ func TestTheRefusalSaysHowToAuthenticate(t *testing.T) {
 	}
 }
 
-// The page shell and the bundle hold nothing private, so they are served without the secret,
-// and a path that only looks like /api (doubled or dotted slashes, capitals) gets the shell: the
-// API's handler never runs for any of them.
 func TestThePageNeedsNoSecret(t *testing.T) {
 	t.Parallel()
 
@@ -295,7 +281,6 @@ func TestTheContentSecurityPolicy(t *testing.T) {
 	}
 }
 
-// send sends method path to handler the way a knock says.
 func send(t *testing.T, handler http.Handler, method, path string, way knock) answer {
 	t.Helper()
 

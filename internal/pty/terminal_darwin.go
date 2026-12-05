@@ -9,17 +9,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// hostPath is the multiplexer that makes a new pseudo-terminal each time it is opened.
 const hostPath = "/dev/ptmx"
 
-// readModes is the request that reads a terminal's modes (termios); on a pty's host side it
-// reads the program side's.
+// readModes reads termios; on a pty's host side it reads the program side's.
 const readModes = unix.TIOCGETA
 
-// terminalNameBytes is the size of the buffer TIOCPTYGNAME fills (sys/ttycom.h).
 const terminalNameBytes = 128
 
-// openTerminal makes a new pseudo-terminal: its host side and its program side.
 func openTerminal() (*os.File, *os.File, error) {
 	hostDescriptor, err := openHostSide()
 	if err != nil {
@@ -43,8 +39,6 @@ func openTerminal() (*os.File, *os.File, error) {
 	return finishTerminal(hostDescriptor, childDescriptor, path)
 }
 
-// unlockTerminal grants and unlocks the program's side of the terminal and returns its path, as
-// grantpt, unlockpt and ptsname do in macOS's libc.
 func unlockTerminal(hostDescriptor int) (string, error) {
 	err := unix.IoctlSetInt(hostDescriptor, unix.TIOCPTYGRANT, 0)
 	if err != nil {

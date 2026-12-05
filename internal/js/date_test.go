@@ -9,8 +9,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
-// TestDateParseMatchesTheRecording holds DateParse to what the recorded Date.parse gave for each
-// form, with the local zone America/New_York.
 func TestDateParseMatchesTheRecording(t *testing.T) {
 	t.Parallel()
 

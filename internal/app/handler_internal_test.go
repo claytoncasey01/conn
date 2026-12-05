@@ -11,7 +11,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// The launch waits for the first tick of the session list the owners' checks read.
 func TestTheLaunchWaitsForTheSessionListItReads(t *testing.T) {
 	t.Parallel()
 

@@ -10,9 +10,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// TestRepliesAreReadOnlyFromAConnFolderOfOurOwn: a replies file in a .conn that is a link (a
-// repository can commit one) or that is itself a link is not read, so a secret it points to never
-// becomes replies.
 func TestRepliesAreReadOnlyFromAConnFolderOfOurOwn(t *testing.T) {
 	t.Parallel()
 
@@ -62,7 +59,6 @@ func TestRepliesAreReadOnlyFromAConnFolderOfOurOwn(t *testing.T) {
 	}
 }
 
-// ownReplies is a worktree whose .conn is a folder of ours holding replies.json, [].
 func ownReplies(t *testing.T) string {
 	t.Helper()
 
@@ -81,9 +77,6 @@ func ownReplies(t *testing.T) string {
 	return own
 }
 
-// TestARepliesTimeIsReadOnlyFromARegularFileOfOurOwn: the time a replies file was written ends a
-// round, so it is read only from a regular file in a .conn folder of ours, never through a link
-// a repository committed (which would give the time of whatever it points to).
 func TestARepliesTimeIsReadOnlyFromARegularFileOfOurOwn(t *testing.T) {
 	t.Parallel()
 
@@ -144,8 +137,6 @@ func mustMake(t *testing.T, err error) {
 	}
 }
 
-// TestRepliesAreReadOnlyFromARegularFile: a pipe (one a session still holds open would never
-// end) or a folder at .conn/replies.json is not read, and never waited on.
 func TestRepliesAreReadOnlyFromARegularFile(t *testing.T) {
 	t.Parallel()
 

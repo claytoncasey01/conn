@@ -20,8 +20,6 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// The start tests: Self-Review and Re-Review.
-
 const aMinuteMs = 60_000
 
 var (
@@ -29,17 +27,14 @@ var (
 	errABadGateway = errors.New("gh: HTTP 502 \u202ebad gateway")
 )
 
-// aStart is a press of the round button.
 func aStart(poller *myprs.MyPrs, repo, number, model any) reviews.Reply {
 	return poller.Start(context.Background(), repo, number, model, nil)
 }
 
-// aStart7 is a press for org/repo#7 with sonnet.
 func aStart7(poller *myprs.MyPrs) reviews.Reply {
 	return aStart(poller, "org/repo", 7.0, "sonnet")
 }
 
-// aError is the error a reply gives, "" when it gives none.
 func aError(reply reviews.Reply) string {
 	if reply.Body == nil {
 		return ""
@@ -51,7 +46,6 @@ func aError(reply reviews.Reply) string {
 	return text
 }
 
-// aLaunched are the launches the world has seen.
 func aLaunched(world *World) []myprs.LaunchOpts {
 	var launched []myprs.LaunchOpts
 
@@ -60,7 +54,6 @@ func aLaunched(world *World) []myprs.LaunchOpts {
 	return launched
 }
 
-// aMatched are the origin checks the world has seen, as "repo path".
 func aMatched(world *World) []string {
 	var matched []string
 
@@ -69,7 +62,6 @@ func aMatched(world *World) []string {
 	return matched
 }
 
-// aNothingCalled checks that no origin was read and nothing launched.
 func aNothingCalled(t *testing.T, world *World) {
 	t.Helper()
 
@@ -82,7 +74,6 @@ func aNothingCalled(t *testing.T, world *World) {
 	}
 }
 
-// aLaunches are the launches of org/repo#7 in the file on disk, as JSON.
 func aLaunches(t *testing.T, file string) string {
 	t.Helper()
 
@@ -94,7 +85,6 @@ func aLaunches(t *testing.T, file string) string {
 	return string(js.Marshal(entry.Launches))
 }
 
-// aLive makes the live sessions one busy session named self-repo-7, in cwd.
 func aLive(world *World, cwd string) {
 	world.Change(func(w *World) {
 		w.Sessions = []sessions.LiveSession{
@@ -103,14 +93,12 @@ func aLive(world *World, cwd string) {
 	})
 }
 
-// aPollOnce moves the clock on and polls at once.
 func aPollOnce(world *World, poller *myprs.MyPrs, advanceMs float64) {
 	world.Advance(advanceMs)
 	poller.Refresh()
 	tick(poller)
 }
 
-// aCheckReply checks a reply's code and that its error matches pattern.
 func aCheckReply(t *testing.T, reply reviews.Reply, code int, pattern string) {
 	t.Helper()
 
@@ -261,8 +249,6 @@ func TestAStartRefusesAWrongOrUnreadableOrigin(t *testing.T) {
 		t.Errorf("launches = %s, want []", got)
 	}
 
-	// A refusal records nothing and starts no lock: the next press goes through once the
-	// origin is right.
 	world.Change(func(w *World) {
 		w.OriginOK = true
 		w.OriginErr = nil
@@ -328,7 +314,6 @@ func aPressRoundTwo(t *testing.T, world *World, poller *myprs.MyPrs, file string
 		t.Errorf("second launch = %v, want self-repo-7-2 2 sonnet", got)
 	}
 
-	// The newer press disarms the older round: only the newest is ever asked for.
 	entry, _ := myprs.LoadFile(file).PRs.Get(myprs.EntryKey("org/repo", 7))
 	rounds := make([]any, 0, 3*len(entry.Launches))
 
@@ -351,8 +336,6 @@ func aPressRoundTwo(t *testing.T, world *World, poller *myprs.MyPrs, file string
 func TestALaunchRecordsTheWorktreesCommit(t *testing.T) {
 	t.Parallel()
 
-	// A push made since the last poll: the worktree is at it, and the list still says the
-	// earlier head.
 	world, poller, file := aPolled(t, pr(func(p *myprs.PR) { p.HeadSha = "aaa111" }))
 	world.Change(func(w *World) {
 		w.LaunchResult = func(myprs.LaunchOpts) myprs.LaunchResult {
@@ -412,8 +395,6 @@ func TestATwoPressesAtOnceLaunchOnce(t *testing.T) {
 
 	var calls atomic.Int32
 
-	// The first launch waits at the gate, so the second press comes while it is in flight and
-	// before any round is recorded: only the in-flight lock can refuse it.
 	world.Change(func(w *World) {
 		w.LaunchResult = func(opts myprs.LaunchOpts) myprs.LaunchResult {
 			if calls.Add(1) == 1 {
@@ -489,8 +470,6 @@ func TestAEndedRoundWaitsFor30SecondsAndThePoll(t *testing.T) {
 	aCheckReply(t, aStart7(poller), 409, `just started`)
 	world.Advance(6_000)
 
-	// Past the 30 s, but the poll has not settled the round whose session was seen: its push,
-	// if it made one, is still to be asked for.
 	if code := aStart7(poller).Code; code != 409 {
 		t.Errorf("code before the poll = %d, want 409", code)
 	}
@@ -520,7 +499,6 @@ func TestALiveSessionOfTheLaunchBlocksAPress(t *testing.T) {
 		t.Errorf("launched = %d, want 1", len(launched))
 	}
 
-	// Gone: the poll settles the round, then the press goes through.
 	world.Change(func(w *World) { w.Sessions = nil })
 	aPollOnce(world, poller, 2*aMinuteMs)
 
@@ -556,7 +534,6 @@ func TestASessionInTheWorktreeThroughASymlinkIsThePRs(t *testing.T) {
 	aMakeLinkedWorktree(t, folder, realWorktree, link)
 
 	world, poller, _ := aPolled(t, pr())
-	// Conn recorded the worktree under the linked data folder; the registry has the real path.
 	world.Change(func(w *World) {
 		w.LaunchResult = func(myprs.LaunchOpts) myprs.LaunchResult {
 			return myprs.LaunchResult{
@@ -581,7 +558,6 @@ func TestASessionInTheWorktreeThroughASymlinkIsThePRs(t *testing.T) {
 		}
 	}
 
-	// A folder beside it is not.
 	aLive(world, filepath.Join(folder, "real-data"))
 
 	if status := aRow(t, poller).Status; status != "idle" {
@@ -627,7 +603,6 @@ func TestAStartIsRefusedWhileTheListCannotBeRefreshed(t *testing.T) {
 
 	aNothingCalled(t, world)
 
-	// A good poll lets it through.
 	world.SetList(pr())
 	poller.Refresh()
 	tick(poller)

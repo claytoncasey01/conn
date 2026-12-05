@@ -10,15 +10,11 @@ import (
 	"github.com/claytoncasey01/conn/internal/pty"
 )
 
-// TestStopIfStillStopsOnlyWhileTheReadStands: a stop checked against a screen read is sent only
-// if, in the write turn, no input came after the read, the program holds the terminal and does
-// not read a line, and the screen still passes the check; otherwise nothing is signalled.
 func TestStopIfStillStopsOnlyWhileTheReadStands(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		// after is what happens between the read and the stop.
+		name    string
 		after   stillStep
 		still   func(lines []string) bool
 		wantErr error
@@ -79,7 +75,6 @@ func TestStopIfStillStopsOnlyWhileTheReadStands(t *testing.T) {
 	}
 }
 
-// emptyBoxShown is the fake's empty input box: its last line, "box:", with nothing after.
 func emptyBoxShown(lines []string) bool {
 	for _, line := range slices.Backward(lines) {
 		if strings.TrimSpace(line) == "" {
@@ -92,7 +87,6 @@ func emptyBoxShown(lines []string) bool {
 	return false
 }
 
-// drawnThen is a step where the program prints output and the screen shows shown.
 func drawnThen(output, shown string) stillStep {
 	return func(t *testing.T, host *pty.Host, sessionID pty.ID, process *fakeProcess) {
 		t.Helper()

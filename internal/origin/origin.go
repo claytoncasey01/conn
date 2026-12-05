@@ -1,15 +1,4 @@
-// Package origin finds the GitHub repo of a folder, read from its git config on disk: no git
-// process. A folder inside a repo is in that repo (git walks up the same way), a worktree's .git
-// file points at a gitdir whose commondir holds the real config, and what was read is kept per
-// config file until its modification time changes. Everything read here is data: only a GitHub
-// remote that passes repos.FromRemote comes out, so nothing from a config file reaches a search
-// string, a prompt or a path unchecked.
-//
-// It also says what the allowlist means for something that may or may not belong to a repo (a
-// session's folder, a History row): a thing in no repo is visible, since the allowlist is about
-// repos and hiding scratch folders would make Conn look broken; a thing in a repo is visible
-// when the list allows it. While there is no list (setup) a repo is allowed nowhere, so only
-// what is in no repo shows.
+// Package origin finds the GitHub repo of a folder from its git config, with no git process.
 package origin
 
 import (
@@ -30,26 +19,17 @@ import (
 )
 
 const (
-	// maxConfigBytes: a config larger than this is not read. A real one is a few hundred bytes.
-	maxConfigBytes = 1_000_000
-	// maxPointerBytes bounds a .git pointer file and a commondir file.
-	maxPointerBytes = 4096
-	// maxFoldersUp is how many folders up the search for a .git goes.
-	maxFoldersUp = 64
-	// maxCacheEntries is how many configs are remembered before the cache starts over.
-	maxCacheEntries = 1000
-	// maxFolderEntries bounds the entries of a clone folder (the clone root, ~/projects) read to
-	// find a repository's folder in it.
+	maxConfigBytes   = 1_000_000
+	maxPointerBytes  = 4096
+	maxFoldersUp     = 64
+	maxCacheEntries  = 1000
 	maxFolderEntries = 4096
 
-	// headRefPrefix starts the merge ref of a branch that tracks a branch.
 	headRefPrefix = "refs/heads/"
 )
 
-// space is JavaScript's \s, which the page's own reading of these files used.
 const space = `[` + js.SpaceClass + `]`
 
-// notEndOfLine is any character but a line terminator, JavaScript's dot.
 const notEndOfLine = `[^\n\r\x{2028}\x{2029}]`
 
 var (
@@ -82,7 +62,6 @@ type Clone struct {
 	How  How    `json:"how"`
 }
 
-// cached is what one config file said, and when it was last changed.
 type cached struct {
 	modified time.Time
 	repo     string
@@ -99,8 +78,7 @@ func NewReader() *Reader {
 	return &Reader{mu: sync.Mutex{}, cache: map[string]cached{}}
 }
 
-// Of is the lowercase owner/repo of a folder's GitHub origin, or "": not in a repo, no origin,
-// an origin that is not on GitHub, or a config that cannot be read.
+// Of is the lowercase owner/repo of a folder's GitHub origin, or "".
 func (r *Reader) Of(folder string) string {
 	config, found := folderConfig(folder)
 	if !found {
@@ -140,10 +118,7 @@ func (r *Reader) Of(folder string) string {
 	return repo
 }
 
-// FolderRepo is the repo of a folder that EXISTS, else "". Of walks up through parents that are
-// not there until it meets a .git, so a folder that has since been deleted would take the repo of
-// whatever encloses it (a home folder that is itself a repo, say): wrong for a session or a
-// History row, which is attributed only when its own folder can be read.
+// FolderRepo is the repo of a folder that EXISTS, else "".
 func (r *Reader) FolderRepo(folder string) string {
 	if !isFolder(folder) {
 		return ""
@@ -152,11 +127,7 @@ func (r *Reader) FolderRepo(folder string) string {
 	return r.Of(folder)
 }
 
-// CloneFor finds where the local clone of repo is, in order: the settings entry,
-// <cloneRoot>/<repo name>, <home>/projects/<repo name>. A folder counts only when it is a repo
-// root (.git directly in it) whose origin is repo; one that is not falls through to the next. The
-// folder is looked for under the repo name in the casing given and in lowercase, and the path
-// returned is the folder as it is on disk. Nothing is cloned.
+// CloneFor finds where the local clone of repo is: the settings entry, clone root, ~/projects.
 func (r *Reader) CloneFor(repo string, current settings.Settings, home string) (Clone, bool) {
 	if !repos.IsName(repo) {
 		return Clone{Path: "", How: ""}, false
@@ -177,11 +148,7 @@ func (r *Reader) CloneFor(repo string, current settings.Settings, home string) (
 	return Clone{Path: "", How: ""}, false
 }
 
-// ClonesIn are the repositories cloned directly in parents (a clone folder, ~/projects), parent
-// by parent and by folder name within one, as CloneFor would find them there: a repo root whose
-// origin is on GitHub and whose folder is named for the repository, in any case. At most
-// maxFolders folders are listed in all, so a huge folder is never read whole (which ones a cut
-// listing holds is the file system's order); a parent that cannot be listed holds none.
+// ClonesIn are the repositories cloned directly in parents, as CloneFor would find them there.
 func (r *Reader) ClonesIn(parents []string, maxFolders int) []string {
 	found := []string{}
 	left := maxFolders
@@ -204,15 +171,12 @@ func (r *Reader) ClonesIn(parents []string, maxFolders int) []string {
 	return found
 }
 
-// listNames are the names of at most maxCount entries of folder, sorted; none when it cannot be
-// opened or read.
 func listNames(folder string, maxCount int) []string {
 	dir, err := os.Open(folder)
 	if err != nil {
 		return nil
 	}
 
-	// Only read: nothing useful can be done with a failed close.
 	defer func() { _ = dir.Close() }()
 
 	names, err := dir.Readdirnames(maxCount)
@@ -225,7 +189,6 @@ func listNames(folder string, maxCount int) []string {
 	return names
 }
 
-// cloneIn is the repository folder is a clone of when CloneFor would find it there, else "".
 func (r *Reader) cloneIn(folder string) string {
 	if !isRepoRoot(folder) {
 		return ""
@@ -241,7 +204,6 @@ func (r *Reader) cloneIn(folder string) string {
 	return repo
 }
 
-// candidates are the folders CloneFor tries, in order.
 func candidates(repo string, current settings.Settings, home string) []Clone {
 	_, segment, _ := strings.Cut(repo, "/")
 
@@ -265,8 +227,7 @@ func candidates(repo string, current settings.Settings, home string) []Clone {
 	return tries
 }
 
-// Visible reports whether something in repo ("" for in none) may be shown, kept or fetched
-// under allow.
+// Visible reports whether something in repo may be shown, kept or fetched under allow.
 func Visible(repo string, allow []string) bool {
 	if repo == "" {
 		return true
@@ -275,11 +236,7 @@ func Visible(repo string, allow []string) bool {
 	return repos.Allowed(repo, allow)
 }
 
-// UpstreamOf is the branch on origin that a local branch tracks, as git config names it
-// (branch.<b>.remote = origin, branch.<b>.merge = refs/heads/<name>): a self-review worktree's
-// conn-self-<n> tracks the PR's own branch. "" when the branch tracks nothing on origin, the
-// name is not a plain branch name, or the config cannot be read. Read from disk, no git process,
-// nothing cached.
+// UpstreamOf is the branch on origin that a local branch tracks, as git config names it.
 func UpstreamOf(folder, branch string) string {
 	if branch == "" {
 		return ""
@@ -310,14 +267,12 @@ func UpstreamOf(folder, branch string) string {
 	return parsed
 }
 
-// tracking is what a [branch "<b>"] section says it tracks; "" for a key it does not set.
 type tracking struct {
 	remote string
 	merge  string
 }
 
-// branchTracking reads the remote and merge of branch from a config's text. git reads the last
-// value of a key.
+// Git reads the last value of a key.
 func branchTracking(text, branch string) tracking {
 	var found tracking
 
@@ -356,7 +311,6 @@ func branchTracking(text, branch string) tracking {
 	return found
 }
 
-// folderConfig is the config file of the repo that holds folder, for an absolute folder path.
 func folderConfig(folder string) (string, bool) {
 	if !filepath.IsAbs(folder) {
 		return "", false
@@ -369,7 +323,6 @@ func folderConfig(folder string) (string, bool) {
 	return configPath(filepath.Clean(folder))
 }
 
-// step is what one folder's .git says about the search for a config.
 type step int
 
 const (
@@ -378,8 +331,6 @@ const (
 	stepFailed
 )
 
-// configPath is the config file of the repo that holds folder: the nearest .git going up,
-// through a worktree's pointer and its commondir.
 func configPath(folder string) (string, bool) {
 	current := folder
 
@@ -405,8 +356,7 @@ func configPath(folder string) (string, bool) {
 	return "", false
 }
 
-// configAt looks for a .git directly in folder: a folder or a pointer file, never a link, so a link
-// to another clone's .git cannot lend folder that clone's repository.
+// A link is never followed, so a link to another clone's .git cannot lend its repository.
 func configAt(folder string) (string, step) {
 	dotGit := filepath.Join(folder, ".git")
 
@@ -426,8 +376,6 @@ func configAt(folder string) (string, step) {
 	return worktreeConfig(folder, dotGit)
 }
 
-// worktreeConfig follows a .git pointer file to its gitdir, and on to the commondir's config
-// when there is one.
 func worktreeConfig(folder, dotGit string) (string, step) {
 	line, _ := firstLine(dotGit)
 
@@ -451,7 +399,6 @@ func worktreeConfig(folder, dotGit string) (string, step) {
 	return filepath.Join(resolve(gitDir, common), "config"), stepFound
 }
 
-// firstLine is the first line of a small file; false when it cannot be read or is too big.
 func firstLine(path string) (string, bool) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -476,7 +423,6 @@ func firstLine(path string) (string, bool) {
 	return beforeFirst(text, lineBreak), true
 }
 
-// wholeRead reports whether io.ReadFull's error only says the file was shorter than the buffer.
 func wholeRead(err error) bool {
 	if err == nil {
 		return true
@@ -489,7 +435,6 @@ func wholeRead(err error) bool {
 	return errors.Is(err, io.EOF)
 }
 
-// resolve is path.resolve(base, path) for an absolute base.
 func resolve(base, path string) string {
 	if filepath.IsAbs(path) {
 		return filepath.Clean(path)
@@ -498,7 +443,6 @@ func resolve(base, path string) string {
 	return filepath.Join(base, path)
 }
 
-// originRepo is the GitHub repo of a config file's origin, or "".
 func originRepo(config string, size int64) string {
 	if size > maxConfigBytes {
 		return ""
@@ -535,8 +479,6 @@ func readConfig(config string) (string, bool) {
 	return strings.ToValidUTF8(string(text), "\ufffd"), true
 }
 
-// originURL is the first url of [remote "origin"], as git reads the file (section words in any
-// case, # or ; comments, a quoted value); "" when there is none.
 func originURL(text string) string {
 	inOrigin := false
 
@@ -565,7 +507,6 @@ func originURL(text string) string {
 	return ""
 }
 
-// skipped reports whether a trimmed config line is blank or a comment.
 func skipped(trimmed string) bool {
 	if trimmed == "" {
 		return true
@@ -579,15 +520,12 @@ func skipped(trimmed string) bool {
 	return false
 }
 
-// sectionHeader is a [section "sub"] header: its word, and its subsection when it has one.
 type sectionHeader struct {
 	word   string
 	sub    string
 	hasSub bool
 }
 
-// parseHeader reads a header line; a line that is not one reads as a header with no subsection,
-// which names no remote and no branch.
 func parseHeader(line string) sectionHeader {
 	match := sectionLine.FindStringSubmatchIndex(line)
 	if match == nil {
@@ -603,7 +541,6 @@ func parseHeader(line string) sectionHeader {
 	return header
 }
 
-// isRemote reports whether the header is [remote "<name>"], the word in any case.
 func (h sectionHeader) isRemote(name string) bool {
 	if !h.hasSub {
 		return false
@@ -616,8 +553,6 @@ func (h sectionHeader) isRemote(name string) bool {
 	return h.sub == name
 }
 
-// isBranch reports whether the header is [branch "<name>"], the word in any case and the
-// subsection's escapes read.
 func (h sectionHeader) isBranch(name string) bool {
 	if !h.hasSub {
 		return false
@@ -630,7 +565,6 @@ func (h sectionHeader) isBranch(name string) bool {
 	return escaped.ReplaceAllString(h.sub, "$1") == name
 }
 
-// value is a key's value as git reads it: a quoted value, or the text before a comment, trimmed.
 func value(raw string) string {
 	match := quoted.FindStringSubmatch(js.Trim(raw))
 	if match != nil {
@@ -640,7 +574,6 @@ func value(raw string) string {
 	return js.Trim(beforeFirst(raw, comment))
 }
 
-// beforeFirst is text up to the first match of pattern, or all of text.
 func beforeFirst(text string, pattern *regexp.Regexp) string {
 	location := pattern.FindStringIndex(text)
 	if location == nil {
@@ -659,8 +592,6 @@ func isFolder(path string) bool {
 	return info.IsDir()
 }
 
-// isRepoRoot reports whether .git is directly in the folder, as a folder or as a worktree's
-// pointer file. A folder inside a repo is not one.
 func isRepoRoot(path string) bool {
 	if !isFolder(path) {
 		return false
@@ -678,15 +609,10 @@ func isRepoRoot(path string) bool {
 	return info.Mode().IsRegular()
 }
 
-// namedLike is the folders under parent named name in any case, as they are on disk: the casing
-// asked for first, then lowercase, then the rest. At most maxFolderEntries entries of parent are
-// read, so a huge folder is never read whole (which ones a cut listing holds is the file
-// system's order).
 func namedLike(parent, name string) []string {
 	return namedLikeWithin(parent, name, maxFolderEntries)
 }
 
-// namedLikeWithin is namedLike reading at most maxEntries entries of parent.
 func namedLikeWithin(parent, name string, maxEntries int) []string {
 	lower := strings.ToLower(name)
 

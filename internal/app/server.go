@@ -33,45 +33,33 @@ const (
 	maxPort     = 65535
 )
 
-// ShutdownTimeout is how long a stopping server gives open requests to finish before it closes
-// them.
+// ShutdownTimeout is how long a stopping server gives open requests to finish.
 const ShutdownTimeout = 2 * time.Second
 
-// quitStopTimeout bounds the stop of the hosted sessions at quit: above the host's grace for a
-// polite stop (5 s), after which every session still running is killed at once.
+// quitStopTimeout is above the host's 5 s grace for a polite stop.
 const quitStopTimeout = 7 * time.Second
 
-// quitResumeTimeout bounds a quit's wait for a launch's resume to end: one owner's check, the
-// longest a git read of a review's origin (10 s).
+// quitResumeTimeout is above the longest git read of a review's origin (10 s).
 const quitResumeTimeout = 10 * time.Second
 
-// QuitTimeout is the most a stopping server takes to let its data folder go: its requests'
-// shutdown, its terminals' close, the end of its launch's resume, then its hosted sessions'
-// stop. Whatever waits for it to stop waits a little longer.
+// QuitTimeout is the most a stopping server takes to let its data folder go.
 const QuitTimeout = ShutdownTimeout + server.TerminalsCloseTimeout + quitResumeTimeout +
 	quitStopTimeout
 
-// The HTTP server's limits. writeTimeout is 0 on purpose: a page's live-update stream stays open
-// for as long as the page does, and a write deadline would cut it. readHeaderTimeout is the
-// terminal's handshake deadline, since a WebSocket handshake is a request: its headers come from
-// this machine, so they take far less.
+// writeTimeout is 0 on purpose: a page's live-update stream stays open.
 const (
 	readHeaderTimeout = server.HandshakeTimeout
 	readTimeout       = 30 * time.Second
 	writeTimeout      = 0
 	idleTimeout       = 60 * time.Second
 
-	// maxHeaderBytes is net/http's default (http.DefaultMaxHeaderBytes), set here so the limit is
-	// a decision in this file rather than a default nobody looked at.
 	maxHeaderBytes = 1 << 20
 )
 
 var errNotPort = errors.New("CONN_PORT is not a port")
 
-// PortTakenError is a port another program holds: not a Conn on this data folder, or the lock
-// would have said so.
+// PortTakenError is a port another program holds.
 type PortTakenError struct {
-	// Port is the port Conn was asked to listen on.
 	Port int
 
 	err error
@@ -86,17 +74,13 @@ func (e PortTakenError) Unwrap() error { return e.err }
 
 // Server is a Conn serving on a data folder, started by Start.
 type Server struct {
-	// URL is where it answers: http://127.0.0.1:PORT. It never holds the secret.
-	URL string
-	// Secret is what its API asks for, made for this launch.
+	// URL is where it answers; it never holds the secret.
+	URL    string
 	Secret secret.Secret
 
-	done chan struct{}
-	err  error
-	// resumed is closed once the launch has resumed the sessions of its last quit, or given up.
-	resumed chan struct{}
-	// recorded is closed once the quit has written the record of the sessions that run;
-	// recordedOnce closes it once.
+	done         chan struct{}
+	err          error
+	resumed      chan struct{}
 	recorded     chan struct{}
 	recordedOnce sync.Once
 }
@@ -104,13 +88,10 @@ type Server struct {
 // Done is closed after the server has shut down and let the data folder go.
 func (s *Server) Done() <-chan struct{} { return s.done }
 
-// Recorded is closed once the quit has written the record of the hosted sessions that run, the
-// quit's first step: from then on, ending the process at once loses nothing the next launch
-// resumes.
+// Recorded is closed once the quit has written the record of the hosted sessions that run.
 func (s *Server) Recorded() <-chan struct{} { return s.recorded }
 
-// Resumed is closed once the server's launch has resumed the hosted sessions of the last quit,
-// or found it would resume none: it serves from the start, and resumes while it serves.
+// Resumed is closed once the launch has resumed the last quit's hosted sessions.
 func (s *Server) Resumed() <-chan struct{} { return s.resumed }
 
 // Err is why the server ended: nil after a clean shutdown, and nil while it still runs.
@@ -123,9 +104,7 @@ func (s *Server) Err() error {
 	}
 }
 
-// Ended is a Server at url that has already shut down with err (nil for a clean shutdown). A
-// running server ends with an error only when its listener fails, which no caller can make
-// happen, so the code that reacts to such an end is tested with this.
+// Ended is a Server at url that has already shut down with err (nil for a clean shutdown).
 func Ended(url string, err error) *Server {
 	done := make(chan struct{})
 	close(done)
@@ -136,12 +115,7 @@ func Ended(url string, err error) *Server {
 	}
 }
 
-// Start takes the data folder's lock, loads settings, makes this launch's secret, listens on
-// port(lookup), publishes {PID, URL, Secret} in the lock and serves until ctx ends, then shuts
-// down within ShutdownTimeout.
-// It returns instance.ErrHeld (wrapped) when another Conn holds the folder, and a PortTakenError
-// when another program holds the port. Its hosted sessions run on real terminals, but for the dry
-// run's stand-in sessions (drysession), which run nothing.
+// Start takes the data folder's lock and serves until ctx ends, then shuts down.
 func Start(ctx context.Context, lookup config.LookupFunc, stderr io.Writer) (*Server, error) {
 	return StartWith(ctx, lookup, stderr, pty.NewHost(pty.Config{
 		Spawner: drysession.Spawner(pty.Spawn), Limits: pty.DefaultLimits(),
@@ -149,8 +123,7 @@ func Start(ctx context.Context, lookup config.LookupFunc, stderr io.Writer) (*Se
 	}))
 }
 
-// StartWith is Start with host running the hosted sessions: the server serves their terminals
-// and stops every one of them when it stops, before it lets the data folder go.
+// StartWith is Start with host running the hosted sessions.
 func StartWith(
 	ctx context.Context, lookup config.LookupFunc, stderr io.Writer, host *pty.Host,
 ) (*Server, error) {
@@ -188,14 +161,11 @@ func StartWith(
 		return nil, err
 	}
 
-	// The record the last launch left, read before anything here can write it.
 	recorded := lastRecord(cfg.DataDir, store, stderr)
 
 	serveCtx, cancel := context.WithCancel(ctx)
 	running := newServer(address, key)
 	handler, life := newHandler(serveCtx, cfg, store, logger, ui(lookup), host)
-	// The terminals are closed by the quit below rather than when ctx ends, so the quit alone
-	// orders their closing and the sessions' stop.
 	terminals := server.NewTerminals(context.WithoutCancel(ctx), host)
 	completeHandler(handler, key, host, terminals)
 
@@ -209,7 +179,6 @@ func StartWith(
 	return running, nil
 }
 
-// newServer is the Server at address, asking for key, that has neither stopped nor resumed yet.
 func newServer(address string, key secret.Secret) *Server {
 	return &Server{
 		URL: address, Secret: key, done: make(chan struct{}), err: nil,
@@ -217,8 +186,6 @@ func newServer(address string, key secret.Secret) *Server {
 	}
 }
 
-// launched is what a started server serves and resumes: its handler on listener, the hosted
-// sessions life records on host, the record the last launch left, and its quit's steps.
 type launched struct {
 	handler  *server.Server
 	listener net.Listener
@@ -228,9 +195,6 @@ type launched struct {
 	steps    quitSteps
 }
 
-// serveAndResume serves at once, since the launch published where it listens, and resumes the
-// last quit's sessions while it serves. The records are carried first, so a quit at any point
-// keeps them, and the quit's steps wait for the resume to end before they stop the sessions.
 func (s *Server) serveAndResume(ctx context.Context, launch launched) {
 	launch.life.recorder.Carry(launch.recorded.records)
 	launch.life.settle.recordedFrom(launch.recorded.records)
@@ -251,8 +215,6 @@ func (s *Server) serveAndResume(ctx context.Context, launch launched) {
 	}()
 }
 
-// waitForResume waits until resumed is closed, within timeout: once the server's context has
-// ended, the resume starts nothing more and ends within one owner's check.
 func waitForResume(resumed <-chan struct{}, timeout time.Duration) {
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
@@ -263,8 +225,6 @@ func waitForResume(resumed <-chan struct{}, timeout time.Duration) {
 	}
 }
 
-// completeHandler gives handler what it serves besides the tabs: the launch's secret, the
-// terminals, and the background the page draws them on, which the host answers with.
 func completeHandler(
 	handler *server.Server, key secret.Secret, host *pty.Host, terminals *server.Terminals,
 ) {
@@ -275,9 +235,6 @@ func completeHandler(
 	handler.Terminals = terminals
 }
 
-// lastRecord is the record the last launch left in dataDir, with the settings now, as what a
-// launch resumes from before its owners' checks and its start are known. The temporary files of
-// writes a crash cut short are removed, and a record that cannot be read is set aside.
 func lastRecord(dataDir string, store *settings.Store, stderr io.Writer) launchResume {
 	err := hosted.RemoveTemporaries(dataDir)
 	if err != nil {
@@ -286,8 +243,6 @@ func lastRecord(dataDir string, store *settings.Store, stderr io.Writer) launchR
 
 	records, readErr := hosted.Read(dataDir)
 	if readErr != nil {
-		// Moved aside, not written over: a person can still recover a file refused for its
-		// mode, a read that failed, or a hand edit.
 		err = hosted.SetAside(dataDir)
 		if err != nil {
 			_, _ = fmt.Fprintf(stderr, "conn: %v\n", err)
@@ -300,10 +255,6 @@ func lastRecord(dataDir string, store *settings.Store, stderr io.Writer) launchR
 	}
 }
 
-// resumeRecorded resumes what the record names, each as its owner's check rebuilds it and
-// started inside Conn on host, shows it on the page, writes the record of what runs now in place
-// of the last launch's, and keeps it up to date until ctx ends. A quit during the resume keeps
-// the records it did not reach, as they were, for the next launch.
 func resumeRecorded(ctx context.Context, life hostedLife, host *pty.Host, plan launchResume) {
 	plan.checks = life.checks
 	plan.start = resumeStart(insideOpener(host), life.recorder)
@@ -320,27 +271,15 @@ func resumeRecorded(ctx context.Context, life hostedLife, host *pty.Host, plan l
 	go life.recorder.Run(ctx)
 }
 
-// quitSteps are what a quit does, each once, in the order quit runs them. The record may be
-// taken again: the second is no change (Freeze).
 type quitSteps struct {
-	// record writes the record of the sessions that run, and stops it changing.
-	record func()
-	// closeTerminals closes every terminal's viewers as going away.
+	record         func()
 	closeTerminals func()
-	// cancel ends the server's context.
-	cancel func()
-	// waitResume waits for the launch's resume to end, once the context has ended it.
-	waitResume func()
-	// stopSessions stops every hosted session.
-	stopSessions func()
-	// release lets the data folder go.
-	release func()
+	cancel         func()
+	waitResume     func()
+	stopSessions   func()
+	release        func()
 }
 
-// quitStepsOf are the quit's steps for a server whose hosted sessions life records, and whose
-// launch's resume ends by closing resumed: the record step is the recorder's Freeze, so no stop
-// after it is recorded as an end, and the sessions stop only once the resume has ended (within
-// quitResumeTimeout), so none it starts outlives the quit.
 func quitStepsOf(life hostedLife, resumed <-chan struct{},
 	closeTerminals, cancel, stopSessions, release func(),
 ) quitSteps {
@@ -351,10 +290,6 @@ func quitStepsOf(life hostedLife, resumed <-chan struct{},
 	}
 }
 
-// quit ends a server. The record comes first, so it names every session that runs at the quit
-// and none of the stops below is recorded as an end; the terminals close next, as going away,
-// so none sees its program stopped or races a reconnect against the stop; then, once the
-// launch's resume has ended, the sessions stop; then the folder is let go.
 func quit(steps quitSteps) {
 	steps.record()
 	steps.closeTerminals()
@@ -364,7 +299,6 @@ func quit(steps quitSteps) {
 	steps.release()
 }
 
-// stopHosted stops every hosted session, within quitStopTimeout, and says what did not stop.
 func stopHosted(ctx context.Context, host *pty.Host, stderr io.Writer) {
 	ctx, cancel := context.WithTimeout(ctx, quitStopTimeout)
 	defer cancel()
@@ -375,8 +309,6 @@ func stopHosted(ctx context.Context, host *pty.Host, stderr io.Writer) {
 	}
 }
 
-// listenAndPublish opens the port and writes where it answers, and the secret it asks for, into
-// the lock.
 func listenAndPublish(
 	ctx context.Context, held *instance.Lock, portNumber int, key secret.Secret,
 ) (net.Listener, string, error) {
@@ -397,9 +329,6 @@ func listenAndPublish(
 	return listener, address, nil
 }
 
-// serve serves on listener until ctx ends or the server stops by itself, then quits with steps
-// and closes Done. When ctx ends, the quit's record is taken first, before the open requests'
-// drain. A server that outlives ShutdownTimeout (a page's live-update stream) is closed.
 func (s *Server) serve(
 	ctx context.Context, httpServer *http.Server, listener net.Listener, steps quitSteps,
 ) {
@@ -422,8 +351,6 @@ func (s *Server) serve(
 	case <-ctx.Done():
 	}
 
-	// The record is of what runs as the quit begins: a session that ends while open requests
-	// drain still ran at the quit.
 	steps.record()
 
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ShutdownTimeout)
@@ -435,7 +362,6 @@ func (s *Server) serve(
 	}
 }
 
-// listen opens the server's port on 127.0.0.1. A port another program holds says so.
 func listen(ctx context.Context, portNumber int) (net.Listener, error) {
 	var listenConfig net.ListenConfig
 
@@ -464,7 +390,6 @@ func newHTTPServer(handler http.Handler) *http.Server {
 	}
 }
 
-// port is CONN_PORT, or 7777 when it is unset or blank. 0 lets the system pick a free port.
 func port(lookup config.LookupFunc) (int, error) {
 	value, _ := lookup("CONN_PORT")
 	value = strings.TrimSpace(value)
@@ -489,7 +414,6 @@ func port(lookup config.LookupFunc) (int, error) {
 	return number, nil
 }
 
-// ui is the page bundle: the folder CONN_DIST names, else the one built into this binary.
 func ui(lookup config.LookupFunc) fs.FS {
 	folder, _ := lookup("CONN_DIST")
 	folder = strings.TrimSpace(folder)

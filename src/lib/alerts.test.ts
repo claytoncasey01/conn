@@ -42,7 +42,6 @@ test('a one-repository PR alert keeps its exact title, body, tag and link', () =
   assert.deepEqual([...seen.checks.keys()], ['PROJ-5'])
 })
 
-// Two legs: each leg's PR is its own alert, keyed by ticket and repository.
 const leg = (repo: string, number: number, state: string, checks: string) => ({ repo, pr: { number, status: { state, checks: { state: checks, failed: [`${repo} tests`] } } } })
 const twoLegs = (a: [string, string], b: [string, string]) => run('PROJ-7', 'pr_open', { repos: [leg('acme/widgets', 1, ...a), leg('acme/gadgets', 2, ...b)] })
 
@@ -70,7 +69,6 @@ test('two legs keep their own seen keys, apart from each other and from a one-re
   const seen = newSeen()
   diffAlerts(seen, snap([], [twoLegs(['open', 'failing'], ['open', 'passing']), run('PROJ-7X', 'pr_open', { repos: [leg('acme/widgets', 3, 'open', 'failing')] })]))
   assert.deepEqual([...seen.checks.entries()].sort(), [['PROJ-7 acme/gadgets', 'passing'], ['PROJ-7 acme/widgets', 'failing'], ['PROJ-7X', 'failing']])
-  // the first leg going green does not re-fire or hide the second's state
   const a = diffAlerts(seen, snap([], [twoLegs(['open', 'passing'], ['open', 'passing']), run('PROJ-7X', 'pr_open', { repos: [leg('acme/widgets', 3, 'open', 'failing')] })]))
   assert.deepEqual(a.map(x => x.tag), ['pPROJ-7 acme/widgets'])
 })
@@ -89,14 +87,9 @@ test('the tab count also has the My PRs rows that need me, the same count as the
   ] as MyPrRow[]
   const s = { ...snap([sess('1', 'waiting')]), myPrs: { at: 0, loaded: true, draftMaxTries: 3, rows } } as unknown as Snapshot
   assert.equal(attention(s), 3)
-  // No My PRs view yet
   assert.equal(attention(snap([sess('1', 'waiting')])), 1)
 })
 
-// ---- what an alert says about the prompt ----
-
-// Shaped as the parser returns it: a question carries what it asks in `title` (its `text` is empty), any other kind in `text`.
-// `text` here is what the prompt says, whichever field that lands in.
 const ask = (over: { text?: string } & Record<string, unknown> = {}) => {
   const { text = 'Which database should the migration use?', ...rest } = over
   const question = (rest.kind ?? 'question') === 'question'
@@ -186,29 +179,21 @@ test('what comes off the screen is text: bidi controls are escaped, control char
   assert.equal(a.title, 'we<U+202E>ird name needs input')
   assert.match(a.body, /^Question: echo hi <U\+202E>drowssap /)
   assert.doesNotMatch(a.body, /[\u0000-\u001f\u202E]/)
-  // invisible characters are shown, not dropped
   assert.equal(oneLine('rm\u200B -rf\u2028x', 80), 'rm<U+200B> -rf<U+2028>x')
   assert.ok(a.body.length <= 'Question: '.length + 121)
 })
 
 test('oneLine never cuts inside an escape or a surrogate pair', () => {
-  // the cut lands right after the 4 hex digits of an escape, before its `>`
   assert.equal(oneLine('aaaaa\u202Ezz', 12), 'aaaaa…')
-  // after `<U+`, `<U` and `<`
   assert.equal(oneLine('aaaaa\u202Ezz', 8), 'aaaaa…')
   assert.equal(oneLine('aaaaa\u202Ezz', 6), 'aaaaa…')
   assert.equal(oneLine('aaaaa\u202Ezz', 5), 'aaaaa…')
-  // a whole escape that fits is kept
   assert.equal(oneLine('aaaaa\u202Ezz', 13), 'aaaaa<U+202E>…')
-  // inside the 5-digit escape of a tag character
   assert.equal(oneLine('aaaaa\u{E0041}zz', 12), 'aaaaa…')
   assert.equal(oneLine('aaaaa\u{E0041}zz', 14), 'aaaaa<U+E0041>…')
-  // between the two halves of an emoji
   assert.equal(oneLine('ab\u{1F600}cd', 3), 'ab…')
   assert.equal(oneLine('ab\u{1F600}cd', 4), 'ab\u{1F600}…')
-  // short enough: untouched
   assert.equal(oneLine('short', 80), 'short')
-  // and through a title
   const name = 'n'.repeat(75) + '\u202E' + 'z'.repeat(30)
   const [t] = diffAlerts(newSeenAfterBusy(), snap([{ ...withAsk('1', 'waiting', null), name }]))
   assert.equal(t.title, 'n'.repeat(75) + '… needs input')
@@ -228,10 +213,8 @@ test('the tag is `s` and the session id: one per session, kept by a later spell 
   assert.deepEqual(both.map(x => x.tag), ['s1', 's2'])
   assert.deepEqual(both.map(x => x.href), ['#/s/1/a/lead', '#/s/2/a/lead'])
   assert.deepEqual(both.map(x => x.title), ['n1 needs input', 'n2 needs input'])
-  // each session keeps its own record: a new ask for one raises one alert, for that one
   const next = diffAlerts(seen, snap([withAsk('1', 'waiting', ask()), withAsk('2', 'waiting', ask({ id: 'q3', text: 'third' }))]))
   assert.deepEqual(next.map(x => [x.tag, x.body]), [['s2', 'Question: third']])
-  // a new spell after idle is a fresh alert with the same tag
   diffAlerts(seen, snap([withAsk('1', 'idle', null), withAsk('2', 'waiting', ask({ id: 'q3', text: 'third' }))]))
   const again = diffAlerts(seen, snap([withAsk('1', 'waiting', ask()), withAsk('2', 'waiting', ask({ id: 'q3', text: 'third' }))]))
   assert.deepEqual(again.map(x => [x.tag, x.title]), [['s1', 'n1 needs input']])
@@ -275,7 +258,6 @@ test('an untitled unknown (screen text) that changes under its own feet alerts o
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', null)])).length, 1)
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', text('u1', 'a'))])).length, 0)
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', text('u2', 'b'))])).length, 0)
-  // a real dialog, downgraded: worth an alert; the same words under another id are not; a new dialog is
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', dialog('d1', 'ls'))])).length, 1)
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', dialog('d2', 'ls'))])).length, 0)
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', dialog('d3', 'rm -rf build'))])).length, 1)
@@ -311,13 +293,11 @@ test('a shared-workspace flap (question, its downgrade, the question again) aler
   const seen = newSeen()
   diffAlerts(seen, snap([withAsk('1', 'busy', null)]))
   const q = ask({ id: 'Q', text: 'Red or blue?' })
-  // the downgrade keeps the words and drops the options and the kind, under a new id
   const u = { ...q, kind: 'unknown', id: 'U', options: [] }
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', q)])).length, 1)
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', u)])).length, 0)
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', q)])).length, 0)
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', u)])).length, 0)
-  // a different question in the same spell still alerts
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', ask({ id: 'Q2', text: 'Left or right?' }))])).length, 1)
 })
 
@@ -335,12 +315,10 @@ test('a session already waiting when the tab opens raises nothing when its scree
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', null)])).length, 0)
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', ask({ id: 'A', text: 'first' }))])).length, 0)
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', ask({ id: 'B', text: 'second' }))])).length, 1)
-  // a passing frame read first does not make the prompt already on screen at load alert
   const seen2 = newSeen()
   diffAlerts(seen2, snap([withAsk('1', 'waiting', ask({ kind: 'unknown', id: 'u', text: 'Running…', options: [] }))]))
   assert.equal(diffAlerts(seen2, snap([withAsk('1', 'waiting', ask({ id: 'A', text: 'first' }))])).length, 0)
   assert.equal(diffAlerts(seen2, snap([withAsk('1', 'waiting', ask({ id: 'B', text: 'second' }))])).length, 1)
-  // and a new spell after it alerts as usual
   diffAlerts(seen, snap([withAsk('1', 'idle', null)]))
   assert.equal(diffAlerts(seen, snap([withAsk('1', 'waiting', null)])).length, 1)
 })
@@ -349,8 +327,6 @@ test('an unknown ask with no text still gives a body that says something', () =>
   const [a] = diffAlerts((() => { const s = newSeen(); diffAlerts(s, snap([withAsk('1', 'busy', null)])); return s })(), snap([withAsk('1', 'waiting', ask({ kind: 'unknown', id: 'u', text: '', options: [] }))]))
   assert.equal(a.body, 'Needs input')
 })
-
-// ---- My PRs: a row that needs me ----
 
 const prDraft = (over: Partial<MyPrDraft> = {}): MyPrDraft => ({ sha: 'abc123', text: 'draft', state: 'saved', error: null, at: 0, tries: 1, ...over })
 const prRow = (over: Partial<MyPrRow> = {}): MyPrRow => ({ repo: 'org/repo', number: 7, title: 'Fix the thing', status: 'ready', slackDraft: prDraft(), ...over }) as MyPrRow
@@ -369,11 +345,9 @@ test('a new sha raises a new alert', () => {
   const seen = newSeen()
   diffAlerts(seen, withPrs())
   assert.equal(diffAlerts(seen, withPrs(prRow())).length, 1)
-  // a later round pushes a new head, goes back to waiting and is ready again with a draft for the new one
   diffAlerts(seen, withPrs(prRow({ status: 'waiting', slackDraft: null })))
   const a = diffAlerts(seen, withPrs(prRow({ slackDraft: prDraft({ sha: 'def456' }) })))
   assert.deepEqual(a.map(x => x.tag), ['myprs:org/repo#7@def456:saved'])
-  // the first head going ready again (a force-pushed back head) is not raised twice
   assert.equal(diffAlerts(seen, withPrs(prRow())).length, 0)
 })
 
@@ -388,10 +362,8 @@ test('a draft-failed row also alerts with the failure in the body', () => {
   assert.equal(a[0].href, '#/myprs')
   assert.ok(a[0].body.startsWith('Fix the thing'))
   assert.ok(a[0].body.includes('signed out'))
-  // control and bidi characters are made visible, as for every other alert
   assert.ok(!a[0].body.includes('\u202e'))
   assert.equal(diffAlerts(seen, withPrs(failed)).length, 0)
-  // the draft saved after all, for the same head, is a new thing to tell
   assert.deepEqual(diffAlerts(seen, withPrs(prRow())).map(x => x.title), ['Ready to post'])
 })
 
@@ -400,7 +372,6 @@ test('a plain ready row with no draft yet does not alert', () => {
   diffAlerts(seen, withPrs(prRow({ status: 'running', slackDraft: null })))
   assert.equal(diffAlerts(seen, withPrs(prRow({ status: 'ready', slackDraft: null }))).length, 0)
   assert.equal(diffAlerts(seen, withPrs(prRow({ status: 'ready', slackDraft: undefined }))).length, 0)
-  // and the saved draft arriving then does
   assert.equal(diffAlerts(seen, withPrs(prRow())).length, 1)
 })
 
@@ -410,18 +381,15 @@ test('rows already ready when the tab opened do not alert, even when the first s
   assert.equal(diffAlerts(seen, withPrs(prRow())).length, 0)
   const late = newSeen()
   diffAlerts(late, snap([]))
-  // the first My PRs view is the one that seeds
   assert.equal(diffAlerts(late, withPrs(prRow())).length, 0)
   assert.equal(diffAlerts(late, withPrs(prRow(), prRow({ number: 8 }))).length, 1)
 })
 
 test('rows already ready are not alerted when the view before the first poll came first', () => {
   const seen = newSeen()
-  // the server sends a view with no rows and nothing loaded until its first poll has succeeded: it must not seed
   assert.equal(diffAlerts(seen, beforePoll()).length, 0)
   assert.equal(diffAlerts(seen, withPrs(prRow())).length, 0)
   assert.equal(diffAlerts(seen, withPrs(prRow(), prRow({ number: 8 }))).length, 1)
-  // a person with no PRs at all seeds on the loaded empty view
   const none = newSeen()
   diffAlerts(none, beforePoll())
   diffAlerts(none, withPrs())
@@ -461,33 +429,27 @@ test('a failed draft at the cap that was there when the tab opened is seeded, no
   const seen = newSeen()
   assert.equal(diffAlerts(seen, withPrs(failedRow(3), prRow({ number: 8 }))).length, 0)
   assert.equal(diffAlerts(seen, withPrs(failedRow(3), prRow({ number: 8 }))).length, 0)
-  // a failed draft still retrying at load is not seeded: when its last try fails it is news
   const seen2 = newSeen()
   diffAlerts(seen2, withPrs(failedRow(1)))
   assert.deepEqual(diffAlerts(seen2, withPrs(failedRow(3))).map(x => x.title), ['Draft needs you'])
 })
 
 test('a draft already saved when the tab opened is seeded whatever the row says then, so the row turning ready later does not alert', () => {
-  // the tab opens while a new round runs on the head (or in the idle wait after it ends); the round pushes nothing and the row is ready again
   for (const status of ['running', 'idle', 'waiting', 'findings', 'no-clone'] as const) {
     const seen = newSeen()
     assert.equal(diffAlerts(seen, withPrs(prRow({ status }))).length, 0, status)
     assert.equal(diffAlerts(seen, withPrs(prRow())).length, 0, status)
-    // a new head is still news
     assert.equal(diffAlerts(seen, withPrs(prRow({ slackDraft: prDraft({ sha: 'def456' }) }))).length, 1, status)
   }
-  // a failed draft is not seeded unless it already needs me: its tag is the same for every try, so its last try failing is news
   const seen = newSeen()
   diffAlerts(seen, withPrs(prRow({ status: 'running', slackDraft: prDraft({ state: 'failed', error: 'x', tries: 1 }) })))
   assert.deepEqual(diffAlerts(seen, withPrs(failedRow(3))).map(x => x.title), ['Draft needs you'])
 })
 
 test('a draft that failed for good is seeded at load whatever the row says, so a no-push round handing it back to draft-failed does not alert', () => {
-  // the tab opens while a Re-Review runs: the failed draft is at the cap and can never fail again, so it is not news when the row returns
   const seen = newSeen()
   assert.equal(diffAlerts(seen, withPrs(prRow({ status: 'running', slackDraft: prDraft({ state: 'failed', error: 'x', tries: 3 }) }))).length, 0)
   assert.equal(diffAlerts(seen, withPrs(failedRow(3))).length, 0)
-  // the same tab open all along does not alert either, and a new head still does
   assert.deepEqual(diffAlerts(seen, withPrs(prRow({ status: 'draft-failed', slackDraft: prDraft({ state: 'failed', error: 'x', tries: 3, sha: 'def456' }) }))).map(x => x.title), ['Draft needs you'])
 })
 
@@ -508,8 +470,6 @@ test('a title with control characters is one clean line in the alert', () => {
   const [a] = diffAlerts(seen, withPrs(prRow({ title: 'a\nb\u202ec' })))
   assert.ok(!/[\n\u202e]/.test(a.body))
 })
-
-// ---- Reviews: a row entering REVIEW READY ----
 
 const finding = (severity: string): ReviewFinding => ({ path: 'a.go', line: 1, side: 'RIGHT', severity, body: 'x', inline: true })
 const reviewDraft = (over: Partial<ReviewDraft> = {}): ReviewDraft => ({ launchAt: 1000, fileAt: 1001, commit: 'abc', headMoved: false, summary: 's', verdict: 'approve', findings: [finding('P2'), finding('P3'), finding('P3')], dropped: 0, postedAt: null, url: null, problems: [], ...over })
@@ -575,7 +535,6 @@ test('a row that leaves the list and returns with the same draft raises nothing'
   const seen = newSeen()
   diffAlerts(seen, withReviews())
   assert.equal(diffAlerts(seen, withReviews(readyRow())).length, 1)
-  // A Slack scan failing hides the rows only it found, and they come back as they were.
   assert.equal(diffAlerts(seen, withReviews()).length, 0)
   assert.equal(diffAlerts(seen, withReviews(readyRow())).length, 0)
   assert.equal(seen.ready.size, 1)
@@ -598,8 +557,6 @@ test('a title with control characters is one clean line in the review ready aler
   assert.ok(!/[\n‮]/.test(a.title))
 })
 
-// ---- My PRs: a self-review round gaining its summary ----
-
 const summary = (over: Partial<NonNullable<MyPrRow['roundSummary']>> = {}) => ({ round: 2, launchAt: 500, text: 'Fixed the nil check.\nAlso renamed a field.', ...over })
 const roundRow = (over: Partial<MyPrRow> = {}) => prRow({ number: 9, repo: 'acme/app', slackDraft: null, roundSummary: summary(), ...over })
 
@@ -614,7 +571,6 @@ test('a new round summary raises one alert with its first line that opens My PRs
 test('a later round starting does not alert, and its summary arriving does', () => {
   const seen = newSeen()
   diffAlerts(seen, withPrs(roundRow()))
-  // the newest summary stays the old round's while the new round runs
   assert.equal(diffAlerts(seen, withPrs(roundRow({ status: 'running' }))).length, 0)
   const [a] = diffAlerts(seen, withPrs(roundRow({ roundSummary: summary({ round: 3, launchAt: 900, text: 'Round three.' }) })))
   assert.deepEqual([a.tag, a.title, a.body], ['macme/app#9:900', 'acme/app#9 self-review round 3 done', 'Round three.'])
@@ -649,7 +605,6 @@ test('a row that leaves My PRs and returns with the same summary raises nothing'
   const seen = newSeen()
   diffAlerts(seen, withPrs())
   assert.equal(diffAlerts(seen, withPrs(roundRow())).length, 1)
-  // A poll that lists fewer rows (capped) drops it for a while.
   assert.equal(diffAlerts(seen, withPrs()).length, 0)
   assert.equal(diffAlerts(seen, withPrs(roundRow())).length, 0)
   assert.equal(seen.rounds.size, 1)

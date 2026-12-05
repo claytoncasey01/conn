@@ -15,7 +15,6 @@ test('visibleAgents with archived shows all 12 agents of a session that ended th
     agent({ id: `a${i}`, startedAt: ended - 600_000 + i * 1000, lastAt: ended - 1000, endedAt: ended - 1000, status: i === 3 ? 'stalled' : 'done' }),
   )
   assert.equal(visibleAgents(agents, NOW, true).length, 12)
-  // The same agents seen live, three weeks on, have all long gone from the tree
   assert.equal(visibleAgents(agents, NOW).length, 0)
   assert.equal(visibleAgents(agents, NOW, false).length, 0)
 })
@@ -63,17 +62,13 @@ test('visibleAgents puts agents waiting on the person first and always draws the
     agent({ id: 'r2', status: 'running', startedAt: NOW - 20_000, endedAt: null }),
     agent({ id: 'r3', status: 'running', startedAt: NOW - 30_000, endedAt: null }),
     agent({ id: 'r4', status: 'running', startedAt: NOW - 40_000, endedAt: null }),
-    // a teammate stalled on a permission prompt for 11 minutes
     agent({ id: 'mate', type: 'teammate', status: 'stalled', startedAt: NOW - 3_600_000, lastAt: NOW - 11 * 60_000, endedAt: null }),
-    // one whose turn is over long ago, waiting in its own session
     agent({ id: 'mate2', type: 'teammate', status: 'done', startedAt: NOW - 7_200_000, endedAt: NOW - 3_000_000 }),
   ]
   assert.deepEqual(visibleAgents(agents, NOW).map(a => a.id), ['r1', 'r2', 'r3', 'r4'])
   const shown = visibleAgents(agents, NOW, false, new Set(['mate', 'mate2']))
   assert.deepEqual(shown.map(a => a.id), ['mate', 'mate2', 'r1', 'r2', 'r3', 'r4'])
-  // the Overview draws the first three as cards: both waiting agents get one
   assert.deepEqual(shown.slice(0, 3).map(a => a.id), ['mate', 'mate2', 'r1'])
-  // a nested agent stays off the tree even when listed as waiting
   assert.deepEqual(visibleAgents([agent({ id: 'n', depth: 2, status: 'running', endedAt: null })], NOW, false, new Set(['n'])).length, 0)
 })
 
@@ -94,7 +89,6 @@ test('switcherOrder puts the lead first, running agents next, stalled then done 
     agent({ id: 'a5', status: 'running', depth: 2 }),
   ]
   assert.deepEqual(switcherOrder(roster).map(a => a.id), ['lead', 'a2', 'a5', 'a3', 'a1', 'a4'])
-  // a copy: the roster the labels were counted from is left alone
   assert.deepEqual(roster.map(a => a.id), ['lead', 'a1', 'a2', 'a3', 'a4', 'a5'])
 })
 
@@ -216,7 +210,6 @@ test('agentDot and agentWaits: the lead and a live teammate between messages wai
   assert.equal(agentDot(lead), 'var(--idle)')
   assert.equal(agentDot(tm), 'var(--idle)')
   assert.equal(agentWaits(tm), true)
-  // once the session has ended a teammate is done like any agent; the lead still reads as idle
   assert.equal(agentDot(tm, true), 'var(--ok)')
   assert.equal(agentWaits(tm, true), false)
   assert.equal(agentWaits(lead, true), true)

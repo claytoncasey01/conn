@@ -15,16 +15,12 @@ import (
 
 const goldenClaude = "/opt/claude/bin/claude"
 
-// hostileLeg is a leg whose branch and folder hold what an attacker who can name a branch or a
-// folder would put there.
 func hostileLeg(repo, worktree string) *openwork.Leg {
 	return &openwork.Leg{
 		Repo: repo, Branch: "proj-12-$(id)--x", Base: "main", PRBase: "main", Worktree: worktree,
 	}
 }
 
-// hostileRecord is a run whose ticket title and description hold what an attacker who can edit a
-// Jira ticket would put there, building in legs, laid out as layout.
 func hostileRecord(layout string, legs ...*openwork.Leg) *openwork.Record {
 	return &openwork.Record{
 		Key:   "PROJ-12",
@@ -34,8 +30,6 @@ func hostileRecord(layout string, legs ...*openwork.Leg) *openwork.Record {
 	}
 }
 
-// legFolders makes a folder for each leg under a base of its own, and returns the base and the
-// folders: --add-dir names only a worktree that is there.
 func legFolders(t *testing.T, names ...string) (string, []string) {
 	t.Helper()
 
@@ -60,8 +54,6 @@ func legFolders(t *testing.T, names ...string) (string, []string) {
 	return base, folders
 }
 
-// goldenSpec checks spec against testdata/name, with base written /work: the argv one argument a
-// line as JSON, the folder and the name. CONN_UPDATE_GOLDEN=1 rewrites it.
 func goldenSpec(t *testing.T, name, base string, spec pty.Spec) {
 	t.Helper()
 
@@ -92,9 +84,6 @@ func goldenSpec(t *testing.T, name, base string, spec pty.Spec) {
 	}
 }
 
-// TestTheBuildSessionsArgvIsGolden: the build session's program, arguments, folder and name, for
-// one repository, the shared session of two (reaching the other with --add-dir) and each split
-// session of two (reaching none).
 func TestTheBuildSessionsArgvIsGolden(t *testing.T) {
 	t.Parallel()
 
@@ -114,14 +103,10 @@ func TestTheBuildSessionsArgvIsGolden(t *testing.T) {
 	goldenSpec(t, "argv-build-split.json", base,
 		openwork.LaunchSpec(goldenClaude, split, gadgets, advisor.ClaudeCode))
 
-	// An advisor of its own: its settings go after the model, and nothing else moves.
 	goldenSpec(t, "argv-build-advisor.json", base,
 		openwork.LaunchSpec(goldenClaude, one, widgets, advisor.Fable))
 }
 
-// TestTheResumeSessionsArgvIsGolden: resumed on its conversation when the id is a UUID, and on
-// the folder's last conversation when it is not (a tampered id never reaches an argument). The
-// run's advisor goes with it, for a folder with no conversation yet to start one on.
 func TestTheResumeSessionsArgvIsGolden(t *testing.T) {
 	t.Parallel()
 
@@ -177,9 +162,6 @@ func TestTheResumeSessionsArgvIsGolden(t *testing.T) {
 	}
 }
 
-// TestNothingFromTheTicketOrTheFolderIsAnArgument: the title, description and branches are in no
-// argument; a slot's own folder is only the spec's folder, the other legs' each one --add-dir
-// argument; and no argument but claude's own options starts with a dash.
 func TestNothingFromTheTicketOrTheFolderIsAnArgument(t *testing.T) {
 	t.Parallel()
 
@@ -201,8 +183,6 @@ func TestNothingFromTheTicketOrTheFolderIsAnArgument(t *testing.T) {
 	}
 }
 
-// checkArguments fails when an argument holds the ticket's text or a branch, a folder but reach
-// is one, or reads as an option claude does not have here.
 func checkArguments(t *testing.T, spec pty.Spec, record *openwork.Record, reach string) {
 	t.Helper()
 
@@ -235,9 +215,6 @@ func checkArguments(t *testing.T, spec pty.Spec, record *openwork.Record, reach 
 	}
 }
 
-// TestAResumeAddsTheDelegationOnlyFromAConnFolderOfItsOwn: a .conn the repository committed as
-// a link, a delegation.md that is a link, or one whose text is not Conn's (a checkout brought back
-// a committed one, or the session wrote to it), is never handed to claude as its system prompt.
 func TestAResumeAddsTheDelegationOnlyFromAConnFolderOfItsOwn(t *testing.T) {
 	t.Parallel()
 

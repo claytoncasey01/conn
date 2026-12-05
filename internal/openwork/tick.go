@@ -12,27 +12,19 @@ import (
 )
 
 const (
-	// gitEveryMs is how often a building run's commits and changed files are counted.
-	gitEveryMs = 5000
-	// maxGitLegsAtOnce is how many legs of a run are counted at once, two git calls each.
-	maxGitLegsAtOnce = 3
-	// pollDryMs, pollPendingMs and pollMs are how often a run's PR is read: the dry run's, one
-	// whose checks are running, and the rest.
-	pollDryMs     = 4000
-	pollPendingMs = 30_000
-	pollMs        = 60_000
-	pollTimeout   = 30 * time.Second
-	// maxPollErrorUnits is how much of a poll's error the log keeps.
+	gitEveryMs        = 5000
+	maxGitLegsAtOnce  = 3
+	pollDryMs         = 4000
+	pollPendingMs     = 30_000
+	pollMs            = 60_000
+	pollTimeout       = 30 * time.Second
 	maxPollErrorUnits = 200
 	checksPending     = "pending"
 	checksFailing     = "failing"
 	checksPassing     = "passing"
 )
 
-// Tick follows each building run: the session in the session list, commits and uncommitted
-// files from git. A run with an open PR keeps following its session too (a resumed one has a
-// new pid), and git only in its legs with no PR yet. Open work is not shown while off, so its
-// runs are not followed then.
+// Tick follows each building run.
 func (w *Work) Tick() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -64,8 +56,6 @@ func (w *Work) Tick() {
 	}
 }
 
-// followed is whether a run's sessions are followed: while it builds, and while its PR is open
-// as long as a slot's worktree is still there.
 func (w *Work) followed(record *Record) bool {
 	if record.State == stateBuilding {
 		return true
@@ -80,7 +70,6 @@ func (w *Work) followed(record *Record) bool {
 	})
 }
 
-// followSession keeps each slot's session as the session list has it, by its folder.
 func (w *Work) followSession(record *Record) {
 	for _, slot := range w.sessionSlots(record) {
 		if slot.cleaned() {
@@ -137,14 +126,11 @@ func sessionNext(key string, found *Found, prev *Session, dry bool) *Session {
 	return next
 }
 
-// legCount is what git said of one leg: its commits ahead and its uncommitted files.
 type legCount struct {
 	ahead, dirty float64
 	err          error
 }
 
-// gitLegs are the legs whose commits and changed files are counted: every leg still there while
-// the run builds, and once a PR is open the legs with none yet (commits may come to them after).
 func gitLegs(record *Record) []*Leg {
 	switch record.State {
 	case stateBuilding:
@@ -164,8 +150,6 @@ func gitLegs(record *Record) []*Leg {
 	return nil
 }
 
-// gitDue are the legs whose git is counted now, each at most every gitEveryMs; they are marked
-// counted.
 func (w *Work) gitDue(record *Record) []*Leg {
 	now := w.now()
 	due := []*Leg{}
@@ -184,8 +168,6 @@ func (w *Work) gitDue(record *Record) []*Leg {
 	return due
 }
 
-// followGit counts the legs' commits and changed files, maxGitLegsAtOnce legs at a time; a leg
-// whose git fails keeps its counts.
 func (w *Work) followGit(record *Record, legs []*Leg) {
 	slots := make([]bool, 0, len(legs))
 	for _, leg := range legs {
@@ -221,7 +203,6 @@ func (w *Work) followGit(record *Record, legs []*Leg) {
 	})
 }
 
-// countLeg asks git for a leg's commits ahead and uncommitted files, both at once.
 func (w *Work) countLeg(leg *Leg) legCount {
 	var (
 		ahead, dirty       float64
@@ -245,8 +226,6 @@ func (w *Work) countLeg(leg *Leg) legCount {
 	return legCount{ahead: ahead, dirty: dirty, err: dirtyErr}
 }
 
-// counted keeps a leg's counts. The page reads a slot's session once anything was counted, so
-// one is made for a slot that has none yet; a leg with no session of its own gets none.
 func (w *Work) counted(key string, leg *Leg, slot bool, ahead, dirty float64) {
 	changed := false
 	if slot {
@@ -276,8 +255,6 @@ func (w *Work) counted(key string, leg *Leg, slot bool, ahead, dirty float64) {
 	w.bump()
 }
 
-// tickPRs asks GitHub about each leg's open PR, each on its own schedule, until it merges or
-// closes. Reading a PR is a gh call: with GitHub off the status stays as it was.
 func (w *Work) tickPRs() {
 	if !w.moduleEnabled(settings.ModuleGitHub) {
 		return
@@ -310,9 +287,6 @@ func (w *Work) tickPRs() {
 	}
 }
 
-// pollDue is whether a leg's PR is read now. A repository that left the list is not read: the
-// leg is kept as it was and followed again once it is allowed. The repository checked is the
-// one the read goes to, the PR's own URL (and the leg's, when it recorded one).
 func (w *Work) pollDue(record *Record, leg *Leg, now float64) bool {
 	if record.State != statePROpen {
 		return false
@@ -355,8 +329,7 @@ func (w *Work) pollEvery(status *prstatus.Status) float64 {
 	return pollMs
 }
 
-// pollFailed says so once per distinct error of each leg: an expired gh login would otherwise
-// leave "checked N ago" frozen with no reason.
+// pollFailed logs each distinct error once: an expired gh login would freeze "checked N ago".
 func (w *Work) pollFailed(record *Record, leg *Leg, number float64, err error) {
 	message := err.Error()
 	if message == "" {
@@ -444,8 +417,7 @@ func (w *Work) readPR(step *task, record *Record, leg *Leg) (prstatus.Status, er
 	return prstatus.From(view, w.now()), nil
 }
 
-// parseError is the error for gh output that is not JSON, in the words of a JavaScript engine's
-// JSON.parse for the common cases.
+// parseError words invalid JSON as a JavaScript engine's JSON.parse does.
 func parseError(out string) error {
 	if js.Trim(out) == "" {
 		return textError("JSON Parse error: Unexpected EOF")
@@ -465,8 +437,6 @@ func firstWord(out string) string {
 	return trimmed[:end]
 }
 
-// atZero is the status as JSON with its poll time left out, so two polls that found the same
-// compare equal.
 func atZero(status *prstatus.Status) string {
 	if status == nil {
 		return `{"at":0}`
@@ -478,8 +448,6 @@ func atZero(status *prstatus.Status) string {
 	return string(js.Marshal(copied))
 }
 
-// prSaid are the log lines a poll's news makes: the PR merged or closed, or its checks failed or
-// passed.
 func prSaid(number float64, prev *prstatus.Status, next prstatus.Status) []string {
 	said := []string{}
 	named := "PR #" + js.Number(number)

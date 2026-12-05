@@ -22,7 +22,6 @@ import (
 
 const aBoom = "a dependency was used in dry mode"
 
-// aBoomGh is a GitHub that must never be called.
 type aBoomGh struct{}
 
 func (aBoomGh) Login(context.Context) (string, error) { panic(aBoom) }
@@ -51,14 +50,12 @@ func (aBoomGh) PostReview(context.Context, string, int64, reviews.ReviewPost) (s
 	panic(aBoom)
 }
 
-// aBoomSettings are settings that must never be read.
 type aBoomSettings struct{}
 
 func (aBoomSettings) Current() (settings.Settings, uint64) { panic(aBoom) }
 
 func (aBoomSettings) Setup() bool { panic(aBoom) }
 
-// aDryReviews is a dry Reviews whose every dependency panics (now too, unless one is given).
 func aDryReviews(t *testing.T, file string, now func() float64) *reviews.Reviews {
 	t.Helper()
 
@@ -99,7 +96,6 @@ func aDryReviews(t *testing.T, file string, now func() float64) *reviews.Reviews
 	})
 }
 
-// aNoPanic runs call and fails the test (rather than the whole binary) when it panics.
 func aNoPanic(t *testing.T, label string, call func()) {
 	t.Helper()
 
@@ -112,7 +108,6 @@ func aNoPanic(t *testing.T, label string, call func()) {
 	call()
 }
 
-// aDryView is the dry snapshot, read back from its JSON.
 type aDryView struct {
 	Channel string         `json:"channel"`
 	Enabled bool           `json:"enabled"`
@@ -135,9 +130,6 @@ func aDrySnapshot(t *testing.T, tab *reviews.Reviews) aDryView {
 
 func aFixedNow() float64 { return worldT0 }
 
-// CONN_REVIEWS_DRY=1 returns fixed rows and touches no dependency (the dependency part,
-// every one panicking but the clock: the dry view reads the wall clock through Deps.Now, which
-// the server sets to time.Now).
 func TestDryTouchesNoDependency(t *testing.T) {
 	t.Parallel()
 
@@ -156,7 +148,6 @@ func TestDryTouchesNoDependency(t *testing.T) {
 	}
 }
 
-// CONN_REVIEWS_DRY=1 returns fixed rows and touches no dependency (the rows).
 func TestDryReturnsFixedRows(t *testing.T) {
 	t.Parallel()
 
@@ -213,7 +204,6 @@ func aAnyRow(rows []*reviews.Row, has func(row *reviews.Row) bool) bool {
 	return slices.ContainsFunc(rows, has)
 }
 
-// aDryShape checks the keys are unique and the rows come from more than one repo.
 func aDryShape(t *testing.T, rows []*reviews.Row) {
 	t.Helper()
 
@@ -232,8 +222,6 @@ func aDryShape(t *testing.T, rows []*reviews.Row) {
 	}
 }
 
-// CONN_REVIEWS_DRY=1: start validates against the fixed rows, then answers ok and touches
-// nothing (the clock is given: the dry rows are built at Now).
 func TestDryStartValidatesAgainstFixedRows(t *testing.T) {
 	t.Parallel()
 
@@ -280,7 +268,6 @@ func aDryStartOpen(t *testing.T, tab *reviews.Reviews, row *reviews.Row) {
 
 	aEqual(t, "start", first.Code, 200)
 	aEqual(t, "start body", js.Stringify(first.Body), `{"ok":true,"name":"`+name+`"}`)
-	// Twice: nothing is remembered.
 	aEqual(t, "again", aStart(t, tab, row.Repo, number, aOpus).Code, 200)
 	aEqual(t, "haiku", aStart(t, tab, row.Repo, number, "haiku").Code, 400)
 	aEqual(t, "bad repo", aStart(t, tab, "../x", number, aSonnet).Code, 400)
@@ -313,7 +300,6 @@ func aDryStartRefusals(t *testing.T, tab *reviews.Reviews, rows []*reviews.Row) 
 		}
 	}
 
-	// The same number in another repo is another PR.
 	aEqual(t, "twins", twins, 2)
 
 	legacy, err := tab.PlaceLegacy(float64(1), worldRepo)

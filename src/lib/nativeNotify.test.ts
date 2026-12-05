@@ -4,7 +4,6 @@ import { test } from 'node:test'
 import type { Alert } from './alerts.ts'
 import { findBridge, fitNotification, nativeRequest, nativeShow, nativeStatus, NOTIFICATION_LIMITS, permissionOf, type Bridge } from './nativeNotify.ts'
 
-// The app's limits and cases (internal/desk/notify_test.go reads the same file), so the page never sends what the app refuses.
 const shared = JSON.parse(readFileSync(new URL('../../testdata/notification-cases.json', import.meta.url), 'utf8')) as {
   limits: typeof NOTIFICATION_LIMITS
   cases: { name: string; sent: Alert; ok: boolean }[]
@@ -62,7 +61,6 @@ test('an answer the page does not know is unavailable', () => {
   for (const [answer, want] of rows) assert.equal(permissionOf(answer), want, String(answer))
 })
 
-/** A bridge that records what it was sent and answers with `answer`, or rejects when it is an Error. */
 function fake(answer: unknown): Bridge & { sent: unknown[] } {
   const sent: unknown[] = []
   return {
