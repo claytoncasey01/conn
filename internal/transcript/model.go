@@ -6,10 +6,12 @@ import (
 	"github.com/claytoncasey01/conn/internal/js"
 )
 
+// ActivityUnits bounds an activity line, in UTF-16 units.
+const ActivityUnits = 120
+
 const (
 	summaryUnits  = 140
 	resultUnits   = 240
-	activityUnits = 120
 	thoughtUnits  = 280
 	taskUnits     = 1500
 	finalUnits    = 4000

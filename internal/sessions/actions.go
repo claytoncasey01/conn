@@ -43,7 +43,7 @@ func terminalOnly(waiting *string) bool {
 	}
 
 	return slices.Contains([]string{
-		"permission prompt", "sandbox request", "dialog open", "worker request",
+		waitingPermission, "sandbox request", "dialog open", "worker request", waitingAuth,
 	}, *waiting)
 }
 
