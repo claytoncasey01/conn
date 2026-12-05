@@ -43,7 +43,7 @@ func waitingForKind(kind string) *string {
 
 // A pid is reused and a process can be another program, so only the session's own program counts.
 func reportFits(reg Reg, comm string, found *termapp.Status) bool {
-	if found.OwnerPID != reg.PID {
+	if found.OwnerPID != reg.PID || found.OwnerName == "" {
 		return false
 	}
 
@@ -63,7 +63,7 @@ func reportFits(reg Reg, comm string, found *termapp.Status) bool {
 	return true
 }
 
-func reportOf(reg Reg, comm string, found *termapp.Status) *rexReport {
+func reportOf(reg Reg, comm string, found *termapp.Status, heard float64) *rexReport {
 	if found == nil {
 		return nil
 	}
@@ -73,7 +73,7 @@ func reportOf(reg Reg, comm string, found *termapp.Status) *rexReport {
 	}
 
 	report := rexReport{
-		status: regIdle, waitingFor: nil, stamp: found.UpdatedAt, msg: "", heard: 0,
+		status: regIdle, waitingFor: nil, stamp: found.UpdatedAt, msg: "", heard: heard,
 	}
 
 	switch found.State {
@@ -230,13 +230,14 @@ func (s *store) settleStatus(read statusRead, listening bool) {
 		return
 	}
 
-	var report *rexReport
-	if read.err == nil && listening {
-		report = reportOf(session.file, s.procs[session.file.PID].Comm, read.found)
+	// One failed call keeps the last report until it expires, so a blip does not flip the status.
+	if read.err != nil && listening {
+		return
 	}
 
-	if report != nil {
-		report.heard = s.now()
+	var report *rexReport
+	if listening {
+		report = reportOf(session.file, s.procs[session.file.PID].Comm, read.found, s.now())
 	}
 
 	s.applyReport(session, report)

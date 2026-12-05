@@ -1,6 +1,7 @@
 package sessions
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -13,6 +14,8 @@ const (
 	reportVersion = "2.1.333"
 	reportComm    = "claude"
 )
+
+var errReadFailed = errors.New("rex failed")
 
 func reportedReg() Reg {
 	return Reg{
@@ -109,11 +112,21 @@ func TestReportOf(t *testing.T) {
 			reg := reportedReg()
 			tt.reg(&reg)
 
-			got := describeReport(reportOf(reg, reportComm, tt.status))
+			got := describeReport(reportOf(reg, reportComm, tt.status, 0))
 			if got != tt.want {
 				t.Errorf("report = %s, want %s", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestAnUnnamedOwnerIsNotTheSession(t *testing.T) {
+	t.Parallel()
+
+	unnamed := reported(func(status *termapp.Status) { status.OwnerName = "" })
+
+	if got := describeReport(reportOf(reportedReg(), "", unnamed, 0)); got != "none" {
+		t.Errorf("report = %s, want none", got)
 	}
 }
 
@@ -330,6 +343,46 @@ func TestAReportThatCannotBeRefreshedIsDropped(t *testing.T) {
 			state.applyReport(session, report(tt.heard))
 
 			state.readStatuses(t.Context(), 10_000)
+
+			if session.reg.Status != tt.want {
+				t.Errorf("status = %s, want %s", session.reg.Status, tt.want)
+			}
+		})
+	}
+}
+
+func TestAFailedReadKeepsTheReportUntilItExpires(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		found *termapp.Status
+		err   error
+		want  string
+	}{
+		{"a failed call", nil, errReadFailed, regWaiting},
+		{"no record", nil, nil, regBusy},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			deps := Deps{}
+			deps.Now = time.Now
+			state := newStore(deps, func() int64 { return 0 }, nil)
+			session := newSession(reportedReg())
+			key := session.reg.key()
+
+			state.sessions[key] = session
+			state.order = []string{key}
+			state.applyReport(session, &rexReport{
+				status: regWaiting, waitingFor: new(waitingPermission), stamp: 2000, msg: "",
+				heard: 9000,
+			})
+
+			state.settleStatus(statusRead{pid: key, session: session, found: tt.found, err: tt.err},
+				true)
 
 			if session.reg.Status != tt.want {
 				t.Errorf("status = %s, want %s", session.reg.Status, tt.want)
