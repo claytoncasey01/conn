@@ -136,7 +136,8 @@ func parentTokenNames() []string {
 
 // deniedPrefixes drop every variable whose name starts with one, unless keptNames has it:
 // Conn's own (CONN_: its data folder, port and any secret); cmux's (CMUX_: a hosted session must
-// never look like a cmux pane); a parent terminal's (GHOSTTY_ KITTY_ ITERM_ WEZTERM_ ALACRITTY_
+// never look like a cmux pane); Rex's (REX_, for the same reason); a parent terminal's (GHOSTTY_
+// KITTY_ ITERM_ WEZTERM_ ALACRITTY_
 // KONSOLE_ XTERM_ WARP_, and VSCODE_ for VS Code's terminal and its IPC handles); a parent
 // multiplexer's (TMUX_ ZELLIJ_); and a parent Claude Code session's own session, bridge,
 // background sessions, host, relaunch, runner, worker, eval and test harness
@@ -145,7 +146,7 @@ func parentTokenNames() []string {
 // CLAUDE_TEST_).
 func deniedPrefixes() []string {
 	return []string{
-		"CONN_", "CMUX_",
+		"CONN_", "CMUX_", "REX_",
 		"GHOSTTY_", "KITTY_", "ITERM_", "WEZTERM_", "ALACRITTY_", "KONSOLE_", "XTERM_", "WARP_",
 		"VSCODE_",
 		"TMUX_", "ZELLIJ_",

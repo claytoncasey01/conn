@@ -23,6 +23,8 @@ type answered struct {
 	Body   any `json:"body"`
 }
 
+const goneNote = "opened in the Rex session conn: the Rex session you picked is gone"
+
 // goldenAPI is an API over a fixed clone folder, opening with answer, dry when dry is set.
 func goldenAPI(answer launch.Opened, dry bool, running int) *newsession.API {
 	return goldenAPIWith(func(context.Context, pty.Spec) launch.Opened { return answer }, dry,
@@ -59,7 +61,7 @@ func commandAPI() *newsession.API {
 		Sessions: func() settings.Sessions {
 			return settings.Sessions{Where: settings.WhereCommand, ResumeOnLaunch: true}
 		},
-		Start: nil, Cmux: nil, LookPath: nil, Environ: nil,
+		Start: nil, Openers: nil, LookPath: nil, Environ: nil,
 	}), false, 0)
 }
 
@@ -81,9 +83,12 @@ func TestTheAnswersThePageReadsAreGolden(t *testing.T) {
 		"choices":  {Status: choices.Code, Body: choices.Body},
 		"inside":   goldenStart(t, goldenAPI(inside, false, 0), named),
 		"terminal": goldenStart(t, goldenAPI(launch.Opened{OK: true}, false, 0), named),
-		"command":  goldenStart(t, commandAPI(), named),
-		"dry":      goldenStart(t, goldenAPI(inside, true, 0), named),
-		"noClone":  goldenStart(t, goldenAPI(inside, false, 0), `{"repo":"acme/gadgets"}`),
+		"terminalNote": goldenStart(t, goldenAPI(launch.Opened{
+			OK: true, Note: goneNote,
+		}, false, 0), named),
+		"command": goldenStart(t, commandAPI(), named),
+		"dry":     goldenStart(t, goldenAPI(inside, true, 0), named),
+		"noClone": goldenStart(t, goldenAPI(inside, false, 0), `{"repo":"acme/gadgets"}`),
 		"badName": goldenStart(t, goldenAPI(inside, false, 0),
 			`{"repo":"acme/widgets","name":"\u65e5\u672c"}`),
 		"full": goldenStart(t, goldenAPI(inside, false, sessionsFull), named),

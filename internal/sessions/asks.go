@@ -3,12 +3,12 @@ package sessions
 import (
 	"context"
 	"math"
-	"strconv"
 	"strings"
 
 	"github.com/claytoncasey01/conn/internal/ask"
 	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/run"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 const (
@@ -83,8 +83,8 @@ func SharedAsk(found *ask.Ask, stamp float64) *ask.Ask {
 	return &shared
 }
 
-// readAsks starts reading the screen of every session the registry shows as waiting (and that
-// runs in a cmux surface). Each is read at most every 2 s, never by two reads at once, at most
+// readAsks starts reading the screen of every session the registry shows as waiting (and that runs
+// in a terminal Conn found). Each is read at most every 2 s, never by two reads at once, at most
 // maxReads together (the longest unread first). A read that hangs holds only its own session.
 func (s *store) readAsks(ctx context.Context, now float64) {
 	s.forgetAsks()
@@ -120,12 +120,10 @@ type dueRead struct {
 	session   *Session
 	processID float64
 	stamp     float64
-	target    Target
+	terminal  termapp.Terminal
 	readAt    float64
 }
 
-// dueReads are the waiting sessions in a cmux surface, not being read and not hidden, last read
-// 2 s ago or more.
 func (s *store) dueReads(now float64) []dueRead {
 	keys, runs := s.runKeys()
 	ready := []dueRead{}
@@ -145,8 +143,8 @@ func (s *store) dueReads(now float64) []dueRead {
 			continue
 		}
 
-		target := s.cmuxOf(session)
-		if target == nil {
+		terminal := s.terminalOf(session)
+		if terminal == nil {
 			continue
 		}
 
@@ -158,7 +156,7 @@ func (s *store) dueReads(now float64) []dueRead {
 		if now-readAt >= askEveryMs {
 			ready = append(ready, dueRead{
 				pid: pid, session: session, processID: session.reg.PID,
-				stamp: statusStamp(session.reg), target: *target, readAt: readAt,
+				stamp: statusStamp(session.reg), terminal: *terminal, readAt: readAt,
 			})
 		}
 	}
@@ -221,7 +219,7 @@ func (s *store) readScreen(ctx context.Context, due dueRead, now float64) {
 	result := askRead{pid: due.pid, session: due.session, stamp: due.stamp, screen: nil, now: now}
 
 	if s.ownsTerminal(ctx, due.processID) {
-		read := s.deps.Cmux(ctx, readScreenArgs(due.target, askLines))
+		read := s.deps.Terminals.Of(due.terminal.App).Read(ctx, due.terminal, askLines)
 		if read.Err == nil {
 			result.screen = &read.Stdout
 		}
@@ -385,8 +383,9 @@ func askKey(found *ask.Ask) string {
 }
 
 // askFor is what an ask is shown as: unchanged, or text only when another live session runs in
-// the same cmux workspace, or when the registry says the session waits on something other than
-// this kind of dialog. shared is the workspace check a caller already made (nil to make it now).
+// the same terminal group (a cmux workspace), or when the registry says the session waits on
+// something other than this kind of dialog. shared is the workspace check a caller already made
+// (nil to make it now).
 func (s *store) askFor(pid string, session *Session, found *ask.Ask, shared *bool) *ask.Ask {
 	if found == nil {
 		return nil
@@ -399,8 +398,8 @@ func (s *store) askFor(pid string, session *Session, found *ask.Ask, shared *boo
 
 	if shared == nil {
 		sharing := false
-		if target := s.cmuxOf(session); target != nil {
-			sharing = s.sharesWorkspace(pid, target.Workspace, true)
+		if terminal := s.terminalOf(session); terminal != nil {
+			sharing = s.sharesWorkspace(pid, *terminal, true)
 		}
 
 		shared = &sharing
@@ -440,46 +439,39 @@ func (s *store) askOf(pid string, session *Session) *ask.Ask {
 	return s.askFor(pid, session, last.ask, nil)
 }
 
-// sharesWorkspace is whether another live session runs in the same cmux workspace. Without
-// lookup no surface is looked up: a session whose surface has not been looked up yet counts as
-// sharing it.
-func (s *store) sharesWorkspace(pid, workspace string, lookup bool) bool {
+// sharesWorkspace is whether another live session runs in the same group of the same app as
+// terminal (a cmux workspace; a Rex block is a group of its own). Without lookup no terminal is
+// looked up: a session whose terminal has not been looked up yet counts as sharing it.
+func (s *store) sharesWorkspace(pid string, terminal termapp.Terminal, lookup bool) bool {
 	for _, other := range s.order {
 		if other == pid {
 			continue
 		}
 
 		session := s.sessions[other]
-		// A hosted session runs on Conn's own terminal, in no cmux workspace.
+		// A hosted session runs on Conn's own terminal, in no terminal app's group.
 		if session.hosted != "" {
 			continue
 		}
 
-		target := session.cmux
+		theirs := session.terminal
 
 		if lookup {
-			target = s.cmuxOf(session)
+			theirs = s.terminalOf(session)
 		} else if !session.looked {
 			return true
 		}
 
-		if target == nil {
+		if theirs == nil {
 			continue
 		}
 
-		if target.Workspace == workspace {
+		if theirs.App == terminal.App && theirs.Group == terminal.Group {
 			return true
 		}
 	}
 
 	return false
-}
-
-func readScreenArgs(target Target, lines int) []string {
-	return []string{
-		"read-screen", "--workspace", target.Workspace, "--surface", target.Surface,
-		"--lines", strconv.Itoa(lines),
-	}
 }
 
 // statOf is `ps -o stat=` of a process, or ended when it has ended (ps exits 1 and prints
@@ -499,12 +491,12 @@ func (s *store) statOf(ctx context.Context, pid float64) (string, bool, error) {
 	return "", false, result.Err
 }
 
-// cmuxError is what a failed cmux (or ps) run said: the first line of its stderr, short. Never
-// the screen, and never the command line, which holds the ids and for a text answer the start
-// of the text.
-func cmuxError(result run.Result) string {
+// appError is what a failed terminal app (or ps) run said: the first line of its stderr, short.
+// Never the screen, and never the command line, which holds the ids and for a text answer the
+// start of the text.
+func appError(result run.Result) string {
 	line, _, _ := strings.Cut(js.Trim(result.Stderr), "\n")
-	line = js.Cut(line, cmuxErrorUnits)
+	line = js.Cut(line, appErrorUnits)
 
 	if line != "" {
 		return line
@@ -517,6 +509,6 @@ func cmuxError(result run.Result) string {
 	return "it failed and said nothing"
 }
 
-const cmuxErrorUnits = 200
+const appErrorUnits = 200
 
 func negativeInfinity() float64 { return math.Inf(-1) }

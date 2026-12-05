@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/claytoncasey01/conn/internal/argv"
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/config"
 	"github.com/claytoncasey01/conn/internal/reviews"
+	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 // The launch of a review: every dependency is a fake that records its calls in order, and
@@ -66,14 +66,14 @@ type dLaunchRig struct {
 	failErr  error
 	revParse string
 	writeErr error
-	opened   cmux.Opened
+	opened   termapp.Opened
 }
 
 func dNewRig(existing ...string) *dLaunchRig {
 	rig := &dLaunchRig{
 		files: map[string]string{}, existing: map[string]bool{}, origin: dRepo,
 		failErr: errDBoom, revParse: ".git/info/exclude\n",
-		opened: cmux.Opened{OK: true, Error: "", ManualCommand: ""},
+		opened: termapp.Opened{OK: true, Error: "", ManualCommand: "", Note: ""},
 	}
 	for _, path := range existing {
 		rig.existing[path] = true
@@ -99,9 +99,9 @@ func (r *dLaunchRig) git(_ context.Context, args []string, dir string) (string, 
 	return "", nil
 }
 
-func (r *dLaunchRig) open(_ context.Context, name, cwd, command string) cmux.Opened {
+func (r *dLaunchRig) open(_ context.Context, name, cwd string, args []string) termapp.Opened {
 	r.calls = append(r.calls, "open")
-	r.opens = append(r.opens, dOpenCall{name: name, cwd: cwd, command: command})
+	r.opens = append(r.opens, dOpenCall{name: name, cwd: cwd, command: argv.ShellLine(args)})
 
 	return r.opened
 }

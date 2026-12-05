@@ -35,7 +35,8 @@
 // The environment: a program gets the one its Spec names, less what ChildEnv drops, which is a
 // deny table in env.go of exact names and prefixes, matched on names in any case and never on
 // values. It drops Conn's own variables (CONN_*: its data folder, port and any secret), cmux's
-// (CMUX_*, so a hosted session never looks like a cmux pane), the parent terminal's identity
+// (CMUX_*, so a hosted session never looks like a cmux pane), Rex's (REX_*), the parent terminal's
+// identity
 // (TERM_PROGRAM, GHOSTTY_*, KITTY_*, COLUMNS, ...: the program runs on Conn's terminal, which
 // xterm.js draws, and would otherwise turn on what the parent's terminal supports), a parent
 // multiplexer's or editor's (TMUX, STY, NVIM, ...: their control sockets), and a parent Claude Code

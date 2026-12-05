@@ -46,6 +46,7 @@ type world struct {
 	cmuxFails  bool
 	// cmuxFailsIn is a folder cmux fails to open a workspace in, "" for none.
 	cmuxFailsIn string
+	openNote    string
 	// failReader is the reader (by its run name's prefix) whose helper run fails.
 	failReader string
 	session    *openwork.Found
@@ -474,7 +475,7 @@ func (w *world) fakeOpen(_ context.Context, spec pty.Spec) launch.Opened {
 
 	return launch.Opened{
 		OK: true, Where: settings.WhereTerminal, HostedID: "", Place: "in a new cmux workspace",
-		Tried: "a cmux workspace", Error: "", ManualCommand: "",
+		Tried: "a cmux workspace", Error: "", ManualCommand: "", Note: w.openNote,
 	}
 }
 

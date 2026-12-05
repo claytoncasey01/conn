@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/claytoncasey01/conn/internal/cmux"
 	"github.com/claytoncasey01/conn/internal/launch"
 	"github.com/claytoncasey01/conn/internal/pty"
+	"github.com/claytoncasey01/conn/internal/sessionarg"
 )
 
 // conversationFlags are claude's options that name the conversation a session runs on, in the
@@ -257,7 +257,7 @@ func conversationOf(argv []string) string {
 			continue
 		}
 
-		if cmux.IsSessionID(argv[flagAt+1]) {
+		if sessionarg.IsSessionID(argv[flagAt+1]) {
 			return argv[flagAt+1]
 		}
 	}
@@ -291,7 +291,7 @@ func Track(records []Record, live []pty.Info, linked map[pty.ID]string) []Record
 		}
 
 		claudeID := linked[pty.ID(record.ID)]
-		if cmux.IsSessionID(claudeID) {
+		if sessionarg.IsSessionID(claudeID) {
 			record.ClaudeSessionID = claudeID
 		}
 

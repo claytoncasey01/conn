@@ -35,7 +35,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request, route settings
 
 	defer s.recovered(w, r)
 
-	if route.Kind == settingsapi.KindGet {
+	if route.Method() == http.MethodGet {
 		reply := s.Settings.Handle(r.Context(), route, nil)
 		sendJSON(w, reply.Code, reply.Body)
 

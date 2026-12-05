@@ -9,6 +9,7 @@ export interface EntryActionResult extends ActionResult {
   command?: string
   /** resume that could not open a workspace: a command to paste into a terminal */
   manualCommand?: string
+  note?: string
   /** summary: the state after the request, and whether it was taken (false: one is already generating) */
   state?: SummaryState
   accepted?: boolean
@@ -23,6 +24,7 @@ export function parseEntryAction(status: number, body: unknown): EntryActionResu
   if (status < 200 || status >= 300) return { ok: false, error: str(j.error) ?? `HTTP ${status}` }
   if (j.ok === false) return { ok: false, error: str(j.error) ?? 'the request did not go through', ...(str(j.manualCommand) && { manualCommand: str(j.manualCommand) }) }
   const out: EntryActionResult = { ok: true }
+  if (str(j.note)) out.note = str(j.note)
   if (j.dry === true) {
     out.dry = true
     const c = str(j.command)
