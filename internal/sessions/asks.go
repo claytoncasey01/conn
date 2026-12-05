@@ -21,7 +21,7 @@ const (
 func waitingFor(kind string) (string, bool) {
 	switch kind {
 	case ask.KindPermission:
-		return "permission prompt", true
+		return waitingPermission, true
 	case ask.KindQuestion:
 		return defaultWaiting, true
 	}

@@ -168,6 +168,7 @@ func (s *store) unregisteredDetail(
 	session := newSession(Reg{
 		PID: float64(info.PID), SessionID: "", Cwd: info.Dir, Name: &name, Status: regIdle,
 		WaitingFor: nil, StartedAt: &started, UpdatedAt: &started, StatusUpdatedAt: nil,
+		Version: nil,
 	})
 	session.hosted = info.ID
 

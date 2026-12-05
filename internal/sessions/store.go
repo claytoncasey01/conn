@@ -27,8 +27,9 @@ const (
 	cacheMs         = 5000
 	agentToolCalls  = 400
 
-	defaultWaiting = "input needed"
-	nul            = "\x00"
+	defaultWaiting    = "input needed"
+	waitingPermission = "permission prompt"
+	nul               = "\x00"
 )
 
 // prHead is a head gh would read as a PR number, not a branch.

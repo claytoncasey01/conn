@@ -1,0 +1,217 @@
+package sessions
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/claytoncasey01/conn/internal/termapp"
+)
+
+const (
+	reportPID     = 8518
+	reportVersion = "2.1.333"
+	reportComm    = "claude"
+)
+
+func reportedReg() Reg {
+	return Reg{
+		PID: reportPID, SessionID: "s1", Cwd: "/work", Name: new("fix"), Status: regBusy,
+		WaitingFor: nil, StartedAt: new(float64(1000)), UpdatedAt: new(float64(1500)),
+		StatusUpdatedAt: new(float64(1500)), Version: new(reportVersion),
+	}
+}
+
+func reported(change func(status *termapp.Status)) *termapp.Status {
+	status := termapp.Status{
+		State: termapp.StateWorking, Kind: "", Msg: "", OwnerPID: reportPID,
+		OwnerName: reportVersion, UpdatedAt: 2000,
+	}
+	change(&status)
+
+	return &status
+}
+
+func describeReport(report *rexReport) string {
+	if report == nil {
+		return "none"
+	}
+
+	waiting := "nil"
+	if report.waitingFor != nil {
+		waiting = *report.waitingFor
+	}
+
+	return fmt.Sprintf("%s/%s/%q/%v", report.status, waiting, report.msg, report.stamp)
+}
+
+func TestReportOf(t *testing.T) {
+	t.Parallel()
+
+	blocked := func(kind string) func(status *termapp.Status) {
+		return func(status *termapp.Status) {
+			status.State, status.Kind = termapp.StateBlocked, kind
+		}
+	}
+	state := func(name string) func(status *termapp.Status) {
+		return func(status *termapp.Status) { status.State, status.Msg = name, "thinking" }
+	}
+	working := func(status *termapp.Status) { status.Msg = "Running the Go tests" }
+	noVersion := func(reg *Reg) { reg.Version = nil }
+	noStart := func(reg *Reg) { reg.StartedAt = nil }
+	same := func(*Reg) {}
+
+	tests := []struct {
+		name   string
+		reg    func(reg *Reg)
+		status *termapp.Status
+		want   string
+	}{
+		{"working", same, reported(working), `busy/nil/"Running the Go tests"/2000`},
+		{"permission", same, reported(blocked("permission")), `waiting/permission prompt/""/2000`},
+		{"question", same, reported(blocked("question")), `waiting/input needed/""/2000`},
+		{"auth", same, reported(blocked("auth")), `waiting/password/""/2000`},
+		{"no kind", same, reported(blocked("")), `waiting/nil/""/2000`},
+		{"unknown kind", same, reported(blocked("sudo")), `waiting/nil/""/2000`},
+		{"idle", same, reported(state("idle")), `idle/nil/""/2000`},
+		{"done", same, reported(state("done")), `idle/nil/""/2000`},
+		{"error", same, reported(state("error")), `idle/nil/""/2000`},
+		{"unknown state", same, reported(state("sleeping")), `idle/nil/""/2000`},
+		{"no record", same, nil, "none"},
+		{
+			"another pid", same,
+			reported(func(status *termapp.Status) { status.OwnerPID = 9999 }), "none",
+		},
+		{
+			"another name", same,
+			reported(func(status *termapp.Status) { status.OwnerName = "zsh" }), "none",
+		},
+		{
+			"the process name", same,
+			reported(func(status *termapp.Status) { status.OwnerName = reportComm }),
+			`busy/nil/""/2000`,
+		},
+		{"no version", noVersion, reported(func(*termapp.Status) {}), "none"},
+		{
+			"before the session started", same,
+			reported(func(status *termapp.Status) { status.UpdatedAt = 999 }), "none",
+		},
+		{
+			"no start time", noStart,
+			reported(func(status *termapp.Status) { status.UpdatedAt = 999 }), `busy/nil/""/999`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			reg := reportedReg()
+			tt.reg(&reg)
+
+			got := describeReport(reportOf(reg, reportComm, tt.status))
+			if got != tt.want {
+				t.Errorf("report = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func describeReg(reg Reg) string {
+	text := func(value *string) string {
+		if value == nil {
+			return "nil"
+		}
+
+		return *value
+	}
+	number := func(value *float64) string {
+		if value == nil {
+			return "nil"
+		}
+
+		return fmt.Sprint(*value)
+	}
+
+	return fmt.Sprintf("%v %s %s %s %s %s %s %s %s %s", reg.PID, reg.SessionID, reg.Cwd,
+		text(reg.Name), reg.Status, text(reg.WaitingFor), number(reg.StartedAt),
+		number(reg.UpdatedAt), number(reg.StatusUpdatedAt), text(reg.Version))
+}
+
+func TestWithRex(t *testing.T) {
+	t.Parallel()
+
+	waitingFile := reportedReg()
+	waitingFile.Status, waitingFile.WaitingFor = regWaiting, new("input needed")
+
+	tests := []struct {
+		name   string
+		file   Reg
+		report *rexReport
+		want   string
+	}{
+		{"no report", reportedReg(), nil, "8518 s1 /work fix busy nil 1000 1500 1500 2.1.333"},
+		{
+			"waiting", reportedReg(),
+			&rexReport{
+				status: regWaiting, waitingFor: new("permission prompt"), stamp: 2000, msg: "",
+			},
+			"8518 s1 /work fix waiting permission prompt 1000 1500 2000 2.1.333",
+		},
+		{
+			"busy over a waiting file", waitingFile,
+			&rexReport{status: regBusy, waitingFor: nil, stamp: 2000, msg: "Running"},
+			"8518 s1 /work fix busy nil 1000 1500 2000 2.1.333",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			before := describeReg(tt.file)
+
+			got := describeReg(withRex(tt.file, tt.report))
+			if got != tt.want {
+				t.Errorf("reg = %s, want %s", got, tt.want)
+			}
+
+			if describeReg(tt.file) != before {
+				t.Errorf("the file's record changed to %s", describeReg(tt.file))
+			}
+		})
+	}
+}
+
+func TestParseRegVersion(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		version string
+		want    string
+	}{
+		{"a version", `,"version":"2.1.333"`, "2.1.333"},
+		{"no version", ``, "nil"},
+		{"a version that is a number", `,"version":2`, "nil"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			reg, valid := parseReg([]byte(`{"pid":1,"sessionId":"s","cwd":"/"` + tt.version + `}`))
+			if !valid {
+				t.Fatal("the record did not parse")
+			}
+
+			got := "nil"
+			if reg.Version != nil {
+				got = *reg.Version
+			}
+
+			if got != tt.want {
+				t.Errorf("version = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
