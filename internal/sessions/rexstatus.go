@@ -1,7 +1,9 @@
 package sessions
 
 import (
+	"cmp"
 	"context"
+	"slices"
 
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
@@ -10,6 +12,7 @@ const (
 	waitingAuth    = "password"
 	statusEveryMs  = 2000
 	maxStatusReads = 4
+	maxReportAgeMs = 3 * statusEveryMs
 )
 
 // rexReport is what Rex last said about a session, in the registry's terms.
@@ -18,6 +21,7 @@ type rexReport struct {
 	waitingFor *string
 	stamp      float64
 	msg        string
+	heard      float64
 }
 
 func waitingForKind(kind string) *string {
@@ -68,7 +72,9 @@ func reportOf(reg Reg, comm string, found *termapp.Status) *rexReport {
 		return nil
 	}
 
-	report := rexReport{status: regIdle, waitingFor: nil, stamp: found.UpdatedAt, msg: ""}
+	report := rexReport{
+		status: regIdle, waitingFor: nil, stamp: found.UpdatedAt, msg: "", heard: 0,
+	}
 
 	switch found.State {
 	case termapp.StateWorking:
@@ -114,6 +120,14 @@ func newStatusReads() statusReads {
 
 type statusAsk func(ctx context.Context, at termapp.Terminal) (*termapp.Status, error)
 
+type dueStatus struct {
+	pid      string
+	session  *Session
+	terminal termapp.Terminal
+	status   statusAsk
+	readAt   float64
+}
+
 func (s *store) readStatuses(ctx context.Context, now float64) {
 	for pid := range s.statuses.at {
 		if _, found := s.sessions[pid]; !found {
@@ -121,36 +135,54 @@ func (s *store) readStatuses(ctx context.Context, now float64) {
 		}
 	}
 
-	keys, runs := s.runKeys()
+	due := s.dueStatuses(now)
+	slices.SortStableFunc(due, func(left, right dueStatus) int {
+		return cmp.Compare(left.readAt, right.readAt)
+	})
+
 	detached := context.WithoutCancel(ctx)
 
+	for _, next := range due[:min(len(due), max(0, maxStatusReads-len(s.statuses.reading)))] {
+		s.statuses.reading[next.pid], s.statuses.at[next.pid] = true, now
+		go s.readStatus(detached, next)
+	}
+}
+
+// A report no read can refresh is dropped, so the registry decides rather than an old report.
+func (s *store) dueStatuses(now float64) []dueStatus {
+	keys, runs := s.runKeys()
+	due := []dueStatus{}
+
 	for _, pid := range s.order {
-		if len(s.statuses.reading) >= maxStatusReads {
-			return
+		session := s.sessions[pid]
+		if session.rex != nil && now-session.rex.heard > maxReportAgeMs {
+			s.applyReport(session, nil)
 		}
 
-		session := s.sessions[pid]
 		if s.statuses.reading[pid] {
 			continue
 		}
 
-		last, read := s.statuses.at[pid]
-		if read && now-last < statusEveryMs {
-			continue
-		}
-
-		if s.hidden(session, keys, runs) {
-			continue
-		}
-
 		terminal, status := s.statusOf(session)
-		if status == nil {
+		if status == nil || s.hidden(session, keys, runs) {
+			s.applyReport(session, nil)
+
 			continue
 		}
 
-		s.statuses.reading[pid], s.statuses.at[pid] = true, now
-		go s.readStatus(detached, pid, session, terminal, status)
+		readAt, read := s.statuses.at[pid]
+		if !read {
+			readAt = negativeInfinity()
+		}
+
+		if now-readAt >= statusEveryMs {
+			due = append(due, dueStatus{
+				pid: pid, session: session, terminal: terminal, status: status, readAt: readAt,
+			})
+		}
 	}
+
+	return due
 }
 
 func (s *store) statusOf(session *Session) (termapp.Terminal, statusAsk) {
@@ -162,19 +194,18 @@ func (s *store) statusOf(session *Session) (termapp.Terminal, statusAsk) {
 	return *terminal, s.deps.Terminals.Of(terminal.App).Status
 }
 
-func (s *store) readStatus(
-	ctx context.Context, pid string, session *Session, terminal termapp.Terminal, status statusAsk,
-) {
-	found, err := status(ctx, terminal)
+func (s *store) readStatus(ctx context.Context, due dueStatus) {
+	found, err := due.status(ctx, due.terminal)
+	read := statusRead{pid: due.pid, session: due.session, found: found, err: err}
 
 	select {
-	case s.statuses.done <- statusRead{pid: pid, session: session, found: found, err: err}:
+	case s.statuses.done <- read:
 	case <-s.stopped:
 	}
 }
 
 // A read started before a /clear or an exit is about a session that is gone.
-func (s *store) settleStatus(read statusRead) {
+func (s *store) settleStatus(read statusRead, listening bool) {
 	delete(s.statuses.reading, read.pid)
 
 	session := s.sessions[read.pid]
@@ -183,8 +214,12 @@ func (s *store) settleStatus(read statusRead) {
 	}
 
 	var report *rexReport
-	if read.err == nil {
+	if read.err == nil && listening {
 		report = reportOf(session.file, s.procs[session.file.PID].Comm, read.found)
+	}
+
+	if report != nil {
+		report.heard = s.now()
 	}
 
 	s.applyReport(session, report)

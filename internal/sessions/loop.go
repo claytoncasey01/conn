@@ -74,7 +74,7 @@ func (l *Loop) Run(ctx context.Context) {
 		case read := <-l.store.askDone:
 			l.store.screenRead(read)
 		case read := <-l.store.statuses.done:
-			l.store.settleStatus(read)
+			l.store.settleStatus(read, l.hub.Count() > 0)
 		case <-ticker.C:
 			l.store.tick(ctx)
 			l.publish()

@@ -20,6 +20,8 @@ const (
 	rexVersion   = "2.1.333"
 	rexStartedAt = 1000
 	rexReported  = 5000
+
+	blockPIDDigits = 12
 )
 
 var errNoStatus = errors.New("rex failed")
@@ -72,7 +74,8 @@ func (r *rexTerm) ops() termapp.Ops {
 	}
 }
 
-func (r *rexTerm) read(context.Context, termapp.Terminal) (*termapp.Status, error) {
+// A status with no owner pid stands for every terminal: each read is owned by the block's pid.
+func (r *rexTerm) read(_ context.Context, terminal termapp.Terminal) (*termapp.Status, error) {
 	r.mutex.Lock()
 	r.calls++
 	r.inFlight++
@@ -94,6 +97,14 @@ func (r *rexTerm) read(context.Context, termapp.Terminal) (*termapp.Status, erro
 	}
 
 	copied := *r.status
+	if copied.OwnerPID == 0 {
+		pid, err := strconv.Atoi(terminal.Pane[len(terminal.Pane)-blockPIDDigits:])
+		if err != nil {
+			return nil, fmt.Errorf("the block's pid: %w", err)
+		}
+
+		copied.OwnerPID = float64(pid)
+	}
 
 	return &copied, r.err
 }
@@ -185,7 +196,7 @@ func cardOf(t *testing.T, loop *sessions.Loop, pid int) rexCard {
 func waitForCard(t *testing.T, loop *sessions.Loop, pid int, ready func(rexCard) bool) rexCard {
 	t.Helper()
 
-	deadline := time.Now().Add(testtime.Scaled(6 * time.Second))
+	deadline := time.Now().Add(testtime.Scaled(12 * time.Second))
 	card := cardOf(t, loop, pid)
 
 	for !ready(card) {
@@ -471,5 +482,58 @@ func TestStatusReadsAreBounded(t *testing.T) {
 
 	if term.most != 4 {
 		t.Errorf("at most %d reads at once, want 4", term.most)
+	}
+}
+
+func manyRexSessions(t *testing.T, count int, term *rexTerm) *sessions.Loop {
+	t.Helper()
+
+	fake := newWorld(t)
+	for pid := 100; pid < 100+count; pid++ {
+		fake.rexAt(pid, "s"+strconv.Itoa(pid), "")
+	}
+
+	fake.rex = term.ops()
+
+	loop := start(t, fake)
+	listening(t, loop)
+
+	return loop
+}
+
+func TestEveryRexSessionGetsRead(t *testing.T) {
+	t.Parallel()
+
+	const count = 20
+
+	term := newRexTerm(rexStatus(0, "blocked", "permission", ""), idleBox)
+	loop := manyRexSessions(t, count, term)
+
+	for pid := 100; pid < 100+count; pid++ {
+		waitForCard(t, loop, pid, showing("waiting/permission prompt"))
+	}
+}
+
+func TestAReportRexStopsRefreshingExpires(t *testing.T) {
+	t.Parallel()
+
+	const count = 6
+
+	term := newRexTerm(rexStatus(0, "blocked", "permission", ""), idleBox)
+	loop := manyRexSessions(t, count, term)
+
+	for pid := 100; pid < 100+count; pid++ {
+		waitForCard(t, loop, pid, showing("waiting/permission prompt"))
+	}
+
+	term.mutex.Lock()
+	term.gate = make(chan struct{})
+	gate := term.gate
+	term.mutex.Unlock()
+
+	t.Cleanup(func() { close(gate) })
+
+	for pid := 100; pid < 100+count; pid++ {
+		waitForCard(t, loop, pid, showing("busy/nil"))
 	}
 }

@@ -3,6 +3,7 @@ package sessions
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
@@ -236,7 +237,9 @@ func TestSettleKeepsOnlyAReadOfTheCurrentSession(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			state := newStore(Deps{}, func() int64 { return 0 }, nil)
+			deps := Deps{}
+			deps.Now = time.Now
+			state := newStore(deps, func() int64 { return 0 }, nil)
 			current := newSession(reportedReg())
 			key := current.reg.key()
 			read := current
@@ -252,7 +255,7 @@ func TestSettleKeepsOnlyAReadOfTheCurrentSession(t *testing.T) {
 			state.procs[reportPID] = Proc{PPID: 1, Comm: reportComm, Path: ""}
 			state.statuses.reading[key] = true
 
-			state.settleStatus(statusRead{pid: key, session: read, found: blocked, err: nil})
+			state.settleStatus(statusRead{pid: key, session: read, found: blocked, err: nil}, true)
 
 			if current.reg.Status != tt.want {
 				t.Errorf("status = %s, want %s", current.reg.Status, tt.want)
@@ -262,5 +265,75 @@ func TestSettleKeepsOnlyAReadOfTheCurrentSession(t *testing.T) {
 				t.Error("the read is still marked in flight")
 			}
 		})
+	}
+}
+
+func TestAReportThatCannotBeRefreshedIsDropped(t *testing.T) {
+	t.Parallel()
+
+	report := func(heard float64) *rexReport {
+		return &rexReport{
+			status: regWaiting, waitingFor: new(waitingPermission), stamp: 2000, msg: "",
+			heard: heard,
+		}
+	}
+
+	tests := []struct {
+		name     string
+		inFlight bool
+		heard    float64
+		want     string
+	}{
+		{"no terminal to read", false, 9000, regBusy},
+		{"no read settled for too long", true, 1000, regBusy},
+		{"a read in flight, heard lately", true, 9000, regWaiting},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			deps := Deps{}
+			deps.Hooks.Runs = func() []Run { return nil }
+			state := newStore(deps, func() int64 { return 0 }, nil)
+			session := newSession(reportedReg())
+			key := session.reg.key()
+
+			state.sessions[key] = session
+			state.order = []string{key}
+
+			if tt.inFlight {
+				state.statuses.reading[key] = true
+			}
+
+			state.applyReport(session, report(tt.heard))
+
+			state.readStatuses(t.Context(), 10_000)
+
+			if session.reg.Status != tt.want {
+				t.Errorf("status = %s, want %s", session.reg.Status, tt.want)
+			}
+		})
+	}
+}
+
+func TestAReadSettledWithNoPageIsDropped(t *testing.T) {
+	t.Parallel()
+
+	deps := Deps{}
+	deps.Now = time.Now
+	state := newStore(deps, func() int64 { return 0 }, nil)
+	session := newSession(reportedReg())
+	key := session.reg.key()
+	blocked := reported(func(status *termapp.Status) { status.State = termapp.StateBlocked })
+
+	state.sessions[key] = session
+	state.order = []string{key}
+	state.procs[reportPID] = Proc{PPID: 1, Comm: reportComm, Path: ""}
+
+	state.settleStatus(statusRead{pid: key, session: session, found: blocked, err: nil}, false)
+
+	if session.reg.Status != regBusy {
+		t.Errorf("status = %s, want %s", session.reg.Status, regBusy)
 	}
 }

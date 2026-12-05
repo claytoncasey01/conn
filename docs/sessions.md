@@ -84,8 +84,8 @@ This needs the session to run inside Conn, in cmux or in Rex. A permission promp
 the default permission mode; in auto mode there is nothing to answer.
 
 For a session in Rex, while a dashboard is open, Conn takes busy, waiting or idle, and what it
-waits on, from what Claude Code reports to Rex about itself, so a prompt shows as soon as it is
-drawn. Buttons are offered only when the prompt on screen is the kind Claude Code reported, and a
+waits on, from what Claude Code reports to Rex about itself, so a prompt shows sooner than the
+session's file alone would show it. Buttons are offered only when the prompt on screen is the kind Claude Code reported, and a
 password prompt is only ever shown as text. While Claude Code says it is working, the row shows
 what it says it is doing. With no dashboard open, or no report from Rex, the status comes from
 `~/.claude/sessions` as for any other session.
