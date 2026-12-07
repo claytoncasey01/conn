@@ -109,7 +109,8 @@ func (s *store) dueReads(now float64) []dueRead {
 	ready := []dueRead{}
 
 	for _, pid := range s.order {
-		if due, found := s.dueRead(pid, now, keys, runs, true); found {
+		due, found := s.dueRead(pid, keys, runs)
+		if found && now-due.readAt >= askEveryMs {
 			ready = append(ready, due)
 		}
 	}
@@ -125,7 +126,7 @@ func (s *store) readAskNow(ctx context.Context, pid string, now float64) {
 
 	keys, runs := s.runKeys()
 
-	due, found := s.dueRead(pid, now, keys, runs, false)
+	due, found := s.dueRead(pid, keys, runs)
 	if !found {
 		return
 	}
@@ -134,9 +135,7 @@ func (s *store) readAskNow(ctx context.Context, pid string, now float64) {
 	go s.readScreen(context.WithoutCancel(ctx), due, now)
 }
 
-func (s *store) dueRead(
-	pid string, now float64, keys map[string]bool, runs []Run, gap bool,
-) (dueRead, bool) {
+func (s *store) dueRead(pid string, keys map[string]bool, runs []Run) (dueRead, bool) {
 	session := s.sessions[pid]
 	if session.reg.Status != regWaiting || s.reading[pid] || s.hidden(session, keys, runs) {
 		return dueRead{}, false
@@ -150,10 +149,6 @@ func (s *store) dueRead(
 	readAt := negativeInfinity()
 	if last, found := s.asks[pid]; found {
 		readAt = last.readAt
-	}
-
-	if gap && now-readAt < askEveryMs {
-		return dueRead{}, false
 	}
 
 	return dueRead{

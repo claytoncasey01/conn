@@ -118,11 +118,10 @@ func strictestReason(file Reg, reported *string) *string {
 }
 
 type statusRead struct {
-	pid       string
-	session   *Session
-	found     *termapp.Status
-	err       error
-	startedAt float64
+	pid     string
+	session *Session
+	found   *termapp.Status
+	err     error
 }
 
 type statusReads struct {
@@ -146,7 +145,6 @@ type dueStatus struct {
 	terminal termapp.Terminal
 	status   statusAsk
 	readAt   float64
-	started  float64
 }
 
 func (s *store) readStatuses(ctx context.Context, now float64) {
@@ -170,7 +168,6 @@ func (s *store) readStatuses(ctx context.Context, now float64) {
 
 	for _, next := range due[:min(len(due), max(0, maxStatusReads-len(s.statuses.reading)))] {
 		s.statuses.reading[next.pid], s.statuses.at[next.pid] = true, now
-		next.started = now
 
 		go s.readStatus(detached, next)
 	}
@@ -237,7 +234,7 @@ func (s *store) statusOf(session *Session) (termapp.Terminal, statusAsk) {
 func (s *store) readStatus(ctx context.Context, due dueStatus) {
 	found, err := due.status(ctx, due.terminal)
 	read := statusRead{
-		pid: due.pid, session: due.session, found: found, err: err, startedAt: due.started,
+		pid: due.pid, session: due.session, found: found, err: err,
 	}
 
 	select {
@@ -265,7 +262,9 @@ func (s *store) settleStatus(read statusRead, listening bool) {
 		report = reportOf(session.file, s.procs[session.file.PID].Comm, read.found, s.now())
 	}
 
-	if s.stream.newer(read) && !newerThan(report, session.rex) {
+	// Only one read of a session runs at a time, so its start is still the last one recorded.
+	startedAt := s.statuses.at[read.pid]
+	if s.stream.staleRead(read, startedAt) && !newerThan(report, session.rex) {
 		return
 	}
 
@@ -276,7 +275,7 @@ func (s *store) settleStatus(read statusRead, listening bool) {
 	s.applyReport(session, report)
 
 	if read.err == nil && listening {
-		s.stream.heardRead(read.pid, session, read.startedAt)
+		s.stream.heardRead(read.pid, session, startedAt)
 	}
 }
 

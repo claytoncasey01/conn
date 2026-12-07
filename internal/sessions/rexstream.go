@@ -21,8 +21,8 @@ type rexStream struct {
 	beatAt  float64
 	// The sessions heard since ready, by a read or an event: their status needs no poll.
 	// A /clear keeps the pid for another session, so the session itself is kept.
-	heard   map[string]*Session
-	eventAt map[string]sessionEvent
+	heardSessions map[string]*Session
+	lastEvent     map[string]sessionEvent
 }
 
 type sessionEvent struct {
@@ -33,7 +33,7 @@ type sessionEvent struct {
 func newRexStream() rexStream {
 	return rexStream{
 		cancel: nil, events: nil, ready: false, readyAt: 0, beatAt: 0,
-		heard: map[string]*Session{}, eventAt: map[string]sessionEvent{},
+		heardSessions: map[string]*Session{}, lastEvent: map[string]sessionEvent{},
 	}
 }
 
@@ -43,33 +43,33 @@ func (r *rexStream) healthy(now float64) bool {
 
 func (r *rexStream) heardRead(pid string, session *Session, startedAt float64) {
 	if r.ready && startedAt >= r.readyAt {
-		r.heard[pid] = session
+		r.heardSessions[pid] = session
 	}
 }
 
 // A read that began before the stream's last word on its session is older news.
-func (r *rexStream) newer(read statusRead) bool {
-	last, found := r.eventAt[read.pid]
+func (r *rexStream) staleRead(read statusRead, startedAt float64) bool {
+	last, found := r.lastEvent[read.pid]
 
-	return found && last.session == read.session && read.startedAt <= last.at
+	return found && last.session == read.session && startedAt <= last.at
 }
 
 func (r *rexStream) forgetGone(sessions map[string]*Session) {
-	for pid, session := range r.heard {
+	for pid, session := range r.heardSessions {
 		if sessions[pid] != session {
-			delete(r.heard, pid)
+			delete(r.heardSessions, pid)
 		}
 	}
 
-	for pid, last := range r.eventAt {
+	for pid, last := range r.lastEvent {
 		if sessions[pid] != last.session {
-			delete(r.eventAt, pid)
+			delete(r.lastEvent, pid)
 		}
 	}
 }
 
 func (s *store) fresh(pid string, now float64) bool {
-	session, heard := s.stream.heard[pid]
+	session, heard := s.stream.heardSessions[pid]
 
 	return heard && session == s.sessions[pid] && s.stream.healthy(now)
 }
@@ -85,7 +85,9 @@ func (s *store) follow(ctx context.Context, listening bool) {
 		running = false
 	}
 
-	wanted := listening && s.deps.Follow != nil && s.inRex()
+	_, _, inRex := s.shownInRex(func(termapp.Terminal) bool { return true })
+
+	wanted := listening && s.deps.Follow != nil && inRex
 	if wanted == running {
 		return
 	}
@@ -103,25 +105,6 @@ func (s *store) follow(ctx context.Context, listening bool) {
 	go s.deps.Follow(following, events)
 }
 
-func (s *store) inRex() bool {
-	keys, runs := s.runKeys()
-
-	for _, pid := range s.order {
-		session := s.sessions[pid]
-
-		terminal := s.terminalOf(session)
-		if terminal == nil || terminal.App != termapp.Rex {
-			continue
-		}
-
-		if !s.hidden(session, keys, runs) {
-			return true
-		}
-	}
-
-	return false
-}
-
 // Nothing the old stream still sends is read: its channel is dropped with it.
 func (s *store) stopFollowing(now float64) {
 	if s.stream.cancel != nil {
@@ -135,7 +118,7 @@ func (s *store) stopFollowing(now float64) {
 // A report the stream kept fresh gets the usual time for a poll to refresh it, once.
 func (s *store) streamLost(now float64) {
 	if s.stream.ready {
-		for pid, session := range s.stream.heard {
+		for pid, session := range s.stream.heardSessions {
 			if session == s.sessions[pid] && session.rex != nil {
 				session.rex.heard = now
 			}
@@ -143,8 +126,8 @@ func (s *store) streamLost(now float64) {
 	}
 
 	s.stream.ready = false
-	clear(s.stream.heard)
-	clear(s.stream.eventAt)
+	clear(s.stream.heardSessions)
+	clear(s.stream.lastEvent)
 }
 
 func (s *store) heardEvent(ctx context.Context, event termapp.Event) {
@@ -153,8 +136,8 @@ func (s *store) heardEvent(ctx context.Context, event termapp.Event) {
 	switch event.Kind {
 	case termapp.EventReady:
 		s.stream.ready, s.stream.readyAt, s.stream.beatAt = true, now, now
-		clear(s.stream.heard)
-		clear(s.stream.eventAt)
+		clear(s.stream.heardSessions)
+		clear(s.stream.lastEvent)
 	case termapp.EventBeat:
 		s.stream.beatAt = now
 	case termapp.EventEnded:
@@ -166,7 +149,9 @@ func (s *store) heardEvent(ctx context.Context, event termapp.Event) {
 
 // A change goes through the same checks as a read; a clear hands the status to the registry.
 func (s *store) heardChange(ctx context.Context, event termapp.Event, now float64) {
-	pid, session, found := s.sessionInBlock(event.Block)
+	pid, session, found := s.shownInRex(func(terminal termapp.Terminal) bool {
+		return terminal.Pane == event.Block
+	})
 	if !found {
 		return
 	}
@@ -181,8 +166,8 @@ func (s *store) heardChange(ctx context.Context, event termapp.Event, now float6
 	}
 
 	s.applyReport(session, report)
-	s.stream.heard[pid] = session
-	s.stream.eventAt[pid] = sessionEvent{session: session, at: now}
+	s.stream.heardSessions[pid] = session
+	s.stream.lastEvent[pid] = sessionEvent{session: session, at: now}
 
 	if report != nil && report.status == regWaiting {
 		s.readAskNow(ctx, pid, now)
@@ -194,22 +179,21 @@ func olderThanRead(report, current *rexReport) bool {
 	return current != nil && current.byRead && report.stamp < current.stamp
 }
 
-func (s *store) sessionInBlock(block string) (string, *Session, bool) {
+// shownInRex is the first shown session in Rex whose terminal matches.
+func (s *store) shownInRex(matches func(terminal termapp.Terminal) bool) (string, *Session, bool) {
 	keys, runs := s.runKeys()
 
 	for _, pid := range s.order {
 		session := s.sessions[pid]
 
 		terminal := s.terminalOf(session)
-		if terminal == nil || terminal.App != termapp.Rex || terminal.Pane != block {
+		if terminal == nil || terminal.App != termapp.Rex || !matches(*terminal) {
 			continue
 		}
 
-		if s.hidden(session, keys, runs) {
-			return "", nil, false
+		if !s.hidden(session, keys, runs) {
+			return pid, session, true
 		}
-
-		return pid, session, true
 	}
 
 	return "", nil, false
