@@ -295,3 +295,160 @@ func TestAnEndedStreamKeepsReportsUntilThePollRefreshes(t *testing.T) {
 
 	waitForCard(t, loop, 30, showing("busy/nil"))
 }
+
+func statusEvent(pid int, status *termapp.Status) termapp.Event {
+	return termapp.Event{Kind: termapp.EventStatus, Block: rexBlockOf(pid), Status: status}
+}
+
+func clearedEvent(pid int) termapp.Event {
+	return termapp.Event{Kind: termapp.EventCleared, Block: rexBlockOf(pid), Status: nil}
+}
+
+// readyStream is a page and a Rex session at pid 30 whose stream has said ready.
+func readyStream(t *testing.T, term *rexTerm) (*follower, *sessions.Loop) {
+	t.Helper()
+
+	stream, loop := streamWorld(t, func(w *world) { w.rexAt(30, "s1", "") }, term)
+	listening(t, loop)
+	waitUntil(t, "the stream started", stream.live)
+	stream.send(t, eventOf(termapp.EventReady))
+
+	return stream, loop
+}
+
+func (r *rexTerm) reading() int {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+
+	return r.inFlight
+}
+
+func TestRexEventsDecideTheStatus(t *testing.T) {
+	t.Parallel()
+
+	changed := func(change func(status *termapp.Status)) *termapp.Status {
+		status := rexStatus(30, "idle", "", "")
+		change(status)
+
+		return status
+	}
+
+	tests := []struct {
+		name         string
+		event        termapp.Event
+		want         string
+		wantActivity string
+	}{
+		{
+			"working", statusEvent(30, rexStatus(30, "working", "", "Running the Go tests")),
+			"busy/nil", "Running the Go tests",
+		},
+		{
+			"a question", statusEvent(30, rexStatus(30, "blocked", "question", "")),
+			"waiting/input needed", "",
+		},
+		{
+			"a permission prompt", statusEvent(30, rexStatus(30, "blocked", "permission", "")),
+			"waiting/permission prompt", "",
+		},
+		{"idle", statusEvent(30, rexStatus(30, "idle", "", "")), "idle/nil", ""},
+		{
+			"another program", statusEvent(30, changed(func(status *termapp.Status) {
+				status.OwnerPID = 9999
+			})), "busy/nil", "",
+		},
+		{"another block", statusEvent(31, rexStatus(30, "idle", "", "")), "busy/nil", ""},
+		{
+			"before the session started", statusEvent(30, changed(func(status *termapp.Status) {
+				status.UpdatedAt = rexStartedAt - 1
+			})), "busy/nil", "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			stream, loop := readyStream(t, newRexTerm(nil, idleBox))
+			stream.send(t, tt.event)
+			time.Sleep(testtime.Scaled(quietPeriod))
+
+			card := waitForCard(t, loop, 30, showing(tt.want))
+			if card.Activity != tt.wantActivity {
+				t.Errorf("activity = %q, want %q", card.Activity, tt.wantActivity)
+			}
+		})
+	}
+}
+
+func TestAClearHandsTheStatusBackToTheRegistry(t *testing.T) {
+	t.Parallel()
+
+	stream, loop := readyStream(t, newRexTerm(nil, idleBox))
+	stream.send(t, statusEvent(30, rexStatus(30, "blocked", "permission", "")))
+	waitForCard(t, loop, 30, showing("waiting/permission prompt"))
+
+	stream.send(t, clearedEvent(30))
+	waitForCard(t, loop, 30, showing("busy/nil"))
+}
+
+func TestAReadStartedBeforeAnEventIsDropped(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		event termapp.Event
+		want  string
+	}{
+		{
+			"a status", statusEvent(30, rexStatus(30, "blocked", "question", "")),
+			"waiting/input needed",
+		},
+		{"a clear", clearedEvent(30), "busy/nil"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			term := newRexTerm(rexStatus(30, "idle", "", ""), idleBox)
+			term.gate = make(chan struct{})
+			stream, loop := readyStream(t, term)
+
+			waitUntil(t, "a read in flight", func() bool { return term.reading() > 0 })
+			stream.send(t, tt.event)
+			time.Sleep(testtime.Scaled(quietPeriod))
+			close(term.gate)
+			time.Sleep(testtime.Scaled(quietPeriod))
+
+			if card := cardOf(t, loop, 30); card.String() != tt.want {
+				t.Errorf("card = %s, want %s: the older read won", card, tt.want)
+			}
+		})
+	}
+}
+
+// A first prompt is read on the next tick anyway; a second one would wait out the 2 s gap.
+func TestASecondPromptIsReadAtOnce(t *testing.T) {
+	t.Parallel()
+
+	term := newRexTerm(nil, permissionScreen("ls"))
+	stream, loop := readyStream(t, term)
+
+	stream.send(t, statusEvent(30, rexStatus(30, "blocked", "permission", "")))
+	waitForCard(t, loop, 30, func(card rexCard) bool { return card.Ask != nil })
+
+	before := term.screenReads()
+	next := rexStatus(30, "blocked", "permission", "")
+	next.UpdatedAt = rexReported + 1
+	stream.send(t, statusEvent(30, next))
+
+	deadline := time.Now().Add(time.Second)
+	for term.screenReads() == before {
+		if time.Now().After(deadline) {
+			t.Fatal("the new prompt waited for the next screen read")
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+}

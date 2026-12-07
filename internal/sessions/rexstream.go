@@ -116,7 +116,7 @@ func (s *store) streamLost(now float64) {
 	}
 }
 
-func (s *store) heardEvent(_ context.Context, event termapp.Event) {
+func (s *store) heardEvent(ctx context.Context, event termapp.Event) {
 	now := s.now()
 
 	switch event.Kind {
@@ -129,5 +129,51 @@ func (s *store) heardEvent(_ context.Context, event termapp.Event) {
 	case termapp.EventEnded:
 		s.streamLost(now)
 	case termapp.EventStatus, termapp.EventCleared:
+		s.heardChange(ctx, event, now)
 	}
+}
+
+// A change goes through the same checks as a read; a clear hands the status to the registry.
+func (s *store) heardChange(ctx context.Context, event termapp.Event, now float64) {
+	pid, session, found := s.sessionInBlock(event.Block)
+	if !found {
+		return
+	}
+
+	var report *rexReport
+
+	if event.Kind == termapp.EventStatus {
+		report = reportOf(session.file, s.procs[session.file.PID].Comm, event.Status, now)
+		if report == nil {
+			return
+		}
+	}
+
+	s.applyReport(session, report)
+	s.stream.heard[pid], s.stream.eventAt[pid] = true, now
+
+	if report != nil && report.status == regWaiting {
+		s.readAskNow(ctx, pid, now)
+	}
+}
+
+func (s *store) sessionInBlock(block string) (string, *Session, bool) {
+	keys, runs := s.runKeys()
+
+	for _, pid := range s.order {
+		session := s.sessions[pid]
+
+		terminal := s.terminalOf(session)
+		if terminal == nil || terminal.App != termapp.Rex || terminal.Pane != block {
+			continue
+		}
+
+		if s.hidden(session, keys, runs) {
+			return "", nil, false
+		}
+
+		return pid, session, true
+	}
+
+	return "", nil, false
 }

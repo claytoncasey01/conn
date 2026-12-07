@@ -251,6 +251,11 @@ func (s *store) settleStatus(read statusRead, listening bool) {
 		return
 	}
 
+	// Rex's stream said something since the read began, so the read is older news.
+	if eventAt, heard := s.stream.eventAt[read.pid]; heard && read.startedAt <= eventAt {
+		return
+	}
+
 	// One failed call keeps the last report until it expires, so a blip does not flip the status.
 	if read.err != nil && listening {
 		return
