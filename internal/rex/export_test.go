@@ -12,4 +12,4 @@ func ParseStatus(raw []byte) (*termapp.Status, error) { return parseStatus(raw) 
 
 func ParseEvent(line []byte) (termapp.Event, error) { return parseEvent(line) }
 
-const EventScript = eventScript
+func EventScript() string { return eventScript() }

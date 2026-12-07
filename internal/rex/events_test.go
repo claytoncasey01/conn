@@ -81,33 +81,50 @@ func TestParseEvent(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			got.Status = withoutMessage(got.Status)
-			if describeEvent(got) != describeEvent(tt.want) {
-				t.Errorf("event = %s, want %s", describeEvent(got), describeEvent(tt.want))
+			if got.Kind != tt.want.Kind {
+				t.Errorf("kind = %q, want %q", got.Kind, tt.want.Kind)
 			}
+
+			if got.Block != tt.want.Block {
+				t.Errorf("block = %q, want %q", got.Block, tt.want.Block)
+			}
+
+			checkStatus(t, got.Status, tt.want.Status)
 		})
 	}
 }
 
-func withoutMessage(status *termapp.Status) *termapp.Status {
-	if status == nil {
-		return nil
+// The message is Claude Code's own words, so it is not compared.
+func checkStatus(t *testing.T, got, want *termapp.Status) {
+	t.Helper()
+
+	if want == nil || got == nil {
+		if got != want {
+			t.Errorf("status = %v, want %v", got, want)
+		}
+
+		return
 	}
 
-	copied := *status
-	copied.Message = ""
-
-	return &copied
-}
-
-func describeEvent(event termapp.Event) string {
-	text := string(event.Kind) + " " + event.Block
-	if event.Status != nil {
-		text += " " + event.Status.State + "/" + event.Status.Kind + "/" +
-			event.Status.OwnerName + "/" + time.UnixMilli(int64(event.Status.UpdatedAt)).String()
+	if got.State != want.State {
+		t.Errorf("state = %q, want %q", got.State, want.State)
 	}
 
-	return text
+	if got.Kind != want.Kind {
+		t.Errorf("kind = %q, want %q", got.Kind, want.Kind)
+	}
+
+	if got.OwnerPID != want.OwnerPID {
+		t.Errorf("owner pid = %v, want %v", got.OwnerPID, want.OwnerPID)
+	}
+
+	if got.OwnerName != want.OwnerName {
+		t.Errorf("owner name = %q, want %q", got.OwnerName, want.OwnerName)
+	}
+
+	if got.UpdatedAt != want.UpdatedAt {
+		t.Errorf("updated at = %v, want %v", got.UpdatedAt, want.UpdatedAt)
+	}
 }
 
 func TestParseEventRejects(t *testing.T) {
@@ -219,15 +236,87 @@ func TestFollowRetriesWithBackoff(t *testing.T) {
 	}
 }
 
-func TestFollowResetsItsWaitAfterAReadyConnection(t *testing.T) {
+// Ready needs no server; a beat is the server answering, so only then has a connection lasted.
+func TestFollowResetsItsWaitOnlyAfterABeat(t *testing.T) {
 	t.Parallel()
 
-	ready := `{"type":"ready"}`
-	waits, _ := follow(t, newConnections([]string{}, []string{ready}, []string{}), 3)
+	ready, beat := `{"type":"ready"}`, `{"type":"beat"}`
+	second := time.Second
 
-	want := []time.Duration{time.Second, time.Second, 2 * time.Second}
-	if !slices.Equal(waits, want) {
-		t.Errorf("waits = %v, want %v", waits, want)
+	tests := []struct {
+		name   string
+		middle []string
+		want   []time.Duration
+	}{
+		{
+			"a connection that beat",
+			[]string{ready, beat},
+			[]time.Duration{second, second, 2 * second},
+		},
+		{
+			"one that only got ready",
+			[]string{ready},
+			[]time.Duration{second, 2 * second, 4 * second},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			waits, _ := follow(t, newConnections([]string{}, tt.middle, []string{}), 3)
+			if !slices.Equal(waits, tt.want) {
+				t.Errorf("waits = %v, want %v", waits, tt.want)
+			}
+		})
+	}
+}
+
+// The loop being behind never holds up Rex: the change is dropped and the connection ends.
+func TestFollowEndsAConnectionTheLoopHasNoRoomFor(t *testing.T) {
+	t.Parallel()
+
+	lines := fixtureLines(t)
+	cut := make(chan bool, 1)
+	stream := func(ctx context.Context, _ []string, onLine func([]byte)) run.Result {
+		for _, line := range lines[:3] {
+			onLine(line)
+		}
+
+		cut <- ctx.Err() != nil
+
+		return run.Result{Code: noServer}
+	}
+
+	out := make(chan termapp.Event, 1)
+	waited := &pauses{waits: nil, limit: 1}
+
+	go rex.FollowWith(stream, waited.pause)(t.Context(), out)
+
+	if !receive(t, cut) {
+		t.Error("the connection went on after an event was dropped")
+	}
+
+	got := []termapp.EventKind{receive(t, out).Kind, receive(t, out).Kind}
+
+	want := []termapp.EventKind{termapp.EventReady, termapp.EventEnded}
+	if !slices.Equal(got, want) {
+		t.Errorf("events = %v, want %v", got, want)
+	}
+}
+
+func receive[T any](t *testing.T, from <-chan T) T {
+	t.Helper()
+
+	select {
+	case value := <-from:
+		return value
+	case <-time.After(testtime.Scaled(5 * time.Second)):
+		t.Fatal("nothing arrived")
+
+		var none T
+
+		return none
 	}
 }
 
@@ -258,7 +347,7 @@ func TestFollowRunsTheScriptWithoutStartingRex(t *testing.T) {
 	conns := newConnections([]string{})
 	follow(t, conns, 1)
 
-	want := []string{"--autostart=false", "do", "-e", rex.EventScript, "--all"}
+	want := []string{"--autostart=false", "do", "-e", rex.EventScript(), "--all"}
 	if !slices.Equal(conns.args[0], want) {
 		t.Errorf("args = %q, want %q", conns.args[0], want)
 	}

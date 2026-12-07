@@ -2,13 +2,13 @@ package sessions
 
 import (
 	"context"
+	"time"
 
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
 const (
-	// Rex's stream beats every 5 s, so three missed beats mean it went quiet.
-	maxHeartbeatGapMs = 15000
+	maxHeartbeatGapMs = float64(termapp.MaxBeatGap / time.Millisecond)
 	maxEvents         = 64
 )
 

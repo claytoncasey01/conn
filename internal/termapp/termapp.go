@@ -4,6 +4,7 @@ package termapp
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/claytoncasey01/conn/internal/run"
 )
@@ -76,6 +77,13 @@ type Event struct {
 	Block  string
 	Status *Status
 }
+
+const (
+	// BeatEvery is how often a stream says it is still connected.
+	BeatEvery = 5 * time.Second
+	// MaxBeatGap is how long a stream may go without a beat before it counts as quiet.
+	MaxBeatGap = 3 * BeatEvery
+)
 
 // Follow sends a terminal app's events to out until ctx ends.
 type Follow func(ctx context.Context, out chan<- Event)

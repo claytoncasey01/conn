@@ -3,9 +3,8 @@ package run
 import (
 	"bytes"
 	"context"
-	"os/exec"
 	"strings"
-	"syscall"
+	"sync"
 )
 
 // LinesOpts bound a run whose output is read a line at a time.
@@ -15,6 +14,7 @@ type LinesOpts struct {
 }
 
 // Lines runs name until it or ctx ends, handing onLine each line it prints, over-long ones skipped.
+// The line is reused once onLine returns, so onLine copies what it keeps.
 func Lines(
 	ctx context.Context, name string, args []string, opts LinesOpts, onLine func(line []byte),
 ) Result {
@@ -26,14 +26,13 @@ func Lines(
 		maxBytes: opts.MaxLineBytes, line: make([]byte, 0, opts.MaxLineBytes), skipping: false,
 		onLine: onLine,
 	}
-	stderr := &kept{text: strings.Builder{}, maxBytes: opts.MaxStderrBytes}
+	stderr := &capped{
+		mu: sync.Mutex{}, text: strings.Builder{}, maxBytes: opts.MaxStderrBytes,
+		stream: "stderr", first: nil,
+	}
 
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
-	cmd.WaitDelay = waitDelay
+	cmd := command(ctx, name, args, stdout, stderr)
 	cmd.Stdin = nil
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
 
 	err := cmd.Run()
 
@@ -99,17 +98,3 @@ func (w *lineWriter) flush() {
 		w.finish()
 	}
 }
-
-type kept struct {
-	text     strings.Builder
-	maxBytes int
-}
-
-func (k *kept) Write(chunk []byte) (int, error) {
-	room := max(k.maxBytes-k.text.Len(), 0)
-	k.text.Write(chunk[:min(len(chunk), room)])
-
-	return len(chunk), nil
-}
-
-func (k *kept) String() string { return k.text.String() }

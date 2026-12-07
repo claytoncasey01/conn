@@ -2,6 +2,7 @@ package rex
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/claytoncasey01/conn/internal/js"
@@ -17,9 +18,10 @@ const (
 	retryWaitGrowth     = 2
 )
 
-// eventScript prints Conn's own line for each root status change and clear, from every session.
-// The heartbeat is a server call, as a timer alone keeps ticking without the server.
-const eventScript = `local function hasRoot(ids)
+// eventScriptFormat prints Conn's own line for each root status change and clear, from every
+// session. The beat is a server call, as a timer keeps ticking without the server, and a failed
+// call returns nil rather than raising.
+const eventScriptFormat = `local function hasRoot(ids)
   local found = false
   for _, id in ipairs(ids or {}) do found = found or id == "" end
   return found
@@ -39,13 +41,19 @@ rex.after(0, function()
   print('{"type":"ready"}')
 end)
 
-rex.every(5, function()
-  if not pcall(rex.call, "server.version") then return end
+rex.every(%d, function()
+  local called, version = pcall(rex.call, "server.version")
+  if not called or version == nil then return end
   print('{"type":"beat"}')
 end)
 `
 
-// Streamer runs rex with args until it or ctx ends, handing onLine each line it prints.
+func eventScript() string {
+	return fmt.Sprintf(eventScriptFormat, int(termapp.BeatEvery/time.Second))
+}
+
+// Streamer runs rex with args until it or ctx ends, handing onLine each line it prints; the line
+// is valid only during the call.
 type Streamer func(ctx context.Context, args []string, onLine func(line []byte)) run.Result
 
 func streamCommand(bin string) Streamer {
@@ -63,7 +71,7 @@ func Follow(bin string) termapp.Follow { return FollowWith(streamCommand(bin), p
 func FollowWith(
 	stream Streamer, pause func(ctx context.Context, wait time.Duration) bool,
 ) termapp.Follow {
-	args := []string{noAutostart, "do", "-e", eventScript, "--all"}
+	args := []string{noAutostart, "do", "-e", eventScript(), "--all"}
 
 	return func(ctx context.Context, out chan<- termapp.Event) {
 		wait := minRetryWait
@@ -87,24 +95,32 @@ func FollowWith(
 	}
 }
 
-// connect is one run of the script; it says whether the stream got as far as ready.
+// connect is one run of the script; it says whether the server answered a beat in it.
+// A change the loop has no room for ends the run, so the loop polls rather than Rex waiting.
 func connect(
 	ctx context.Context, stream Streamer, args []string, out chan<- termapp.Event,
 ) bool {
-	readied := false
+	connection, cut := context.WithCancel(ctx)
+	defer cut()
+
+	beat := false
 
 	// How the run ended changes nothing: the next one waits either way.
-	_ = stream(ctx, args, func(line []byte) {
+	_ = stream(connection, args, func(line []byte) {
 		event, err := parseEvent(line)
-		if err != nil {
+		if err != nil || connection.Err() != nil {
 			return
 		}
 
-		readied = readied || event.Kind == termapp.EventReady
-		send(ctx, out, event)
+		select {
+		case out <- event:
+			beat = beat || event.Kind == termapp.EventBeat
+		default:
+			cut()
+		}
 	})
 
-	return readied
+	return beat
 }
 
 func send(ctx context.Context, out chan<- termapp.Event, event termapp.Event) bool {
