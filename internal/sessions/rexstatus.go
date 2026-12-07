@@ -154,6 +154,8 @@ func (s *store) readStatuses(ctx context.Context, now float64) {
 		}
 	}
 
+	s.stream.forgetGone(s.sessions)
+
 	keys, runs := s.runKeys()
 	s.expireReports(now, keys, runs)
 
@@ -251,8 +253,7 @@ func (s *store) settleStatus(read statusRead, listening bool) {
 		return
 	}
 
-	// Rex's stream said something since the read began, so the read is older news.
-	if eventAt, heard := s.stream.eventAt[read.pid]; heard && read.startedAt <= eventAt {
+	if s.stream.newer(read) {
 		return
 	}
 
@@ -269,7 +270,7 @@ func (s *store) settleStatus(read statusRead, listening bool) {
 	s.applyReport(session, report)
 
 	if read.err == nil && listening {
-		s.stream.heardRead(read.pid, read.startedAt)
+		s.stream.heardRead(read.pid, session, read.startedAt)
 	}
 }
 

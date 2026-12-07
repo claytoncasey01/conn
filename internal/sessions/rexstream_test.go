@@ -296,6 +296,57 @@ func TestAnEndedStreamKeepsReportsUntilThePollRefreshes(t *testing.T) {
 	waitForCard(t, loop, 30, showing("busy/nil"))
 }
 
+// A /clear keeps the pid but starts another session, which the stream has not heard yet.
+func TestAClearedSessionIsPolledAgain(t *testing.T) {
+	t.Parallel()
+
+	fake := newWorld(t)
+	fake.rexAt(30, "s1", "")
+
+	term := newRexTerm(rexStatus(30, "working", "", "Running the Go tests"), idleBox)
+	fake.rex = term.ops()
+
+	stream := newFollower()
+	fake.follow = stream.follow
+
+	loop := start(t, fake)
+	healthy(t, stream, loop, term)
+
+	before := term.statusCalls()
+
+	fake.register("30.json", map[string]any{
+		"pid": 30, "sessionId": "s2", "cwd": fake.folder("rex-30", ""), "name": "n30",
+		"status": "busy", "statusUpdatedAt": 1, "startedAt": rexStartedAt, "version": rexVersion,
+	})
+
+	waitUntil(t, "a poll of the new session", func() bool { return term.statusCalls() > before })
+}
+
+// Each failed reconnect sends another end; only the first one starts the grace.
+func TestARepeatedEndDoesNotStretchTheGrace(t *testing.T) {
+	t.Parallel()
+
+	term := newRexTerm(rexStatus(30, "blocked", "permission", ""), idleBox)
+	stream, loop := streamWorld(t, func(w *world) { w.rexAt(30, "s1", "") }, term)
+	healthy(t, stream, loop, term)
+	time.Sleep(7 * time.Second)
+
+	term.set(nil, errNoStatus)
+
+	ended := time.Now()
+
+	for range 3 {
+		stream.send(t, eventOf(termapp.EventEnded))
+		time.Sleep(2 * time.Second)
+	}
+
+	time.Sleep(time.Until(ended.Add(8500 * time.Millisecond)))
+
+	if card := cardOf(t, loop, 30); card.String() != "busy/nil" {
+		t.Errorf("card = %s 8.5 s after the stream ended, want the registry's busy/nil", card)
+	}
+}
+
 func statusEvent(pid int, status *termapp.Status) termapp.Event {
 	return termapp.Event{Kind: termapp.EventStatus, Block: rexBlockOf(pid), Status: status}
 }

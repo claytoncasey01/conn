@@ -20,14 +20,20 @@ type rexStream struct {
 	readyAt float64
 	beatAt  float64
 	// The sessions heard since ready, by a read or an event: their status needs no poll.
-	heard   map[string]bool
-	eventAt map[string]float64
+	// A /clear keeps the pid for another session, so the session itself is kept.
+	heard   map[string]*Session
+	eventAt map[string]sessionEvent
+}
+
+type sessionEvent struct {
+	session *Session
+	at      float64
 }
 
 func newRexStream() rexStream {
 	return rexStream{
 		cancel: nil, events: nil, ready: false, readyAt: 0, beatAt: 0,
-		heard: map[string]bool{}, eventAt: map[string]float64{},
+		heard: map[string]*Session{}, eventAt: map[string]sessionEvent{},
 	}
 }
 
@@ -35,14 +41,37 @@ func (r *rexStream) healthy(now float64) bool {
 	return r.ready && now-r.beatAt <= maxHeartbeatGapMs
 }
 
-func (r *rexStream) heardRead(pid string, startedAt float64) {
+func (r *rexStream) heardRead(pid string, session *Session, startedAt float64) {
 	if r.ready && startedAt >= r.readyAt {
-		r.heard[pid] = true
+		r.heard[pid] = session
+	}
+}
+
+// A read that began before the stream's last word on its session is older news.
+func (r *rexStream) newer(read statusRead) bool {
+	last, found := r.eventAt[read.pid]
+
+	return found && last.session == read.session && read.startedAt <= last.at
+}
+
+func (r *rexStream) forgetGone(sessions map[string]*Session) {
+	for pid, session := range r.heard {
+		if sessions[pid] != session {
+			delete(r.heard, pid)
+		}
+	}
+
+	for pid, last := range r.eventAt {
+		if sessions[pid] != last.session {
+			delete(r.eventAt, pid)
+		}
 	}
 }
 
 func (s *store) fresh(pid string, now float64) bool {
-	return s.stream.healthy(now) && s.stream.heard[pid]
+	session, heard := s.stream.heard[pid]
+
+	return heard && session == s.sessions[pid] && s.stream.healthy(now)
 }
 
 // follow runs Rex's stream while a page and a shown Rex session need it, restarting a quiet one.
@@ -103,11 +132,16 @@ func (s *store) stopFollowing(now float64) {
 	s.streamLost(now)
 }
 
-// A report the stream kept fresh gets the usual time for a poll to refresh it.
+// A report the stream kept fresh gets the usual time for a poll to refresh it, once.
 func (s *store) streamLost(now float64) {
+	wasReady := s.stream.ready
 	s.stream.ready = false
 	clear(s.stream.heard)
 	clear(s.stream.eventAt)
+
+	if !wasReady {
+		return
+	}
 
 	for _, pid := range s.order {
 		if report := s.sessions[pid].rex; report != nil {
@@ -150,7 +184,8 @@ func (s *store) heardChange(ctx context.Context, event termapp.Event, now float6
 	}
 
 	s.applyReport(session, report)
-	s.stream.heard[pid], s.stream.eventAt[pid] = true, now
+	s.stream.heard[pid] = session
+	s.stream.eventAt[pid] = sessionEvent{session: session, at: now}
 
 	if report != nil && report.status == regWaiting {
 		s.readAskNow(ctx, pid, now)
