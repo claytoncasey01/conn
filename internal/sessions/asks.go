@@ -105,11 +105,11 @@ type dueRead struct {
 }
 
 func (s *store) dueReads(now float64) []dueRead {
-	keys, runs := s.runKeys()
+	known := s.knownRuns()
 	ready := []dueRead{}
 
 	for _, pid := range s.order {
-		due, found := s.dueRead(pid, keys, runs)
+		due, found := s.dueRead(pid, known)
 		if found && now-due.readAt >= askEveryMs {
 			ready = append(ready, due)
 		}
@@ -124,9 +124,9 @@ func (s *store) readAskNow(ctx context.Context, pid string, now float64) {
 		return
 	}
 
-	keys, runs := s.runKeys()
+	known := s.knownRuns()
 
-	due, found := s.dueRead(pid, keys, runs)
+	due, found := s.dueRead(pid, known)
 	if !found {
 		return
 	}
@@ -135,9 +135,9 @@ func (s *store) readAskNow(ctx context.Context, pid string, now float64) {
 	go s.readScreen(context.WithoutCancel(ctx), due, now)
 }
 
-func (s *store) dueRead(pid string, keys map[string]bool, runs []Run) (dueRead, bool) {
+func (s *store) dueRead(pid string, known knownRuns) (dueRead, bool) {
 	session := s.sessions[pid]
-	if session.reg.Status != regWaiting || s.reading[pid] || s.hidden(session, keys, runs) {
+	if session.reg.Status != regWaiting || s.reading[pid] || s.hidden(session, known) {
 		return dueRead{}, false
 	}
 

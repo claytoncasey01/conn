@@ -181,7 +181,7 @@ func olderThanRead(report, current *rexReport) bool {
 
 // shownInRex is the first shown session in Rex whose terminal matches.
 func (s *store) shownInRex(matches func(terminal termapp.Terminal) bool) (string, *Session, bool) {
-	keys, runs := s.runKeys()
+	known := s.knownRuns()
 
 	for _, pid := range s.order {
 		session := s.sessions[pid]
@@ -191,7 +191,7 @@ func (s *store) shownInRex(matches func(terminal termapp.Terminal) bool) (string
 			continue
 		}
 
-		if !s.hidden(session, keys, runs) {
+		if !s.hidden(session, known) {
 			return pid, session, true
 		}
 	}

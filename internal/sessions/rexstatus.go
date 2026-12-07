@@ -156,10 +156,10 @@ func (s *store) readStatuses(ctx context.Context, now float64) {
 
 	s.stream.forgetGone(s.sessions)
 
-	keys, runs := s.runKeys()
-	s.expireReports(now, keys, runs)
+	known := s.knownRuns()
+	s.expireReports(now, known)
 
-	due := s.dueStatuses(now, keys, runs)
+	due := s.dueStatuses(now, known)
 	slices.SortStableFunc(due, func(left, right dueStatus) int {
 		return cmp.Compare(left.readAt, right.readAt)
 	})
@@ -174,7 +174,7 @@ func (s *store) readStatuses(ctx context.Context, now float64) {
 }
 
 // A report no read can refresh is dropped, so the registry decides rather than an old report.
-func (s *store) expireReports(now float64, keys map[string]bool, runs []Run) {
+func (s *store) expireReports(now float64, known knownRuns) {
 	for _, pid := range s.order {
 		session := s.sessions[pid]
 
@@ -187,13 +187,13 @@ func (s *store) expireReports(now float64, keys map[string]bool, runs []Run) {
 			continue
 		}
 
-		if _, status := s.statusOf(session); status == nil || s.hidden(session, keys, runs) {
+		if _, status := s.statusOf(session); status == nil || s.hidden(session, known) {
 			s.applyReport(session, nil)
 		}
 	}
 }
 
-func (s *store) dueStatuses(now float64, keys map[string]bool, runs []Run) []dueStatus {
+func (s *store) dueStatuses(now float64, known knownRuns) []dueStatus {
 	due := []dueStatus{}
 
 	for _, pid := range s.order {
@@ -203,7 +203,7 @@ func (s *store) dueStatuses(now float64, keys map[string]bool, runs []Run) []due
 		}
 
 		terminal, status := s.statusOf(session)
-		if status == nil || s.hidden(session, keys, runs) {
+		if status == nil || s.hidden(session, known) {
 			continue
 		}
 
