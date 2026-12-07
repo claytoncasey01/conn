@@ -58,6 +58,28 @@ type Status struct {
 	UpdatedAt float64 // ms since the epoch
 }
 
+// EventKind is what one line of a terminal app's event stream says.
+type EventKind string
+
+// The kinds of event a terminal app's stream sends.
+const (
+	EventReady   EventKind = "ready"
+	EventBeat    EventKind = "beat"
+	EventStatus  EventKind = "status"
+	EventCleared EventKind = "cleared"
+	EventEnded   EventKind = "ended"
+)
+
+// Event is one thing a terminal app's stream said; Block names the pane a status is about.
+type Event struct {
+	Kind   EventKind
+	Block  string
+	Status *Status
+}
+
+// Follow sends a terminal app's events to out until ctx ends.
+type Follow func(ctx context.Context, out chan<- Event)
+
 // Ops are what Conn does with a session's terminal in one app.
 type Ops struct {
 	Paste func(ctx context.Context, at Terminal, text string) run.Result

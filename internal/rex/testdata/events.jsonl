@@ -1,0 +1,7 @@
+{"type":"ready"}
+{"block":"block:01a2517a-62fc-7c8e-96b8-918d34bf0741","record":{"app":"claude-code","effective_app":"claude-code","owner":{"name":"2.1.337","pid":71800},"state":"idle","updated_at":"2026-12-07T12:08:25.727012-05:00"},"type":"status"}
+{"block":"block:01a2517a-62fc-7c8e-96b8-918d34bf0741","record":{"app":"claude-code","effective_app":"claude-code","owner":{"name":"2.1.337","pid":71800},"state":"working","updated_at":"2026-12-07T12:08:27.729479-05:00"},"type":"status"}
+{"type":"beat"}
+{"block":"block:01a2517a-62fc-7c8e-96b8-918d34bf0741","record":{"app":"claude-code","effective_app":"claude-code","kind":"question","msg":"answer: Do you prefer tea or coffee? (Tea · Coffee)","owner":{"name":"2.1.337","pid":71800},"state":"blocked","updated_at":"2026-12-07T12:08:29.571685-05:00"},"type":"status"}
+{"block":"block:01a2517a-62fc-7c8e-96b8-918d34bf0741","record":{"app":"claude-code","effective_app":"claude-code","owner":{"name":"2.1.337","pid":71800},"state":"done","updated_at":"2026-12-07T12:08:34.557313-05:00"},"type":"status"}
+{"block":"block:01a2517a-62fc-7c8e-96b8-918d34bf0741","type":"cleared"}
