@@ -60,6 +60,8 @@ type Deps struct {
 	Hooks     Hooks
 	Now       func() time.Time
 	Host      *pty.Host
+	// Nil when no terminal app has an event stream to follow.
+	Follow termapp.Follow
 }
 
 // Hooks are what other parts of the server put in the snapshot and decide about sessions.
@@ -144,6 +146,7 @@ type store struct {
 	answered  map[string]answeredPrompt
 	askDone   chan askRead
 	statuses  statusReads
+	stream    rexStream
 	leads     *Leads
 	lastProc  float64
 	lastReg   float64
@@ -162,8 +165,8 @@ func newStore(deps Deps, bumps func() int64, stopped <-chan struct{}) *store {
 		prDone: make(chan prResult, prQueue), stopped: stopped, cache: nil,
 		sending: map[string]bool{}, closing: map[string]bool{}, reading: map[string]bool{},
 		asks: map[string]seen{}, answered: map[string]answeredPrompt{},
-		askDone: make(chan askRead, maxReads), statuses: newStatusReads(), leads: NewLeads(),
-		lastProc: 0, lastReg: 0,
+		askDone: make(chan askRead, maxReads), statuses: newStatusReads(), stream: newRexStream(),
+		leads: NewLeads(), lastProc: 0, lastReg: 0,
 		projects: filepath.Join(claudeDir, "projects"),
 		registry: filepath.Join(claudeDir, "sessions"), bumpCount: bumps,
 		hosts: newHostedState(),

@@ -1,0 +1,297 @@
+package sessions_test
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/claytoncasey01/conn/internal/sessions"
+	"github.com/claytoncasey01/conn/internal/termapp"
+	"github.com/claytoncasey01/conn/internal/testtime"
+)
+
+const (
+	beatEvery   = 2 * time.Second
+	quietPeriod = 1500 * time.Millisecond
+)
+
+// follower stands in for Rex's event stream: a test sends what the stream would.
+type follower struct {
+	mutex   sync.Mutex
+	starts  int
+	out     chan<- termapp.Event
+	stopped <-chan struct{}
+}
+
+func newFollower() *follower {
+	return &follower{mutex: sync.Mutex{}, starts: 0, out: nil, stopped: nil}
+}
+
+func (f *follower) follow(ctx context.Context, out chan<- termapp.Event) {
+	f.mutex.Lock()
+	f.starts++
+	f.out, f.stopped = out, ctx.Done()
+	f.mutex.Unlock()
+
+	<-ctx.Done()
+}
+
+func (f *follower) started() int {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	return f.starts
+}
+
+func (f *follower) live() bool {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
+	if f.stopped == nil {
+		return false
+	}
+
+	select {
+	case <-f.stopped:
+		return false
+	default:
+		return true
+	}
+}
+
+func (f *follower) send(t *testing.T, event termapp.Event) {
+	t.Helper()
+
+	f.mutex.Lock()
+	out, stopped := f.out, f.stopped
+	f.mutex.Unlock()
+
+	if out == nil {
+		t.Fatal("no stream to send on")
+	}
+
+	select {
+	case out <- event:
+	case <-stopped:
+		t.Fatal("the stream was stopped")
+	case <-time.After(testtime.Scaled(5 * time.Second)):
+		t.Fatal("the loop never took the event")
+	}
+}
+
+func eventOf(kind termapp.EventKind) termapp.Event {
+	return termapp.Event{Kind: kind, Block: "", Status: nil}
+}
+
+// beating sends a beat every beatEvery until the returned stop is called.
+func (f *follower) beating(t *testing.T) func() {
+	t.Helper()
+
+	stop := make(chan struct{})
+	finished := make(chan struct{})
+
+	go func() {
+		defer close(finished)
+
+		ticker := time.NewTicker(beatEvery)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				f.mutex.Lock()
+				out, stopped := f.out, f.stopped
+				f.mutex.Unlock()
+
+				select {
+				case out <- eventOf(termapp.EventBeat):
+				case <-stopped:
+				case <-stop:
+					return
+				}
+			}
+		}
+	}()
+
+	var once sync.Once
+
+	stopping := func() {
+		once.Do(func() {
+			close(stop)
+			<-finished
+		})
+	}
+	t.Cleanup(stopping)
+
+	return stopping
+}
+
+func waitUntil(t *testing.T, what string, done func() bool) {
+	t.Helper()
+
+	deadline := time.Now().Add(testtime.Scaled(25 * time.Second))
+	for !done() {
+		if time.Now().After(deadline) {
+			t.Fatalf("never: %s", what)
+		}
+
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func (r *rexTerm) statusCalls() int {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+
+	return r.calls
+}
+
+func streamWorld(t *testing.T, place func(w *world), term *rexTerm) (*follower, *sessions.Loop) {
+	t.Helper()
+
+	fake := newWorld(t)
+	place(fake)
+	fake.rex = term.ops()
+
+	stream := newFollower()
+	fake.follow = stream.follow
+
+	return stream, start(t, fake)
+}
+
+func TestTheFollowerRunsOnlyWhileNeeded(t *testing.T) {
+	t.Parallel()
+
+	inRex := func(w *world) { w.rexAt(30, "s1", "") }
+
+	tests := []struct {
+		name        string
+		place       func(w *world)
+		listen      bool
+		wantStarted bool
+	}{
+		{"no page", inRex, false, false},
+		{"a page and a Rex session", inRex, true, true},
+		{"only a cmux session", func(w *world) {
+			w.cmuxSession(31, "ws", "busy", "", "", 1)
+		}, true, false},
+		{"a hidden Rex session", func(w *world) { w.rexAt(32, "s1", "acme/hidden") }, true, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			stream, loop := streamWorld(t, tt.place, newRexTerm(nil, idleBox))
+			if tt.listen {
+				listening(t, loop)
+			}
+
+			if tt.wantStarted {
+				waitUntil(t, "the stream started", func() bool { return stream.started() == 1 })
+			}
+
+			time.Sleep(testtime.Scaled(quietPeriod))
+
+			got := stream.started() == 1 && stream.live()
+			if got != tt.wantStarted {
+				t.Errorf("running = %v, want %v (started %d times)", got, tt.wantStarted,
+					stream.started())
+			}
+		})
+	}
+}
+
+func TestTheFollowerStopsWhenThePageLeaves(t *testing.T) {
+	t.Parallel()
+
+	stream, loop := streamWorld(t, func(w *world) { w.rexAt(30, "s1", "") },
+		newRexTerm(nil, idleBox))
+	client := loop.Hub().Join()
+
+	waitUntil(t, "the stream started", stream.live)
+	loop.Hub().Leave(client)
+	waitUntil(t, "the stream stopped", func() bool { return !stream.live() })
+}
+
+// healthy brings the stream up and waits until a poll read after ready has been heard.
+func healthy(t *testing.T, stream *follower, loop *sessions.Loop, term *rexTerm) func() {
+	t.Helper()
+
+	listening(t, loop)
+	waitUntil(t, "the stream started", stream.live)
+	stream.send(t, eventOf(termapp.EventReady))
+	stopBeating := stream.beating(t)
+
+	atReady := term.statusCalls()
+
+	waitUntil(t, "a read after ready", func() bool { return term.statusCalls() > atReady })
+	time.Sleep(testtime.Scaled(statusEvery))
+
+	return stopBeating
+}
+
+const statusEvery = 2500 * time.Millisecond
+
+func TestAHealthyStreamStopsThePoll(t *testing.T) {
+	t.Parallel()
+
+	term := newRexTerm(rexStatus(30, "working", "", "Running the Go tests"), idleBox)
+	stream, loop := streamWorld(t, func(w *world) { w.rexAt(30, "s1", "") }, term)
+	healthy(t, stream, loop, term)
+
+	before := term.statusCalls()
+
+	time.Sleep(testtime.Scaled(6 * time.Second))
+
+	if got := term.statusCalls() - before; got != 0 {
+		t.Errorf("status read %d more times while the stream was healthy, want none", got)
+	}
+}
+
+func TestASilentStreamFallsBackToPolling(t *testing.T) {
+	t.Parallel()
+
+	term := newRexTerm(rexStatus(30, "working", "", "Running the Go tests"), idleBox)
+	stream, loop := streamWorld(t, func(w *world) { w.rexAt(30, "s1", "") }, term)
+	stopBeating := healthy(t, stream, loop, term)
+
+	before := term.statusCalls()
+
+	stopBeating()
+
+	waitUntil(t, "a second stream", func() bool { return stream.started() == 2 })
+	waitUntil(t, "the poll again", func() bool { return term.statusCalls() > before })
+}
+
+func TestAnEndedStreamKeepsReportsUntilThePollRefreshes(t *testing.T) {
+	t.Parallel()
+
+	term := newRexTerm(rexStatus(30, "blocked", "permission", ""), idleBox)
+	stream, loop := streamWorld(t, func(w *world) { w.rexAt(30, "s1", "") }, term)
+	healthy(t, stream, loop, term)
+
+	// Older than any report outlives without a stream: only the stream keeps it.
+	time.Sleep(7 * time.Second)
+
+	if card := cardOf(t, loop, 30); card.String() != "waiting/permission prompt" {
+		t.Fatalf("a report the healthy stream keeps expired: %s", card)
+	}
+
+	term.set(nil, errNoStatus)
+	stream.send(t, eventOf(termapp.EventEnded))
+
+	held := time.Now().Add(4 * time.Second)
+	for time.Now().Before(held) {
+		if card := cardOf(t, loop, 30); card.String() != "waiting/permission prompt" {
+			t.Fatalf("the report went at once: %s", card)
+		}
+
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	waitForCard(t, loop, 30, showing("busy/nil"))
+}

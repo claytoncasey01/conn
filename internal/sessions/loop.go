@@ -75,6 +75,11 @@ func (l *Loop) Run(ctx context.Context) {
 			l.store.screenRead(read)
 		case read := <-l.store.statuses.done:
 			l.store.settleStatus(read, l.hub.Count() > 0)
+		case event := <-l.store.stream.events:
+			l.store.heardEvent(ctx, event)
+			l.publish()
+
+			pusher.push(ctx, l.store, l.hub)
 		case <-ticker.C:
 			l.store.tick(ctx)
 			l.publish()
@@ -175,7 +180,10 @@ func (l *Loop) Ticked() <-chan struct{} { return l.ticked }
 
 // Without a page, the registry decides each status, so nothing Rex said goes stale.
 func (l *Loop) readTerminals(ctx context.Context) {
-	if l.hub.Count() == 0 {
+	listening := l.hub.Count() > 0
+	l.store.follow(ctx, listening)
+
+	if !listening {
 		l.store.dropReports()
 
 		return

@@ -116,10 +116,11 @@ func strictestReason(file Reg, reported *string) *string {
 }
 
 type statusRead struct {
-	pid     string
-	session *Session
-	found   *termapp.Status
-	err     error
+	pid       string
+	session   *Session
+	found     *termapp.Status
+	err       error
+	startedAt float64
 }
 
 type statusReads struct {
@@ -143,6 +144,7 @@ type dueStatus struct {
 	terminal termapp.Terminal
 	status   statusAsk
 	readAt   float64
+	started  float64
 }
 
 func (s *store) readStatuses(ctx context.Context, now float64) {
@@ -164,6 +166,8 @@ func (s *store) readStatuses(ctx context.Context, now float64) {
 
 	for _, next := range due[:min(len(due), max(0, maxStatusReads-len(s.statuses.reading)))] {
 		s.statuses.reading[next.pid], s.statuses.at[next.pid] = true, now
+		next.started = now
+
 		go s.readStatus(detached, next)
 	}
 }
@@ -172,7 +176,9 @@ func (s *store) readStatuses(ctx context.Context, now float64) {
 func (s *store) expireReports(now float64, keys map[string]bool, runs []Run) {
 	for _, pid := range s.order {
 		session := s.sessions[pid]
-		if session.rex != nil && now-session.rex.heard > maxReportAgeMs {
+
+		stale := session.rex != nil && now-session.rex.heard > maxReportAgeMs
+		if stale && !s.fresh(pid, now) {
 			s.applyReport(session, nil)
 		}
 
@@ -191,7 +197,7 @@ func (s *store) dueStatuses(now float64, keys map[string]bool, runs []Run) []due
 
 	for _, pid := range s.order {
 		session := s.sessions[pid]
-		if s.statuses.reading[pid] {
+		if s.statuses.reading[pid] || s.fresh(pid, now) {
 			continue
 		}
 
@@ -226,7 +232,9 @@ func (s *store) statusOf(session *Session) (termapp.Terminal, statusAsk) {
 
 func (s *store) readStatus(ctx context.Context, due dueStatus) {
 	found, err := due.status(ctx, due.terminal)
-	read := statusRead{pid: due.pid, session: due.session, found: found, err: err}
+	read := statusRead{
+		pid: due.pid, session: due.session, found: found, err: err, startedAt: due.started,
+	}
 
 	select {
 	case s.statuses.done <- read:
@@ -254,6 +262,10 @@ func (s *store) settleStatus(read statusRead, listening bool) {
 	}
 
 	s.applyReport(session, report)
+
+	if read.err == nil && listening {
+		s.stream.heardRead(read.pid, read.startedAt)
+	}
 }
 
 func (s *store) dropReports() {

@@ -1,0 +1,133 @@
+package sessions
+
+import (
+	"context"
+
+	"github.com/claytoncasey01/conn/internal/termapp"
+)
+
+const (
+	// Rex's stream beats every 5 s, so three missed beats mean it went quiet.
+	maxHeartbeatGapMs = 15000
+	maxEvents         = 64
+)
+
+// rexStream is Rex's event stream as the loop knows it; events is nil while it is not followed.
+type rexStream struct {
+	cancel  context.CancelFunc
+	events  chan termapp.Event
+	ready   bool
+	readyAt float64
+	beatAt  float64
+	// The sessions heard since ready, by a read or an event: their status needs no poll.
+	heard   map[string]bool
+	eventAt map[string]float64
+}
+
+func newRexStream() rexStream {
+	return rexStream{
+		cancel: nil, events: nil, ready: false, readyAt: 0, beatAt: 0,
+		heard: map[string]bool{}, eventAt: map[string]float64{},
+	}
+}
+
+func (r *rexStream) healthy(now float64) bool {
+	return r.ready && now-r.beatAt <= maxHeartbeatGapMs
+}
+
+func (r *rexStream) heardRead(pid string, startedAt float64) {
+	if r.ready && startedAt >= r.readyAt {
+		r.heard[pid] = true
+	}
+}
+
+func (s *store) fresh(pid string, now float64) bool {
+	return s.stream.healthy(now) && s.stream.heard[pid]
+}
+
+// follow runs Rex's stream while a page and a shown Rex session need it, restarting a quiet one.
+func (s *store) follow(ctx context.Context, listening bool) {
+	now := s.now()
+	running := s.stream.cancel != nil
+
+	if running && s.stream.ready && !s.stream.healthy(now) {
+		s.stopFollowing(now)
+
+		running = false
+	}
+
+	wanted := listening && s.deps.Follow != nil && s.inRex()
+	if wanted == running {
+		return
+	}
+
+	if !wanted {
+		s.stopFollowing(now)
+
+		return
+	}
+
+	following, cancel := context.WithCancel(ctx)
+	events := make(chan termapp.Event, maxEvents)
+	s.stream.cancel, s.stream.events = cancel, events
+
+	go s.deps.Follow(following, events)
+}
+
+func (s *store) inRex() bool {
+	keys, runs := s.runKeys()
+
+	for _, pid := range s.order {
+		session := s.sessions[pid]
+
+		terminal := s.terminalOf(session)
+		if terminal == nil || terminal.App != termapp.Rex {
+			continue
+		}
+
+		if !s.hidden(session, keys, runs) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// Nothing the old stream still sends is read: its channel is dropped with it.
+func (s *store) stopFollowing(now float64) {
+	if s.stream.cancel != nil {
+		s.stream.cancel()
+	}
+
+	s.stream.cancel, s.stream.events = nil, nil
+	s.streamLost(now)
+}
+
+// A report the stream kept fresh gets the usual time for a poll to refresh it.
+func (s *store) streamLost(now float64) {
+	s.stream.ready = false
+	clear(s.stream.heard)
+	clear(s.stream.eventAt)
+
+	for _, pid := range s.order {
+		if report := s.sessions[pid].rex; report != nil {
+			report.heard = now
+		}
+	}
+}
+
+func (s *store) heardEvent(_ context.Context, event termapp.Event) {
+	now := s.now()
+
+	switch event.Kind {
+	case termapp.EventReady:
+		s.stream.ready, s.stream.readyAt, s.stream.beatAt = true, now, now
+		clear(s.stream.heard)
+		clear(s.stream.eventAt)
+	case termapp.EventBeat:
+		s.stream.beatAt = now
+	case termapp.EventEnded:
+		s.streamLost(now)
+	case termapp.EventStatus, termapp.EventCleared:
+	}
+}
