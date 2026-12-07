@@ -22,6 +22,7 @@ type rexReport struct {
 	stamp      float64
 	message    string
 	heard      float64
+	byRead     bool
 }
 
 func waitingForKind(kind string) *string {
@@ -74,6 +75,7 @@ func reportOf(reg Reg, comm string, found *termapp.Status, heard float64) *rexRe
 
 	report := rexReport{
 		status: regIdle, waitingFor: nil, stamp: found.UpdatedAt, message: "", heard: heard,
+		byRead: false,
 	}
 
 	switch found.State {
@@ -253,10 +255,6 @@ func (s *store) settleStatus(read statusRead, listening bool) {
 		return
 	}
 
-	if s.stream.newer(read) {
-		return
-	}
-
 	// One failed call keeps the last report until it expires, so a blip does not flip the status.
 	if read.err != nil && listening {
 		return
@@ -267,11 +265,24 @@ func (s *store) settleStatus(read statusRead, listening bool) {
 		report = reportOf(session.file, s.procs[session.file.PID].Comm, read.found, s.now())
 	}
 
+	if s.stream.newer(read) && !newerThan(report, session.rex) {
+		return
+	}
+
+	if report != nil {
+		report.byRead = true
+	}
+
 	s.applyReport(session, report)
 
 	if read.err == nil && listening {
 		s.stream.heardRead(read.pid, session, read.startedAt)
 	}
+}
+
+// A clear and a missing status have no updated_at, so only two reports can be compared.
+func newerThan(report, current *rexReport) bool {
+	return report != nil && current != nil && report.stamp > current.stamp
 }
 
 func (s *store) dropReports() {

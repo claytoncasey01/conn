@@ -275,7 +275,7 @@ func TestAnEndedStreamKeepsReportsUntilThePollRefreshes(t *testing.T) {
 	healthy(t, stream, loop, term)
 
 	// Older than any report outlives without a stream: only the stream keeps it.
-	time.Sleep(7 * time.Second)
+	time.Sleep(sessions.MaxReportAge + time.Second)
 
 	if card := cardOf(t, loop, 30); card.String() != "waiting/permission prompt" {
 		t.Fatalf("a report the healthy stream keeps expired: %s", card)
@@ -284,7 +284,7 @@ func TestAnEndedStreamKeepsReportsUntilThePollRefreshes(t *testing.T) {
 	term.set(nil, errNoStatus)
 	stream.send(t, eventOf(termapp.EventEnded))
 
-	held := time.Now().Add(4 * time.Second)
+	held := time.Now().Add(sessions.MaxReportAge - 2*time.Second)
 	for time.Now().Before(held) {
 		if card := cardOf(t, loop, 30); card.String() != "waiting/permission prompt" {
 			t.Fatalf("the report went at once: %s", card)
@@ -294,6 +294,48 @@ func TestAnEndedStreamKeepsReportsUntilThePollRefreshes(t *testing.T) {
 	}
 
 	waitForCard(t, loop, 30, showing("busy/nil"))
+}
+
+// A report only the poll kept is not the stream's to extend when the stream ends.
+func TestAnEndedStreamExtendsOnlyTheReportsItKept(t *testing.T) {
+	t.Parallel()
+
+	term := newRexTerm(rexStatus(30, "blocked", "permission", ""), idleBox)
+	stream, loop := streamWorld(t, func(w *world) { w.rexAt(30, "s1", "") }, term)
+	listening(t, loop)
+	waitUntil(t, "the stream started", stream.live)
+	waitForCard(t, loop, 30, showing("waiting/permission prompt"))
+
+	read := time.Now()
+
+	term.set(nil, errNoStatus)
+	stream.send(t, eventOf(termapp.EventReady))
+	time.Sleep(time.Until(read.Add(sessions.MaxReportAge - 2*time.Second)))
+	stream.send(t, eventOf(termapp.EventEnded))
+	time.Sleep(time.Until(read.Add(sessions.MaxReportAge + 2*time.Second)))
+
+	if card := cardOf(t, loop, 30); card.String() != "busy/nil" {
+		t.Errorf("card = %s, want the registry's busy/nil once the polled report aged out", card)
+	}
+}
+
+// Events can wait in the channel while a read settles; the newer updated_at wins.
+func TestAnEventOlderThanTheLastReadIsIgnored(t *testing.T) {
+	t.Parallel()
+
+	newer := rexStatus(30, "working", "", "Running the Go tests")
+	newer.UpdatedAt = rexReported + 1
+
+	term := newRexTerm(newer, idleBox)
+	stream, loop := streamWorld(t, func(w *world) { w.rexAt(30, "s1", "") }, term)
+	healthy(t, stream, loop, term)
+
+	stream.send(t, statusEvent(30, rexStatus(30, "blocked", "question", "")))
+	time.Sleep(testtime.Scaled(quietPeriod))
+
+	if card := cardOf(t, loop, 30); card.String() != "busy/nil" {
+		t.Errorf("card = %s, want busy/nil: the older event won", card)
+	}
 }
 
 // A /clear keeps the pid but starts another session, which the stream has not heard yet.
@@ -329,7 +371,7 @@ func TestARepeatedEndDoesNotStretchTheGrace(t *testing.T) {
 	term := newRexTerm(rexStatus(30, "blocked", "permission", ""), idleBox)
 	stream, loop := streamWorld(t, func(w *world) { w.rexAt(30, "s1", "") }, term)
 	healthy(t, stream, loop, term)
-	time.Sleep(7 * time.Second)
+	time.Sleep(sessions.MaxReportAge + time.Second)
 
 	term.set(nil, errNoStatus)
 
@@ -340,10 +382,10 @@ func TestARepeatedEndDoesNotStretchTheGrace(t *testing.T) {
 		time.Sleep(2 * time.Second)
 	}
 
-	time.Sleep(time.Until(ended.Add(8500 * time.Millisecond)))
+	time.Sleep(time.Until(ended.Add(sessions.MaxReportAge + 2500*time.Millisecond)))
 
 	if card := cardOf(t, loop, 30); card.String() != "busy/nil" {
-		t.Errorf("card = %s 8.5 s after the stream ended, want the registry's busy/nil", card)
+		t.Errorf("card = %s past the grace of the first end, want the registry's busy/nil", card)
 	}
 }
 
@@ -443,26 +485,33 @@ func TestAClearHandsTheStatusBackToTheRegistry(t *testing.T) {
 	waitForCard(t, loop, 30, showing("busy/nil"))
 }
 
-func TestAReadStartedBeforeAnEventIsDropped(t *testing.T) {
+// The newer updated_at wins; a clear has none, so a read begun before it is older news.
+func TestAReadAndAnEventThatDisagree(t *testing.T) {
 	t.Parallel()
 
+	question := statusEvent(30, rexStatus(30, "blocked", "question", ""))
+
 	tests := []struct {
-		name  string
-		event termapp.Event
-		want  string
+		name      string
+		readLater float64
+		event     termapp.Event
+		want      string
+		whyWrong  string
 	}{
-		{
-			"a status", statusEvent(30, rexStatus(30, "blocked", "question", "")),
-			"waiting/input needed",
-		},
-		{"a clear", clearedEvent(30), "busy/nil"},
+		{"a status", 0, question, "waiting/input needed", "the older read won"},
+		{"a clear", 0, clearedEvent(30), "busy/nil", "the older read won"},
+		{"a status, the read newer", 1, question, "idle/nil", "the older event won"},
+		{"a clear, the read newer", 1, clearedEvent(30), "busy/nil", "a read undid the clear"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			term := newRexTerm(rexStatus(30, "idle", "", ""), idleBox)
+			read := rexStatus(30, "idle", "", "")
+			read.UpdatedAt += tt.readLater
+
+			term := newRexTerm(read, idleBox)
 			term.gate = make(chan struct{})
 			stream, loop := readyStream(t, term)
 
@@ -473,7 +522,7 @@ func TestAReadStartedBeforeAnEventIsDropped(t *testing.T) {
 			time.Sleep(testtime.Scaled(quietPeriod))
 
 			if card := cardOf(t, loop, 30); card.String() != tt.want {
-				t.Errorf("card = %s, want %s: the older read won", card, tt.want)
+				t.Errorf("card = %s, want %s: %s", card, tt.want, tt.whyWrong)
 			}
 		})
 	}

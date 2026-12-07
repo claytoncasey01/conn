@@ -134,20 +134,17 @@ func (s *store) stopFollowing(now float64) {
 
 // A report the stream kept fresh gets the usual time for a poll to refresh it, once.
 func (s *store) streamLost(now float64) {
-	wasReady := s.stream.ready
+	if s.stream.ready {
+		for pid, session := range s.stream.heard {
+			if session == s.sessions[pid] && session.rex != nil {
+				session.rex.heard = now
+			}
+		}
+	}
+
 	s.stream.ready = false
 	clear(s.stream.heard)
 	clear(s.stream.eventAt)
-
-	if !wasReady {
-		return
-	}
-
-	for _, pid := range s.order {
-		if report := s.sessions[pid].rex; report != nil {
-			report.heard = now
-		}
-	}
 }
 
 func (s *store) heardEvent(ctx context.Context, event termapp.Event) {
@@ -178,7 +175,7 @@ func (s *store) heardChange(ctx context.Context, event termapp.Event, now float6
 
 	if event.Kind == termapp.EventStatus {
 		report = reportOf(session.file, s.procs[session.file.PID].Comm, event.Status, now)
-		if report == nil {
+		if report == nil || olderThanRead(report, session.rex) {
 			return
 		}
 	}
@@ -190,6 +187,11 @@ func (s *store) heardChange(ctx context.Context, event termapp.Event, now float6
 	if report != nil && report.status == regWaiting {
 		s.readAskNow(ctx, pid, now)
 	}
+}
+
+// An event can wait in the channel while a read settles, so it may be older than the read.
+func olderThanRead(report, current *rexReport) bool {
+	return current != nil && current.byRead && report.stamp < current.stamp
 }
 
 func (s *store) sessionInBlock(block string) (string, *Session, bool) {
