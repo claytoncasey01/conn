@@ -43,7 +43,7 @@ func newSessions(ctx context.Context, parts sessionParts, views tabViews) *sessi
 		Procs:     sessions.Procs,
 		Env:       sessions.Env,
 		PRView:    sessions.PRView,
-		Terminals: termapp.Apps{Cmux: cmux.Ops(cfg.CmuxBin), Rex: rex.Ops(cfg.RexBin)},
+		Terminals: termapp.Apps{Cmux: cmux.Ops(cfg.CmuxBin), Rex: rex.Ops(rexProgram(cfg))},
 		Stat:      sessions.Stat,
 		Kill:      sessions.Kill,
 		RepoOf:    reader.Of,

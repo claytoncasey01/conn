@@ -163,8 +163,10 @@ sessions only reads.
   time, so two never make two `conn` sessions. One that waits more than a minute, or longer than
   its request, starts nothing and gives the line to paste.
 
-The binaries are `CONN_CMUX` and `CONN_REX`; no setting names a program. Conn talks to the
-default Rex server. Rex sessions are run by your user; anyone who can run code as you can drive
+The binaries are `CONN_CMUX` and `CONN_REX`; no setting names a program. Only Rex's own
+terminals have `rex` on PATH, so when `CONN_REX` is a name not on PATH, Conn runs Rex's own copy:
+the server's under `~/Library/Application Support/com.superlogical.rex`, else the one inside
+`/Applications/Rex.app`. Conn talks to the default Rex server. Rex sessions are run by your user; anyone who can run code as you can drive
 Rex directly, which is outside this policy.
 
 ## Sessions inside Conn

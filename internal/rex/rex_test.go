@@ -1146,7 +1146,7 @@ func TestFocusWithNoAppSaysSo(t *testing.T) {
 func TestCommandRunsTheProgram(t *testing.T) {
 	t.Parallel()
 
-	got := rex.Command("/bin/cat")(t.Context(), nil, "-1")
+	got := rex.Command(rex.Program{Name: "/bin/cat", Installed: nil})(t.Context(), nil, "-1")
 	if got.Err != nil {
 		t.Fatalf("Err = %v", got.Err)
 	}
@@ -1169,7 +1169,9 @@ func TestCommandRunsTheProgram(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := rex.OpsWith(rex.Command(tt.bin), unexpectedFront(t)).Enter(t.Context(), at())
+			program := rex.Program{Name: tt.bin, Installed: nil}
+
+			got := rex.OpsWith(rex.Command(program), unexpectedFront(t)).Enter(t.Context(), at())
 			if got.Code != tt.wantCode {
 				t.Errorf("Code = %d, want %d (Err = %v)", got.Code, tt.wantCode, got.Err)
 			}
@@ -1180,7 +1182,7 @@ func TestCommandRunsTheProgram(t *testing.T) {
 func TestOpenRunsTheProgram(t *testing.T) {
 	t.Parallel()
 
-	open := rex.Open("/nonexistent/rex")
+	open := rex.Open(rex.Program{Name: "/nonexistent/rex", Installed: nil})
 
 	got := open(t.Context(), placed(settings.PlaceConn, ""), "n", "/tmp",
 		[]string{"claude", "--continue"})
