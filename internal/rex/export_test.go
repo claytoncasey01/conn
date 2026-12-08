@@ -14,6 +14,8 @@ func ParseEvent(line []byte) (termapp.Event, error) { return parseEvent(line) }
 
 func EventScript() string { return eventScript() }
 
+func StreamCommand(program Program) Streamer { return streamCommand(program) }
+
 func Locate(
 	program Program, lookPath func(string) (string, error), executable func(string) bool,
 ) (string, error) {

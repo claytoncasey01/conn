@@ -3,6 +3,7 @@ package rex
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"time"
 
 	"github.com/claytoncasey01/conn/internal/js"
@@ -56,16 +57,23 @@ func eventScript() string {
 // is valid only during the call.
 type Streamer func(ctx context.Context, args []string, onLine func(line []byte)) run.Result
 
-func streamCommand(bin string) Streamer {
+func streamCommand(program Program) Streamer {
 	return func(ctx context.Context, args []string, onLine func(line []byte)) run.Result {
+		bin, err := locate(program, exec.LookPath, isExecutable)
+		if err != nil {
+			return failure(err)
+		}
+
 		return run.Lines(ctx, bin, args, run.LinesOpts{
 			MaxLineBytes: maxEventBytes, MaxStderrBytes: maxEventStderrBytes,
 		}, onLine)
 	}
 }
 
-// Follow follows Rex's events through the rex program bin, never starting a Rex server.
-func Follow(bin string) termapp.Follow { return FollowWith(streamCommand(bin), pause) }
+// Follow follows Rex's events through the rex program, never starting a Rex server.
+func Follow(program Program) termapp.Follow {
+	return FollowWith(streamCommand(program), pause)
+}
 
 // FollowWith follows Rex's events through stream, waiting between connections with pause.
 func FollowWith(

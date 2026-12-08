@@ -98,3 +98,14 @@ func TestCommandSaysWhenRexIsNowhere(t *testing.T) {
 		t.Errorf("Err = %v, want %v", got.Err, rex.ErrNoProgram)
 	}
 }
+
+func TestTheEventStreamSaysWhenRexIsNowhere(t *testing.T) {
+	t.Parallel()
+
+	program := rex.Program{Name: "conn-test-no-such-rex", Installed: []string{"/nonexistent/rex"}}
+
+	got := rex.StreamCommand(program)(t.Context(), nil, func([]byte) {})
+	if !errors.Is(got.Err, rex.ErrNoProgram) {
+		t.Errorf("Err = %v, want %v", got.Err, rex.ErrNoProgram)
+	}
+}
