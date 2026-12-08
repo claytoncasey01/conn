@@ -122,7 +122,24 @@ func OpsWith(rex Runner, front func(ctx context.Context) run.Result) termapp.Ops
 				return closeBlock(ctx, rex, block)
 			})
 		},
+		Status: func(ctx context.Context, at termapp.Terminal) (*termapp.Status, error) {
+			return programStatus(ctx, rex, at)
+		},
 	}
+}
+
+func programStatus(
+	ctx context.Context, rex Runner, terminal termapp.Terminal,
+) (*termapp.Status, error) {
+	err := checkID(terminal.Pane, termapp.RexBlockPrefix)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %q", ErrNotBlock, terminal.Pane)
+	}
+
+	args := blockCall(terminal.Pane, "program_status", "{}")
+	found, result := ask(ctx, rex, "rex block call program_status", args, parseStatus)
+
+	return found, result.Err
 }
 
 func closeBlock(ctx context.Context, rex Runner, block string) run.Result {

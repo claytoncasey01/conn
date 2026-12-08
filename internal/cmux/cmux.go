@@ -103,6 +103,7 @@ func OpsWith(call func(ctx context.Context, args []string) run.Result) termapp.O
 			// cmux refuses to close a workspace that has a running process.
 			return call(ctx, []string{workspace, "close", at.Group, "--force"})
 		},
+		Status: nil,
 	}
 }
 

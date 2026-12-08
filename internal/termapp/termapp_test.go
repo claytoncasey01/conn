@@ -32,7 +32,7 @@ func TestAppName(t *testing.T) {
 
 func opsMarked(mark string) termapp.Ops {
 	return termapp.Ops{
-		Paste: nil, Type: nil, Read: nil, Focus: nil, Close: nil,
+		Paste: nil, Type: nil, Read: nil, Focus: nil, Close: nil, Status: nil,
 		Enter: func(context.Context, termapp.Terminal) run.Result {
 			return run.Result{
 				Stdout: mark, Stderr: "", Code: 0, Err: nil, Spawn: "", Killed: false,

@@ -35,6 +35,7 @@ type Reg struct {
 	UpdatedAt  *float64
 	// A new value of StatusUpdatedAt is a new prompt.
 	StatusUpdatedAt *float64
+	Version         *string
 }
 
 func (r Reg) status() string {
@@ -118,6 +119,7 @@ func parseReg(data []byte) (Reg, bool) {
 		WaitingFor: optionalText(object, "waitingFor"),
 		StartedAt:  optionalNumber(object, "startedAt"),
 		UpdatedAt:  optionalNumber(object, "updatedAt"), StatusUpdatedAt: nil,
+		Version: optionalText(object, "version"),
 	}
 	reg.StatusUpdatedAt = optionalNumber(object, "statusUpdatedAt")
 
