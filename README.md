@@ -254,7 +254,7 @@ Most settings are on the Settings page. A few come from the environment:
 | `CONN_TRANSCRIPTS` | `~/.claude/projects` | Where Claude Code's transcripts are read from |
 | `CONN_CLAUDE` | `claude` | The Claude Code binary. Inside Conn it must be `claude` itself or a wrapper that `exec`s it |
 | `CONN_CMUX` | `cmux` | The cmux binary: for sessions set to open in your terminal, and replies to sessions you run in cmux |
-| `CONN_REX` | `rex` | The rex binary: for sessions set to open in Rex, and replies to sessions you run in Rex |
+| `CONN_REX` | `rex` | The rex binary: for sessions set to open in Rex, and replies to sessions you run in Rex. A name not on PATH is looked for where Rex installs it |
 | `CONN_SUMMARY_MODEL` | Haiku | Model for History summaries |
 | `CONN_THEME_INDEX` | `claytoncasey01/conn-themes` | Gallery repository, or `off` |
 | `CONN_UPDATE_CHECK` | on | `off` stops the app's check for a newer release |

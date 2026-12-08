@@ -202,7 +202,7 @@ func newSettingsAPI(ctx context.Context, parts reviewsParts, live *sessions.Loop
 		Gh:      gh.Run,
 		Modules: parts.statuses,
 		RexSessions: func(ctx context.Context) ([]rex.Session, error) {
-			return rex.ListSessions(ctx, rex.Command(parts.cfg.RexBin))
+			return rex.ListSessions(ctx, rex.Command(rexProgram(parts.cfg)))
 		},
 	})
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os/exec"
 	"runtime"
 	"strings"
 	"time"
@@ -68,9 +69,14 @@ var ErrNotBlock = errors.New("the terminal is not a Rex block")
 // Runner runs rex with args, and stdin as its input.
 type Runner func(ctx context.Context, args []string, stdin string) run.Result
 
-// Command runs the rex program bin, each call bounded in time and output.
-func Command(bin string) Runner {
+// Command runs the rex program, each call bounded in time and output.
+func Command(program Program) Runner {
 	return func(ctx context.Context, args []string, stdin string) run.Result {
+		bin, err := locate(program, exec.LookPath, isExecutable)
+		if err != nil {
+			return failure(err)
+		}
+
 		return run.Cmd(ctx, bin, args, run.Opts{
 			Dir: "", Timeout: rexTimeout, MaxOutputBytes: maxOutputBytes, Stdin: stdin, Env: nil,
 		})
@@ -83,8 +89,8 @@ func withoutAutostart(rex Runner) Runner {
 	}
 }
 
-// Ops are what Conn does with a session's terminal in Rex, through the rex program bin.
-func Ops(bin string) termapp.Ops { return OpsWith(Command(bin), bringForward) }
+// Ops are what Conn does with a session's terminal in Rex, through the rex program.
+func Ops(program Program) termapp.Ops { return OpsWith(Command(program), bringForward) }
 
 // OpsWith is Ops over rex, with front as the way the Rex app is brought to the front.
 func OpsWith(rex Runner, front func(ctx context.Context) run.Result) termapp.Ops {
@@ -462,9 +468,9 @@ type Opener func(
 	ctx context.Context, setting Setting, name, dir string, args []string,
 ) termapp.Opened
 
-// Open is an Opener through the rex program bin.
-func Open(bin string) Opener {
-	return OpenWith(Command(bin))
+// Open is an Opener through the rex program.
+func Open(program Program) Opener {
+	return OpenWith(Command(program))
 }
 
 // OpenWith is Open over rex, one open at a time so two never both make the conn session.

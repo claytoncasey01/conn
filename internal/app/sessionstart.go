@@ -26,7 +26,7 @@ func newOpener(cfg config.Config, store *settings.Store, host *pty.Host) launch.
 
 func appOpeners(cfg config.Config) map[termapp.App]launch.AppOpener {
 	openCmux := cmux.Open(cfg.CmuxBin)
-	openRex := rex.Open(cfg.RexBin)
+	openRex := rex.Open(rexProgram(cfg))
 
 	return map[termapp.App]launch.AppOpener{
 		termapp.Cmux: func(
@@ -42,4 +42,8 @@ func appOpeners(cfg config.Config) map[termapp.App]launch.AppOpener {
 			return openRex(ctx, setting, name, dir, args)
 		},
 	}
+}
+
+func rexProgram(cfg config.Config) rex.Program {
+	return rex.Program{Name: cfg.RexBin, Installed: rex.Installed(cfg.Home)}
 }

@@ -43,7 +43,7 @@ func newSessions(ctx context.Context, parts sessionParts, views tabViews) *sessi
 		Procs:     sessions.Procs,
 		Env:       sessions.Env,
 		PRView:    sessions.PRView,
-		Terminals: termapp.Apps{Cmux: cmux.Ops(cfg.CmuxBin), Rex: rex.Ops(cfg.RexBin)},
+		Terminals: termapp.Apps{Cmux: cmux.Ops(cfg.CmuxBin), Rex: rex.Ops(rexProgram(cfg))},
 		Stat:      sessions.Stat,
 		Kill:      sessions.Kill,
 		RepoOf:    reader.Of,
@@ -52,7 +52,7 @@ func newSessions(ctx context.Context, parts sessionParts, views tabViews) *sessi
 		Hooks:     sessionHooks(parts.store, archived.status(ctx, parts.stderr), views),
 		Now:       time.Now,
 		Host:      parts.host,
-		Follow:    rex.Follow(cfg.RexBin),
+		Follow:    rex.Follow(rexProgram(cfg)),
 	})
 }
 
