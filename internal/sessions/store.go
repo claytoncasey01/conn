@@ -60,6 +60,8 @@ type Deps struct {
 	Hooks     Hooks
 	Now       func() time.Time
 	Host      *pty.Host
+	// Nil when no terminal app has an event stream to follow.
+	Follow termapp.Follow
 }
 
 // Hooks are what other parts of the server put in the snapshot and decide about sessions.
@@ -144,6 +146,7 @@ type store struct {
 	answered  map[string]answeredPrompt
 	askDone   chan askRead
 	statuses  statusReads
+	stream    rexStream
 	leads     *Leads
 	lastProc  float64
 	lastReg   float64
@@ -162,8 +165,8 @@ func newStore(deps Deps, bumps func() int64, stopped <-chan struct{}) *store {
 		prDone: make(chan prResult, prQueue), stopped: stopped, cache: nil,
 		sending: map[string]bool{}, closing: map[string]bool{}, reading: map[string]bool{},
 		asks: map[string]seen{}, answered: map[string]answeredPrompt{},
-		askDone: make(chan askRead, maxReads), statuses: newStatusReads(), leads: NewLeads(),
-		lastProc: 0, lastReg: 0,
+		askDone: make(chan askRead, maxReads), statuses: newStatusReads(), stream: newRexStream(),
+		leads: NewLeads(), lastProc: 0, lastReg: 0,
 		projects: filepath.Join(claudeDir, "projects"),
 		registry: filepath.Join(claudeDir, "sessions"), bumpCount: bumps,
 		hosts: newHostedState(),
@@ -212,7 +215,7 @@ func (s *store) checkpoint(ctx context.Context, now float64) {
 		return
 	}
 
-	keys, runs := s.runKeys()
+	known := s.knownRuns()
 
 	for _, key := range s.order {
 		session := s.sessions[key]
@@ -226,7 +229,7 @@ func (s *store) checkpoint(ctx context.Context, now float64) {
 			continue
 		}
 
-		archive.Checkpoint(s.sourceOf(ctx, session, keys, runs, true), now)
+		archive.Checkpoint(s.sourceOf(ctx, session, known, true), now)
 	}
 }
 
@@ -242,20 +245,20 @@ func (s *store) archiveEnded(ctx context.Context, session *Session) {
 		return
 	}
 
-	keys, runs := s.runKeys()
-	archive.Ended(s.sourceOf(ctx, session, keys, runs, false))
+	known := s.knownRuns()
+	archive.Ended(s.sourceOf(ctx, session, known, false))
 }
 
 // A dead session never starts a gh lookup.
-func (s *store) sourceOf(ctx context.Context, session *Session, keys map[string]bool,
-	runs []Run, alive bool,
+func (s *store) sourceOf(
+	ctx context.Context, session *Session, known knownRuns, alive bool,
 ) ArchiveSource {
 	reg := session.reg
 	name := reg.name()
 
 	var run *RunFacts
 
-	for _, candidate := range runs {
+	for _, candidate := range known.runs {
 		if candidate.Key() == name {
 			run = candidate.Facts()
 
@@ -280,7 +283,7 @@ func (s *store) sourceOf(ctx context.Context, session *Session, keys map[string]
 	return ArchiveSource{
 		SessionID: reg.SessionID, PID: reg.PID, Name: registryName, Cwd: reg.Cwd,
 		TranscriptPath: session.leadPath, StartedAt: valueOr(reg.StartedAt, session.firstAt),
-		Parts: session.parts(), PR: prNow, Kind: KindOf(name, &cwd, keys, rules), Run: run,
+		Parts: session.parts(), PR: prNow, Kind: KindOf(name, &cwd, known.keys, rules), Run: run,
 	}
 }
 
@@ -583,7 +586,13 @@ func prNumber(pr *PR) float64 {
 	return pr.Number
 }
 
-func (s *store) runKeys() (map[string]bool, []Run) {
+// knownRuns are the hooks' runs, with their keys for lookup.
+type knownRuns struct {
+	runs []Run
+	keys map[string]bool
+}
+
+func (s *store) knownRuns() knownRuns {
 	runs := s.deps.Hooks.Runs()
 	keys := map[string]bool{}
 
@@ -591,11 +600,11 @@ func (s *store) runKeys() (map[string]bool, []Run) {
 		keys[run.Key()] = true
 	}
 
-	return keys, runs
+	return knownRuns{runs: runs, keys: keys}
 }
 
 // A session conn started stays shown while alive, and one in no repo always shows.
-func (s *store) hidden(session *Session, runKeys map[string]bool, runs []Run) bool {
+func (s *store) hidden(session *Session, known knownRuns) bool {
 	repo := s.folderRepo(session.reg.Cwd)
 	if repo == "" {
 		return false
@@ -608,7 +617,7 @@ func (s *store) hidden(session *Session, runKeys map[string]bool, runs []Run) bo
 	name := session.reg.name()
 	worktrees := []string{}
 
-	for _, run := range runs {
+	for _, run := range known.runs {
 		if run.Key() == name {
 			worktrees = run.Worktrees()
 
@@ -619,7 +628,7 @@ func (s *store) hidden(session *Session, runKeys map[string]bool, runs []Run) bo
 	rules := s.deps.Kinds
 	rules.ReviewsRoot = filepath.Join(s.deps.DataDir, "reviews")
 	cwd := session.reg.Cwd
-	kind := KindOf(name, &cwd, runKeys, rules)
+	kind := KindOf(name, &cwd, known.keys, rules)
 
 	if kind == KindBuild {
 		return !slices.ContainsFunc(worktrees, func(worktree string) bool {
@@ -641,9 +650,9 @@ func (s *store) shown(pid string) (*Session, bool) {
 		return nil, false
 	}
 
-	keys, runs := s.runKeys()
+	known := s.knownRuns()
 
-	return session, !s.hidden(session, keys, runs)
+	return session, !s.hidden(session, known)
 }
 
 func (s *store) snapshotBytes(ctx context.Context) []byte {
@@ -665,7 +674,7 @@ func (s *store) snapshotBytes(ctx context.Context) []byte {
 }
 
 func (s *store) build(ctx context.Context, now float64) Snapshot {
-	keys, runs := s.runKeys()
+	known := s.knownRuns()
 	details := []snapshot.Detail{}
 
 	for _, key := range s.order {
@@ -674,18 +683,18 @@ func (s *store) build(ctx context.Context, now float64) Snapshot {
 			continue
 		}
 
-		if s.hidden(session, keys, runs) {
+		if s.hidden(session, known) {
 			continue
 		}
 
-		details = append(details, s.detail(ctx, session, now, keys, rowFacts{
+		details = append(details, s.detail(ctx, session, now, known.keys, rowFacts{
 			id: key, canReply: s.terminalOf(session) != nil,
 			ask: s.askOf(key, session), hosted: false, exitCode: nil,
 		}))
 	}
 
 	for _, info := range s.hosts.live {
-		details = append(details, s.hostedDetail(ctx, info, now, keys))
+		details = append(details, s.hostedDetail(ctx, info, now, known.keys))
 	}
 
 	js.Sort(details, func(left, right snapshot.Detail) float64 {
@@ -694,7 +703,7 @@ func (s *store) build(ctx context.Context, now float64) Snapshot {
 
 	hooks := s.deps.Hooks
 	snap := Snapshot{
-		At: now, Sessions: details, Runs: runs, History: hooks.History(),
+		At: now, Sessions: details, Runs: known.runs, History: hooks.History(),
 		Reviews: hooks.Reviews(), Setup: hooks.Setup(), OpenWork: hooks.OpenWork(), MyPrs: nil,
 		Resumed: nil, Where: "",
 	}

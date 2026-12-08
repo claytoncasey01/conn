@@ -105,42 +105,56 @@ type dueRead struct {
 }
 
 func (s *store) dueReads(now float64) []dueRead {
-	keys, runs := s.runKeys()
+	known := s.knownRuns()
 	ready := []dueRead{}
 
 	for _, pid := range s.order {
-		session := s.sessions[pid]
-		if session.reg.Status != regWaiting {
-			continue
-		}
-
-		if s.reading[pid] {
-			continue
-		}
-
-		if s.hidden(session, keys, runs) {
-			continue
-		}
-
-		terminal := s.terminalOf(session)
-		if terminal == nil {
-			continue
-		}
-
-		readAt := negativeInfinity()
-		if last, found := s.asks[pid]; found {
-			readAt = last.readAt
-		}
-
-		if now-readAt >= askEveryMs {
-			ready = append(ready, dueRead{
-				pid: pid, session: session, processID: session.reg.PID,
-				stamp: statusStamp(session.reg), terminal: *terminal, readAt: readAt,
-			})
+		due, found := s.dueRead(pid, known)
+		if found && now-due.readAt >= askEveryMs {
+			ready = append(ready, due)
 		}
 	}
 
 	return ready
+}
+
+// A read due now skips the gap since the last one, as for a prompt Rex just reported.
+func (s *store) readAskNow(ctx context.Context, pid string, now float64) {
+	if len(s.reading) >= maxReads {
+		return
+	}
+
+	known := s.knownRuns()
+
+	due, found := s.dueRead(pid, known)
+	if !found {
+		return
+	}
+
+	s.reading[pid] = true
+	go s.readScreen(context.WithoutCancel(ctx), due, now)
+}
+
+func (s *store) dueRead(pid string, known knownRuns) (dueRead, bool) {
+	session := s.sessions[pid]
+	if session.reg.Status != regWaiting || s.reading[pid] || s.hidden(session, known) {
+		return dueRead{}, false
+	}
+
+	terminal := s.terminalOf(session)
+	if terminal == nil {
+		return dueRead{}, false
+	}
+
+	readAt := negativeInfinity()
+	if last, found := s.asks[pid]; found {
+		readAt = last.readAt
+	}
+
+	return dueRead{
+		pid: pid, session: session, processID: session.reg.PID,
+		stamp: statusStamp(session.reg), terminal: *terminal, readAt: readAt,
+	}, true
 }
 
 func (s *store) forgetAsks() {

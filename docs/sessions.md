@@ -92,6 +92,13 @@ says it is working, the row shows what it says it is doing. With no dashboard op
 from Rex, or no answer from Rex for 6 seconds, the status comes from `~/.claude/sessions` as for
 any other session.
 
+Conn hears these reports as Claude Code makes them, through one `rex do` process that runs only
+while a dashboard is open and a session is in Rex, and never starts Rex. When that process is not
+running, or has not been heard from for 15 seconds, Conn asks Rex every 2 seconds instead, and
+starts the process again. The wait before a start doubles, up to a minute, until a process stays
+long enough for Rex to answer it. If Conn falls behind the reports, it ends the process rather than
+make Rex wait, and asks Rex until the next one starts.
+
 The panel relies on how the Claude Code terminal draws its dialogs. A screen it cannot read is
 shown as text with Open terminal, never answered. Some of that drawing was assumed rather than
 seen on a real session: the question picker's bottom rule, wrapped rows inside a permission

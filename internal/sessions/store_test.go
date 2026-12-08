@@ -37,6 +37,7 @@ type world struct {
 	asked    []string
 	term     *terminal
 	rex      termapp.Ops
+	follow   termapp.Follow
 	runs     []sessions.Run
 	envAsked []float64
 	host     *pty.Host
@@ -65,8 +66,9 @@ func newWorld(t *testing.T) *world {
 		t: t, home: t.TempDir(), data: t.TempDir(), procs: []string{"1 0 /sbin/launchd"},
 		envs: map[float64]string{}, allowed: map[string]bool{"acme/widgets": true},
 		repos: map[string]string{}, ups: map[string]string{}, prs: map[string]string{},
-		mutex: sync.Mutex{}, asked: nil, term: newTerminal(), rex: termapp.Ops{}, envAsked: nil,
-		host: nil, spawning: 0, programs: map[int]*program{}, parked: make(chan pty.ID, maxParked),
+		mutex: sync.Mutex{}, asked: nil, term: newTerminal(), rex: termapp.Ops{}, follow: nil,
+		envAsked: nil, host: nil, spawning: 0, programs: map[int]*program{},
+		parked: make(chan pty.ID, maxParked),
 	}
 }
 
@@ -167,8 +169,9 @@ func (w *world) deps() sessions.Deps {
 			Setup: never, OpenWork: never,
 			RepoVisible: func(repo string) bool { return w.allowed[repo] }, GithubOn: always,
 		},
-		Now:  time.Now,
-		Host: w.host,
+		Now:    time.Now,
+		Host:   w.host,
+		Follow: w.follow,
 	}
 }
 

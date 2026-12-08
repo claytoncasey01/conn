@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"context"
+	"time"
 
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
@@ -29,3 +30,6 @@ func CloseFailure(err error) Reply { return closeFailure(err) }
 func FocusedText(app termapp.App, printed string) string { return focusedText(app, printed) }
 
 const MaxRexSessionUnits = maxRexSessionUnits
+
+// MaxReportAge is how long a report lasts with nothing refreshing it.
+const MaxReportAge = maxReportAgeMs * time.Millisecond

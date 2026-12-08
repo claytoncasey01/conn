@@ -9,3 +9,7 @@ const MaxReadCalls = maxReadCalls
 const MaxReadBytes = maxReadBytes
 
 func ParseStatus(raw []byte) (*termapp.Status, error) { return parseStatus(raw) }
+
+func ParseEvent(line []byte) (termapp.Event, error) { return parseEvent(line) }
+
+func EventScript() string { return eventScript() }

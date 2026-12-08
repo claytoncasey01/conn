@@ -22,6 +22,7 @@ type rexReport struct {
 	stamp      float64
 	message    string
 	heard      float64
+	byRead     bool
 }
 
 func waitingForKind(kind string) *string {
@@ -74,6 +75,7 @@ func reportOf(reg Reg, comm string, found *termapp.Status, heard float64) *rexRe
 
 	report := rexReport{
 		status: regIdle, waitingFor: nil, stamp: found.UpdatedAt, message: "", heard: heard,
+		byRead: false,
 	}
 
 	switch found.State {
@@ -152,10 +154,12 @@ func (s *store) readStatuses(ctx context.Context, now float64) {
 		}
 	}
 
-	keys, runs := s.runKeys()
-	s.expireReports(now, keys, runs)
+	s.stream.forgetGone(s.sessions)
 
-	due := s.dueStatuses(now, keys, runs)
+	known := s.knownRuns()
+	s.expireReports(now, known)
+
+	due := s.dueStatuses(now, known)
 	slices.SortStableFunc(due, func(left, right dueStatus) int {
 		return cmp.Compare(left.readAt, right.readAt)
 	})
@@ -164,15 +168,18 @@ func (s *store) readStatuses(ctx context.Context, now float64) {
 
 	for _, next := range due[:min(len(due), max(0, maxStatusReads-len(s.statuses.reading)))] {
 		s.statuses.reading[next.pid], s.statuses.at[next.pid] = true, now
+
 		go s.readStatus(detached, next)
 	}
 }
 
 // A report no read can refresh is dropped, so the registry decides rather than an old report.
-func (s *store) expireReports(now float64, keys map[string]bool, runs []Run) {
+func (s *store) expireReports(now float64, known knownRuns) {
 	for _, pid := range s.order {
 		session := s.sessions[pid]
-		if session.rex != nil && now-session.rex.heard > maxReportAgeMs {
+
+		stale := session.rex != nil && now-session.rex.heard > maxReportAgeMs
+		if stale && !s.fresh(pid, now) {
 			s.applyReport(session, nil)
 		}
 
@@ -180,23 +187,23 @@ func (s *store) expireReports(now float64, keys map[string]bool, runs []Run) {
 			continue
 		}
 
-		if _, status := s.statusOf(session); status == nil || s.hidden(session, keys, runs) {
+		if _, status := s.statusOf(session); status == nil || s.hidden(session, known) {
 			s.applyReport(session, nil)
 		}
 	}
 }
 
-func (s *store) dueStatuses(now float64, keys map[string]bool, runs []Run) []dueStatus {
+func (s *store) dueStatuses(now float64, known knownRuns) []dueStatus {
 	due := []dueStatus{}
 
 	for _, pid := range s.order {
 		session := s.sessions[pid]
-		if s.statuses.reading[pid] {
+		if s.statuses.reading[pid] || s.fresh(pid, now) {
 			continue
 		}
 
 		terminal, status := s.statusOf(session)
-		if status == nil || s.hidden(session, keys, runs) {
+		if status == nil || s.hidden(session, known) {
 			continue
 		}
 
@@ -226,7 +233,9 @@ func (s *store) statusOf(session *Session) (termapp.Terminal, statusAsk) {
 
 func (s *store) readStatus(ctx context.Context, due dueStatus) {
 	found, err := due.status(ctx, due.terminal)
-	read := statusRead{pid: due.pid, session: due.session, found: found, err: err}
+	read := statusRead{
+		pid: due.pid, session: due.session, found: found, err: err,
+	}
 
 	select {
 	case s.statuses.done <- read:
@@ -253,7 +262,26 @@ func (s *store) settleStatus(read statusRead, listening bool) {
 		report = reportOf(session.file, s.procs[session.file.PID].Comm, read.found, s.now())
 	}
 
+	// Only one read of a session runs at a time, so its start is still the last one recorded.
+	startedAt := s.statuses.at[read.pid]
+	if s.stream.staleRead(read, startedAt) && !newerThan(report, session.rex) {
+		return
+	}
+
+	if report != nil {
+		report.byRead = true
+	}
+
 	s.applyReport(session, report)
+
+	if read.err == nil && listening {
+		s.stream.heardRead(read.pid, session, startedAt)
+	}
+}
+
+// A clear and a missing status have no updated_at, so only two reports can be compared.
+func newerThan(report, current *rexReport) bool {
+	return report != nil && current != nil && report.stamp > current.stamp
 }
 
 func (s *store) dropReports() {

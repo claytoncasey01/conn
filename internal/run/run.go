@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"strings"
 	"sync"
@@ -91,14 +92,10 @@ func Cmd(ctx context.Context, name string, args []string, opts Opts) Result {
 		stream: "stderr", first: first,
 	}
 
-	cmd := exec.CommandContext(runCtx, name, args...)
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
-	cmd.WaitDelay = waitDelay
+	cmd := command(runCtx, name, args, stdout, stderr)
 	cmd.Dir = opts.Dir
 	cmd.Env = opts.Env
 	cmd.Stdin = strings.NewReader(opts.Stdin)
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
 
 	err := cmd.Run()
 
@@ -109,6 +106,19 @@ func Cmd(ctx context.Context, name string, args []string, opts Opts) Result {
 		stdout:     stdout.String(),
 		stderr:     stderr.String(),
 	})
+}
+
+// command stops name with SIGTERM when ctx ends, then waits waitDelay for its output to close.
+func command(
+	ctx context.Context, name string, args []string, stdout, stderr io.Writer,
+) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.WaitDelay = waitDelay
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+
+	return cmd
 }
 
 func describe(name string, args []string, end ending) Result {
@@ -256,7 +266,8 @@ type capped struct {
 	text     strings.Builder
 	maxBytes int
 	stream   string
-	first    *firstOverflow
+	// Nil keeps the first maxBytes and lets the run go on.
+	first *firstOverflow
 }
 
 func (c *capped) Write(chunk []byte) (int, error) {
@@ -273,7 +284,9 @@ func (c *capped) Write(chunk []byte) (int, error) {
 	c.text.Write(chunk[:max(room, 0)])
 	c.mu.Unlock()
 
-	c.first.record(c.stream)
+	if c.first != nil {
+		c.first.record(c.stream)
+	}
 
 	return len(chunk), nil
 }

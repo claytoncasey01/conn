@@ -75,9 +75,15 @@ func (l *Loop) Run(ctx context.Context) {
 			l.store.screenRead(read)
 		case read := <-l.store.statuses.done:
 			l.store.settleStatus(read, l.hub.Count() > 0)
+		case event := <-l.store.stream.events:
+			l.store.heardEvent(ctx, event)
+			l.publish()
+
+			pusher.push(ctx, l.store, l.hub)
 		case <-ticker.C:
 			l.store.tick(ctx)
 			l.publish()
+			l.store.follow(ctx, l.hub.Count() > 0)
 			l.readTerminals(ctx)
 
 			pusher.push(ctx, l.store, l.hub)
