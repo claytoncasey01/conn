@@ -33,6 +33,15 @@ func TestInstalledIsWhereRexKeepsItsProgram(t *testing.T) {
 	}
 }
 
+func TestInstalledWithNoHomeIsTheAppsCopyAlone(t *testing.T) {
+	t.Parallel()
+
+	got := rex.Installed("")
+	if len(got) != 1 || got[0] != appRex {
+		t.Errorf("Installed = %q, want only %q", got, appRex)
+	}
+}
+
 func TestLocate(t *testing.T) {
 	t.Parallel()
 

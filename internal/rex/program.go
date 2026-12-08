@@ -26,6 +26,10 @@ type Program struct {
 // Installed is where Rex keeps rex under home: its server's current copy, then the app's.
 // Only Rex's own terminals have that folder on PATH.
 func Installed(home string) []string {
+	if home == "" {
+		return []string{appProgram}
+	}
+
 	server := filepath.Join(home, "Library", "Application Support", rexBundleID, serverProgram)
 
 	return []string{server, appProgram}
