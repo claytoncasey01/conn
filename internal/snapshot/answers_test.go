@@ -365,7 +365,7 @@ func pages(parts snapshot.Parts, session snapshot.Live, now float64) []any {
 				continue
 			}
 
-			// The recording predates conversations; testdata/answers/history/lead.json has them.
+			// TestTheLeadPageCarriesTheConversation checks what this older recording lacks.
 			page.Conversation = nil
 			row = append(row, page)
 		}

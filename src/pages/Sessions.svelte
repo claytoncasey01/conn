@@ -179,7 +179,7 @@
         {/if}
       </div>
     {:else if !sessionFilter.fleet}
-      {#if !terminalOf}<SessionWorkspace rows={filtered} {drafts} />{/if}
+      {#if !terminalOf}<SessionWorkspace rows={filtered} all={rows} {drafts} />{/if}
     {:else}
     {#if shown.length}
     <section aria-label="Fleet summary" class="tiles" style="--cols: 4">

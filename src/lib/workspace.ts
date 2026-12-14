@@ -15,10 +15,14 @@ export const dot = (row: Row) => 'tool' in row ? toolDot(row) : statusDot(row.st
 export const status = (row: Row) => 'tool' in row ? toolLabel(row)
   : row.hosted && row.exitCode !== undefined ? endedLabel(row.exitCode) : statusLabel(row.status)
 
+const sameProcess = (row: Row, selected: string) => !('tool' in row) && selected.startsWith(place(row) + ':')
+
 export function chosen(rows: Row[], selected: string): Row | undefined {
-  return rows.find(row => identity(row) === selected)
-    ?? rows.find(row => !('tool' in row) && selected.startsWith(place(row) + ':'))
-    ?? rows[0]
+  return rows.find(row => identity(row) === selected) ?? rows.find(row => sameProcess(row, selected)) ?? rows[0]
+}
+
+export function known(all: Row[], selected: string): boolean {
+  return selected !== '' && all.some(row => identity(row) === selected || sameProcess(row, selected))
 }
 
 export type Provider = { app: string; name: string; count: number }

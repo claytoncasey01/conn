@@ -5,7 +5,7 @@
   import { href } from './router.svelte.ts'
   import { COST_NOTE, ago, modelName, usd } from './format.ts'
   import { sessionFilter } from './sessionFilter.svelte.ts'
-  import { chosen, dot, identity, provider, providerApp, status, title, type Row, type Drafts } from './workspace.ts'
+  import { chosen, dot, identity, known, provider, providerApp, status, title, type Row, type Drafts } from './workspace.ts'
   import { endedHosted } from './endedRow.ts'
   import { notLinked, NOT_LINKED, NOT_LINKED_WHY } from './hostedLink.ts'
   import { terminalPanel, toggleTerminal } from './terminalPanel.svelte.ts'
@@ -17,12 +17,13 @@
   import StopSession from './StopSession.svelte'
   import InterruptButton from './InterruptButton.svelte'
 
-  let { rows, drafts }: { rows: Row[]; drafts: Drafts } = $props()
+  let { rows, all, drafts }: { rows: Row[]; all: Row[]; drafts: Drafts } = $props()
   const current = $derived(rows.find(row => row.id === sessionFilter.started) ?? chosen(rows, sessionFilter.selected))
   $effect(() => {
-    if (!current || current.id !== sessionFilter.started) return
-    sessionFilter.selected = identity(current)
-    if ('sessionId' in current && current.sessionId) sessionFilter.started = ''
+    if (!current) return
+    const starting = current.id === sessionFilter.started
+    if (starting || !known(all, sessionFilter.selected)) sessionFilter.selected = identity(current)
+    if (starting && 'sessionId' in current && current.sessionId) sessionFilter.started = ''
   })
 </script>
 
