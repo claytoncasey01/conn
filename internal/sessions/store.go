@@ -607,14 +607,15 @@ func (s *store) knownRuns() knownRuns {
 	return knownRuns{runs: runs, keys: keys}
 }
 
+// repoHidden says the allowlist leaves out repo; a folder in no repository is never hidden.
+func (s *store) repoHidden(repo string) bool {
+	return repo != "" && !s.deps.Hooks.RepoVisible(repo)
+}
+
 // A session conn started stays shown while alive, and one in no repo always shows.
 func (s *store) hidden(session *Session, known knownRuns) bool {
 	repo := s.folderRepo(session.reg.Cwd)
-	if repo == "" {
-		return false
-	}
-
-	if s.deps.Hooks.RepoVisible(repo) {
+	if !s.repoHidden(repo) {
 		return false
 	}
 

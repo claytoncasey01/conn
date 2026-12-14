@@ -16,6 +16,17 @@ const (
 	demoFolder = "/Users/someone/src/demo app"
 )
 
+// The lines of testdata/events_tools.jsonl, in order.
+const (
+	readyWithAgy = iota
+	agyIdle
+	codexByEffectiveApp
+	readyAlone
+	notAFileURL
+	cwdAndPwd
+	readyWithABadTerminal
+)
+
 func toolLines(t *testing.T) []string {
 	t.Helper()
 
@@ -61,14 +72,20 @@ func TestParseToolEvents(t *testing.T) {
 		wantApp    string
 		wantFolder string
 	}{
-		{"a status with its folder", 1, termapp.EventStatus, agyBlock, "antigravity", demoFolder},
-		{"the app from effective_app", 2, termapp.EventStatus, codexBlock, "codex", ""},
 		{
-			"a folder that is not a file URL", 4, termapp.EventStatus,
+			"a status with its folder", agyIdle, termapp.EventStatus, agyBlock, "antigravity",
+			demoFolder,
+		},
+		{
+			"the app from effective_app", codexByEffectiveApp, termapp.EventStatus, codexBlock,
+			"codex", "",
+		},
+		{
+			"a folder that is not a file URL", notAFileURL, termapp.EventStatus,
 			"block:01a25c3e-0000-7000-8000-000000000003", "opencode", "",
 		},
 		{
-			"the program's own folder before the shell's", 5, termapp.EventStatus,
+			"the program's own folder before the shell's", cwdAndPwd, termapp.EventStatus,
 			"block:01a25c3e-0000-7000-8000-000000000004", "codex", "/Users/someone/src/real",
 		},
 	}
@@ -100,7 +117,7 @@ func TestParseToolEvents(t *testing.T) {
 func TestReadyListsTheTerminalsRunningATool(t *testing.T) {
 	t.Parallel()
 
-	got := parseTool(t, 0)
+	got := parseTool(t, readyWithAgy)
 	if got.Kind != termapp.EventReady {
 		t.Fatalf("kind = %q, want %q", got.Kind, termapp.EventReady)
 	}
@@ -128,9 +145,13 @@ func TestReadyListsTheTerminalsRunningATool(t *testing.T) {
 func TestReadyWithoutTerminals(t *testing.T) {
 	t.Parallel()
 
-	got := parseTool(t, 3)
-	if got.Kind != termapp.EventReady || len(got.Terminals) != 0 {
-		t.Errorf("event = %+v, want a ready with no terminals", got)
+	got := parseTool(t, readyAlone)
+	if got.Kind != termapp.EventReady {
+		t.Errorf("kind = %q, want %q", got.Kind, termapp.EventReady)
+	}
+
+	if len(got.Terminals) != 0 {
+		t.Errorf("terminals = %+v, want none", got.Terminals)
 	}
 }
 
@@ -146,8 +167,12 @@ func TestReadyRefusesTooManyTerminals(t *testing.T) {
 func TestReadySkipsATerminalItCannotRead(t *testing.T) {
 	t.Parallel()
 
-	got := parseTool(t, 6)
-	if len(got.Terminals) != 1 || got.Terminals[0].Block != agyBlock {
-		t.Errorf("terminals = %+v, want only %s", got.Terminals, agyBlock)
+	got := parseTool(t, readyWithABadTerminal)
+	if len(got.Terminals) != 1 {
+		t.Fatalf("terminals = %d, want 1", len(got.Terminals))
+	}
+
+	if got.Terminals[0].Block != agyBlock {
+		t.Errorf("block = %q, want %q", got.Terminals[0].Block, agyBlock)
 	}
 }

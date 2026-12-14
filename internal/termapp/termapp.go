@@ -40,6 +40,7 @@ const (
 	StateIdle    = "idle"
 	StateWorking = "working"
 	StateBlocked = "blocked"
+	StateError   = "error"
 )
 
 // What a blocked program can be waiting on.

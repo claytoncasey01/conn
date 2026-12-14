@@ -6,7 +6,8 @@ beside Claude Code's. The levels are the issue's: 1 **Listed** (tool, folder and
 2 **Answerable** (Conn reads and answers its prompts), 3 **Full** (cost, history, start and resume).
 
 The versions checked were Codex 0.160.0 (installed) and its source at `rust-v0.160.0` and
-`rust-v0.177.4` (the latest); the Antigravity CLI `agy` 1.5.20, which is closed source; and
+`rust-v0.177.4` (the latest); the Antigravity CLI `agy` 1.5.20, which is closed source and
+updated itself to 1.5.30 before Conn was tried with it; and
 OpenCode 2.5.1 from source only, since it is not installed here (`sst/opencode` now redirects to
 `anomalyco/opencode`). On-disk claims come from `find`, `jq keys` and read-only SQLite schema
 queries (`sqlite3 'file:…?immutable=1'`) on this machine, never from message contents. Anything
@@ -242,7 +243,8 @@ is read from source only. For Conn this means:
 - Keep OpenCode's child records in the events script, or accept a single summary row per
   OpenCode terminal.
 - Add a tool field and a filter to the session API and the page. They are a contract, so both
-  change together.
+  change together. The first change carries the tool and its name; a filter by tool is still to
+  come in #45.
 
 The first file-based finder should be **Codex's**. Most Codex threads here come from the desktop
 app and IDE (`source` `vscode`), which Rex never sees, so only a finder lists them. Its source is

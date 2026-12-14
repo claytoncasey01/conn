@@ -6,76 +6,113 @@
 
 local function hasRoot(ids)
   local found = false
-  for _, id in ipairs(ids or {}) do found = found or id == "" end
+  for index, id in ipairs(ids or {}) do
+    if index > maxRecords then break end
+    found = found or id == ""
+  end
   return found
 end
 
+local function appOf(record)
+  if record.app ~= nil and record.app ~= "" then return record.app end
+  return record.effective_app or ""
+end
+
 local function isListed(record)
-  return listed[record.app or record.effective_app or ""] == true
+  return listed[appOf(record)] == true
 end
 
-local function folderOf(session, block)
-  local called, found = pcall(rex.call, "block.method",
-    {session_id = session, block_id = block, method = "pwd"})
-  if not called or found == nil then return nil end
-  return found.pwd
+-- Cuts before a UTF-8 continuation byte would split a character.
+local function clipped(text)
+  if text == nil or #text <= maxMessageBytes then return text end
+  local cut = maxMessageBytes
+  for _ = 1, 3 do
+    local byte = string.byte(text, cut + 1)
+    if byte < 128 or byte >= 192 then break end
+    cut = cut - 1
+  end
+  return string.sub(text, 1, cut)
 end
 
-local function foregroundOf(session, block)
+-- Only what Conn reads is sent, so a line's size is bounded.
+local function sentRecord(record)
+  local owner = nil
+  if record.owner then owner = {pid = record.owner.pid, name = record.owner.name} end
+  return {
+    state = record.state, kind = record.kind, msg = clipped(record.msg), app = record.app,
+    effective_app = record.effective_app, updated_at = record.updated_at, owner = owner,
+  }
+end
+
+local function blockMethod(session, block, method)
   local called, found = pcall(rex.call, "block.method",
-    {session_id = session, block_id = block, method = "process"})
-  if not called or found == nil then return nil end
-  return found.foreground
+    {session_id = session, block_id = block, method = method})
+  if not called then return nil end
+  return found
 end
 
 -- A listed tool's line says whether it is still the terminal's foreground program, and its folder.
 local function statusLine(session, block, record)
-  local line = {type = "status", block = block, record = record}
+  local line = {type = "status", block = block, record = sentRecord(record)}
   if not isListed(record) then return line, false end
-  if record.msg then record.msg = string.sub(record.msg, 1, maxMessageBytes) end
-  local foreground = foregroundOf(session, block)
-  local owner = record.owner or {}
-  local running = foreground ~= nil and foreground.pid == owner.pid
-  if running then line.cwd = foreground.cwd end
-  line.pwd = folderOf(session, block)
+  local process = blockMethod(session, block, "process") or {}
+  local foreground, owner = process.foreground, record.owner or {}
+  local running = foreground ~= nil and owner.pid ~= nil and foreground.pid == owner.pid
+  if running and foreground.cwd ~= "" then line.cwd = foreground.cwd end
+  if line.cwd == nil then line.pwd = (blockMethod(session, block, "pwd") or {}).pwd end
   return line, running
 end
 
 local function rootOf(session, block)
-  local called, found = pcall(rex.call, "block.method",
-    {session_id = session, block_id = block, method = "program_status"})
-  if not called or found == nil then return nil end
-  for _, record in ipairs(found.records or {}) do
+  local found = blockMethod(session, block, "program_status") or {}
+  for index, record in ipairs(found.records or {}) do
+    if index > maxRecords then return nil end
     if (record.id or "") == "" then return record end
   end
   return nil
 end
 
-local function terminalsIn(session, terminals, visited)
+-- A sweep keeps ready within its limits, counting the bytes so Conn never skips the line.
+local function newSweep()
+  return {terminals = {}, visited = 0, bytes = #'{"type":"ready","terminals":[]}'}
+end
+
+local function full(sweep)
+  return sweep.visited >= maxBlocks or #sweep.terminals >= maxTerminals
+end
+
+local function add(sweep, line)
+  local bytes = #rex.json.encode(line) + 1
+  if sweep.bytes + bytes >= maxLineBytes then return end
+  sweep.bytes = sweep.bytes + bytes
+  table.insert(sweep.terminals, line)
+end
+
+local function sweepSession(sweep, session)
   local called, found = pcall(rex.call, "session.list_blocks", {session_id = session})
-  if not called or found == nil then return visited end
+  if not called or found == nil then return end
   for _, block in ipairs(found.blocks or {}) do
-    if visited >= maxBlocks or #terminals >= maxTerminals then return visited end
-    visited = visited + 1
+    if full(sweep) then return end
+    sweep.visited = sweep.visited + 1
     if block.block_id and block.creator_name == "com.superlogical.terminal" then
       local root = rootOf(session, block.block_id)
       if root and isListed(root) then
         local line, running = statusLine(session, block.block_id, root)
-        if running then table.insert(terminals, line) end
+        if running then add(sweep, line) end
       end
     end
   end
-  return visited
 end
 
 local function runningTools()
-  local terminals, visited = {}, 0
+  local sweep = newSweep()
   local called, found = pcall(rex.call, "session.list", {})
-  if not called or found == nil then return terminals end
-  for _, session in ipairs(found.sessions or {}) do
-    visited = terminalsIn(session.session_id, terminals, visited)
+  if not called or found == nil then return sweep.terminals end
+  for index, session in ipairs(found.sessions or {}) do
+    if index > maxSessions or full(sweep) then break end
+    sweepSession(sweep, session.session_id)
   end
-  return terminals
+  return sweep.terminals
 end
 
 rex.on("terminal.program_status_changed", function(ctx, ev)

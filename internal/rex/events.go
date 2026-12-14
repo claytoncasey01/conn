@@ -22,10 +22,13 @@ const (
 	minRetryWait        = time.Second
 	maxRetryWait        = time.Minute
 	retryWaitGrowth     = 2
-	// Ready lists at most maxTerminals running a tool, looking at no more than maxBlocks.
+	// Ready lists at most maxTerminals running a tool, looking at no more than maxSessions and
+	// maxBlocks in all, and at most maxRecords of a terminal's statuses.
 	maxTerminals = 16
+	maxSessions  = 64
 	maxBlocks    = 256
-	// A tool's message is clipped in Rex, so ready stays well under maxEventBytes.
+	maxRecords   = 64
+	// A status message is clipped in Rex; ready counts its bytes to stay under maxEventBytes.
 	maxMessageBytes = 512
 )
 
@@ -41,9 +44,10 @@ func eventScript() string {
 	}
 
 	values := fmt.Sprintf("local listed = {%s}\n", strings.Join(apps, ", ")) +
-		fmt.Sprintf("local maxTerminals, maxBlocks = %d, %d\n", maxTerminals, maxBlocks) +
-		fmt.Sprintf("local maxMessageBytes, beatSeconds = %d, %d\n", maxMessageBytes,
-			int(termapp.BeatEvery/time.Second))
+		fmt.Sprintf("local maxTerminals, maxSessions, maxBlocks, maxRecords = %d, %d, %d, %d\n",
+			maxTerminals, maxSessions, maxBlocks, maxRecords) +
+		fmt.Sprintf("local maxMessageBytes, maxLineBytes, beatSeconds = %d, %d, %d\n",
+			maxMessageBytes, maxEventBytes, int(termapp.BeatEvery/time.Second))
 
 	return values + eventScriptBody
 }
@@ -261,9 +265,11 @@ func terminalsField(object *js.Object) ([]termapp.Event, error) {
 		}
 
 		event, err := statusEvent(terminal, termapp.Event{Kind: termapp.EventStatus})
-		if err == nil {
-			terminals = append(terminals, event)
+		if err != nil {
+			continue
 		}
+
+		terminals = append(terminals, event)
 	}
 
 	return terminals, nil

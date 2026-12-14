@@ -129,11 +129,15 @@ export interface ToolSession {
   id: string
   /** The app name the tool reports, such as `codex`. */
   tool: string
+  /** The tool's own name, such as `Codex`. */
+  toolName: string
   cwd: string
   project: string
   repo: string | null
   status: SessionStatus
   waitingFor: string | null
+  /** The tool's last turn ended in an error; it waits for input again. */
+  failed: boolean
   activity: string
   updatedAt: number
 }

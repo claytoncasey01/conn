@@ -78,14 +78,24 @@ func reportOf(reg Reg, comm string, found *termapp.Status, heard float64) *rexRe
 		byRead: false,
 	}
 
-	switch found.State {
-	case termapp.StateWorking:
-		report.status, report.message = regBusy, found.Message
-	case termapp.StateBlocked:
-		report.status, report.waitingFor = regWaiting, waitingForKind(found.Kind)
+	report.status, report.waitingFor = statusOf(found.State, found.Kind)
+	if report.status == regBusy {
+		report.message = found.Message
 	}
 
 	return &report
+}
+
+// statusOf is the session status a terminal's state means, and what a blocked program waits on.
+func statusOf(state, kind string) (string, *string) {
+	switch state {
+	case termapp.StateWorking:
+		return regBusy, nil
+	case termapp.StateBlocked:
+		return regWaiting, waitingForKind(kind)
+	default:
+		return regIdle, nil
+	}
 }
 
 func withRex(file Reg, report *rexReport) Reg {

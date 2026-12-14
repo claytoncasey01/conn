@@ -18,9 +18,9 @@ const maxToolTerminals = 32
 type toolTerminal struct {
 	folder string
 	status termapp.Status
-	// comm is the owner's name in the process table when first seen there, as Rex can name a
-	// program by the file a link leads to.
-	comm string
+	// processName is the owner's name in the process table when first seen there, as Rex can
+	// name a program by the file a link leads to.
+	processName string
 }
 
 // Ready lists every terminal running a tool, so it replaces what Conn knew.
@@ -56,21 +56,21 @@ func (s *store) heardTool(event termapp.Event) {
 		folder = known.folder
 	}
 
-	comm := ""
+	processName := ""
 	if found && known.status.OwnerPID == event.Status.OwnerPID {
-		comm = known.comm
+		processName = known.processName
 	}
 
-	s.tools[event.Block] = s.pinned(toolTerminal{
-		folder: folder, status: *event.Status, comm: comm,
+	s.tools[event.Block] = s.withProcessName(toolTerminal{
+		folder: folder, status: *event.Status, processName: processName,
 	})
 	s.version++
 }
 
-func (s *store) pinned(tool toolTerminal) toolTerminal {
+func (s *store) withProcessName(tool toolTerminal) toolTerminal {
 	proc, found := s.procs[tool.status.OwnerPID]
-	if tool.comm == "" && found {
-		tool.comm = proc.Comm
+	if tool.processName == "" && found {
+		tool.processName = proc.Comm
 	}
 
 	return tool
@@ -80,21 +80,21 @@ func (s *store) pinned(tool toolTerminal) toolTerminal {
 func (s *store) toolRuns(tool toolTerminal) bool {
 	proc, found := s.procs[tool.status.OwnerPID]
 
-	return found && tool.comm != "" && proc.Comm == tool.comm
+	return found && tool.processName != "" && proc.Comm == tool.processName
 }
 
-// A program not in the process table yet is pinned at the next read, which is after it started.
+// A program not in the process table yet is named at the next read, which is after it started.
 func (s *store) forgetQuitTools() {
 	for block, tool := range s.tools {
-		pinned := s.pinned(tool)
-		if !s.toolRuns(pinned) {
+		named := s.withProcessName(tool)
+		if !s.toolRuns(named) {
 			delete(s.tools, block)
 			s.version++
 
 			continue
 		}
 
-		s.tools[block] = pinned
+		s.tools[block] = named
 	}
 }
 
@@ -113,7 +113,7 @@ func (s *store) toolRows() []snapshot.ToolRow {
 		repo := s.folderRepo(tool.folder)
 
 		// A folder Conn cannot place could be in a repository the allowlist leaves out.
-		hidden := tool.folder == "" || repo != "" && !s.deps.Hooks.RepoVisible(repo)
+		hidden := tool.folder == "" || s.repoHidden(repo)
 		if hidden || !s.toolRuns(tool) {
 			continue
 		}
@@ -129,16 +129,9 @@ func (s *store) toolRows() []snapshot.ToolRow {
 }
 
 func toolRow(block string, tool toolTerminal, repo string) snapshot.ToolRow {
-	status, waitingFor := regIdle, (*string)(nil)
-
-	switch tool.status.State {
-	case termapp.StateWorking:
-		status = regBusy
-	case termapp.StateBlocked:
-		status, waitingFor = regWaiting, waitingForKind(tool.status.Kind)
-		if waitingFor == nil {
-			waitingFor = new(defaultWaiting)
-		}
+	status, waitingFor := statusOf(tool.status.State, tool.status.Kind)
+	if status == regWaiting && waitingFor == nil {
+		waitingFor = new(defaultWaiting)
 	}
 
 	var shownRepo *string
@@ -147,9 +140,10 @@ func toolRow(block string, tool toolTerminal, repo string) snapshot.ToolRow {
 	}
 
 	return snapshot.ToolRow{
-		ID: block, Tool: tool.status.App, Cwd: tool.folder,
-		Project: snapshot.ProjectOf(tool.folder), Repo: shownRepo, Status: status,
-		WaitingFor: waitingFor, Activity: js.Clip(tool.status.Message, transcript.ActivityUnits),
+		ID: block, Tool: tool.status.App, ToolName: codingtool.NameOf(tool.status.App),
+		Cwd: tool.folder, Project: snapshot.ProjectOf(tool.folder), Repo: shownRepo,
+		Status: status, WaitingFor: waitingFor, Failed: tool.status.State == termapp.StateError,
+		Activity:  js.Clip(tool.status.Message, transcript.ActivityUnits),
 		UpdatedAt: tool.status.UpdatedAt,
 	}
 }

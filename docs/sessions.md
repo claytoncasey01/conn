@@ -109,13 +109,15 @@ dialog's frame, and that a digit picks a numbered option wherever the picker's c
 
 While a dashboard is open, the Sessions page lists each Rex terminal running Codex, Antigravity or
 OpenCode under **Other tools**: the tool, the folder it works in, and whether it is working, idle
-or waiting, with what it says it is doing or waiting on. A row goes when the tool quits. Conn only
-lists these; it does not answer them. A tool in a repository the allowlist leaves out is not
-shown, and neither is one whose folder Conn cannot tell.
+or waiting, with what it says it is doing or waiting on. A tool whose last turn failed shows
+Error. A row goes when the tool quits. Conn only lists these; it does not answer them. A tool in
+a repository the allowlist leaves out is not shown, and neither is one whose folder Conn cannot
+tell. The Status and Repo filters apply to these rows too; a filter on anything else hides them,
+as they have no kind, pull request or model.
 
 Conn learns of them from the status each tool reports to Rex. Antigravity has been tried with
-Conn. Codex reports from version 0.163.0, and OpenCode in its current releases, but neither has
-been tried with Conn yet. Tools running outside Rex, such as the Codex desktop app, are not listed.
+Conn. Codex reports its state from version 0.163.0 and what it waits on from 0.164.0, and
+OpenCode in its current releases, but neither has been tried with Conn yet. Tools running outside Rex, such as the Codex desktop app, are not listed.
 
 ## Sessions inside Conn
 

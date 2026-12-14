@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { barGroups, emptySelection, matches } from './filters.ts'
-import { emptyState, sessionGroups } from './sessionGroups.ts'
-import type { SessionSummary } from './types.ts'
+import { emptyState, sessionGroups, shownTools } from './sessionGroups.ts'
+import type { SessionSummary, ToolSession } from './types.ts'
 
 const session = (over: Partial<SessionSummary>): SessionSummary =>
   ({ id: 'a', status: 'idle', kind: 'adhoc', model: 'claude-opus-4-7', pr: null, ...over }) as SessionSummary
@@ -91,4 +91,26 @@ test('a repo group appears only when the sessions are in more than one repo; its
   assert.deepEqual(groups.map((g) => g.id), ['status', 'kind', 'pr', 'model', 'repo'])
   assert.deepEqual(sessions.filter((s) => matches(s, groups, sel)).map((s) => s.id), ['b'])
   assert.deepEqual(barGroups(sessions, groups, emptySelection()).find((g) => g.id === 'repo')!.chips.map((c) => [c.id, c.count]), [['acme/gadgets', 1], ['acme/widgets', 1]])
+})
+
+const tool = (over: Partial<ToolSession>): ToolSession =>
+  ({ id: 'block:1', tool: 'antigravity', toolName: 'Antigravity', status: 'idle', repo: null, failed: false, ...over }) as ToolSession
+
+test('tool cards show without a filter', () => {
+  const tools = [tool({ id: 'a' }), tool({ id: 'b', status: 'busy' })]
+  assert.deepEqual(shownTools(tools, emptySelection()).map((t) => t.id), ['a', 'b'])
+})
+
+test('the status filter applies to tool cards', () => {
+  const tools = [tool({ id: 'a', status: 'waiting' }), tool({ id: 'b', status: 'idle' })]
+  assert.deepEqual(shownTools(tools, { status: ['needs'] }).map((t) => t.id), ['a'])
+})
+
+test('the repository filter applies to tool cards', () => {
+  const tools = [tool({ id: 'a', repo: 'acme/widgets' }), tool({ id: 'b', repo: null })]
+  assert.deepEqual(shownTools(tools, { repo: ['acme/widgets'] }).map((t) => t.id), ['a'])
+})
+
+test('a filter tool cards cannot meet leaves none', () => {
+  assert.deepEqual(shownTools([tool({})], { kind: ['build'] }), [])
 })

@@ -22,11 +22,13 @@ const (
 type toolRow struct {
 	ID         string  `json:"id"`
 	Tool       string  `json:"tool"`
+	ToolName   string  `json:"toolName"`
 	Cwd        string  `json:"cwd"`
 	Project    string  `json:"project"`
 	Repo       *string `json:"repo"`
 	Status     string  `json:"status"`
 	WaitingFor *string `json:"waitingFor"`
+	Failed     bool    `json:"failed"`
 	Activity   string  `json:"activity"`
 }
 
@@ -125,26 +127,20 @@ func toolsOf(t *testing.T, loop *sessions.Loop) []toolRow {
 func waitForTools(t *testing.T, loop *sessions.Loop, want ...string) []toolRow {
 	t.Helper()
 
-	deadline := time.Now().Add(testtime.Scaled(12 * time.Second))
+	var rows []toolRow
 
-	for {
-		rows := toolsOf(t, loop)
+	waitUntil(t, fmt.Sprintf("the tools %q", want), func() bool {
+		rows = toolsOf(t, loop)
 
 		shown := make([]string, 0, len(rows))
 		for _, row := range rows {
 			shown = append(shown, row.String())
 		}
 
-		if slices.Equal(shown, want) {
-			return rows
-		}
+		return slices.Equal(shown, want)
+	})
 
-		if time.Now().After(deadline) {
-			t.Fatalf("tools = %q, want %q", shown, want)
-		}
-
-		time.Sleep(20 * time.Millisecond)
-	}
+	return rows
 }
 
 func TestReadyListsTheTerminalsRunningATool(t *testing.T) {
@@ -160,6 +156,14 @@ func TestReadyListsTheTerminalsRunningATool(t *testing.T) {
 
 	if row.ID != toolBlockOf(1) {
 		t.Errorf("id = %q, want %q", row.ID, toolBlockOf(1))
+	}
+
+	if row.ToolName != "Antigravity" {
+		t.Errorf("tool name = %q, want Antigravity", row.ToolName)
+	}
+
+	if row.Failed {
+		t.Error("failed = true, want false")
 	}
 
 	if row.Cwd != tools.folder {
@@ -292,21 +296,6 @@ func TestAToolIsListedOnlyWhileItsProgramRuns(t *testing.T) {
 	}
 }
 
-func TestAToolInAnUnknownFolderIsNotListed(t *testing.T) {
-	t.Parallel()
-
-	tools := toolStream(t)
-	tools.stream.send(t, readyWith(
-		toolEvent(1, "", agyStatus("blocked", "permission", "rm -rf build")),
-		toolEvent(2, tools.folder, agyStatus("idle", "", "")),
-	))
-
-	rows := waitForTools(t, tools.loop, "antigravity/idle/nil/")
-	if rows[0].ID != toolBlockOf(2) {
-		t.Errorf("id = %q, want %q", rows[0].ID, toolBlockOf(2))
-	}
-}
-
 func TestALostStreamDropsTheToolRows(t *testing.T) {
 	t.Parallel()
 
@@ -370,17 +359,88 @@ func TestToolRowsAreLimited(t *testing.T) {
 	}
 }
 
-func TestAToolInAHiddenRepositoryIsNotListed(t *testing.T) {
+// A folder Conn cannot place could be in a repository the allowlist leaves out.
+func TestAToolConnMayNotShowIsNotListed(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		folder func(tools toolWorld) string
+	}{
+		{"an unknown folder", func(toolWorld) string { return "" }},
+		{"a hidden repository", func(tools toolWorld) string { return tools.hidden }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tools := toolStream(t)
+			tools.stream.send(t, readyWith(
+				toolEvent(1, tt.folder(tools), agyStatus("blocked", "permission", "rm -rf build")),
+				toolEvent(2, tools.folder, agyStatus("idle", "", "")),
+			))
+
+			rows := waitForTools(t, tools.loop, "antigravity/idle/nil/")
+			if rows[0].ID != toolBlockOf(2) {
+				t.Errorf("id = %q, want %q", rows[0].ID, toolBlockOf(2))
+			}
+		})
+	}
+}
+
+func TestAToolThatEndsInAnErrorIsIdleAndFailed(t *testing.T) {
 	t.Parallel()
 
 	tools := toolStream(t)
-	tools.stream.send(t, readyWith(
-		toolEvent(1, tools.hidden, agyStatus("working", "", "")),
-		toolEvent(2, tools.folder, agyStatus("idle", "", "")),
+	tools.stream.send(t, readyWith(toolEvent(1, tools.folder,
+		agyStatus("error", "", "Request failed")),
 	))
 
-	rows := waitForTools(t, tools.loop, "antigravity/idle/nil/")
-	if rows[0].ID != toolBlockOf(2) {
-		t.Errorf("id = %q, want %q", rows[0].ID, toolBlockOf(2))
+	rows := waitForTools(t, tools.loop, "antigravity/idle/nil/Request failed")
+	if !rows[0].Failed {
+		t.Error("failed = false, want true")
+	}
+}
+
+// A Claude session read before it quit still claims its terminal until the next read.
+func TestAToolInTheTerminalOfAQuitClaudeSessionIsListed(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		inReady bool
+	}{
+		{"in a status", false},
+		{"in ready", true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			folder := ""
+			stream, loop := streamWorld(t, func(w *world) {
+				w.rexAt(30, "s1", "")
+				w.procs = append(w.procs, strconv.Itoa(agyPID)+" 1 agy")
+				folder = w.folder("demo", "acme/widgets")
+			}, newRexTerm(nil, idleBox))
+			listening(t, loop)
+			waitUntil(t, "the stream started", stream.live)
+
+			agy := termapp.Event{
+				Kind: termapp.EventStatus, Block: rexBlockOf(30),
+				Status: agyStatus("working", "", ""), Folder: folder, Terminals: nil,
+			}
+
+			if tt.inReady {
+				stream.send(t, readyWith(agy))
+			} else {
+				stream.send(t, eventOf(termapp.EventReady))
+				stream.send(t, agy)
+			}
+
+			waitForTools(t, loop, "antigravity/busy/nil/")
+		})
 	}
 }

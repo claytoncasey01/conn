@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/claytoncasey01/conn/internal/codingtool"
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
@@ -152,7 +153,7 @@ func (s *store) heardEvent(ctx context.Context, event termapp.Event) {
 // A change goes through the same checks as a read; a clear hands the status to the registry.
 func (s *store) heardChange(ctx context.Context, event termapp.Event, now float64) {
 	pid, session, found := s.claudeIn(event.Block)
-	if !found {
+	if !found || anotherTool(event, session) {
 		s.heardTool(event)
 
 		return
@@ -187,10 +188,17 @@ func (s *store) claudeIn(block string) (string, *Session, bool) {
 
 func (s *store) notClaudes(terminals []termapp.Event) []termapp.Event {
 	return slices.DeleteFunc(slices.Clone(terminals), func(terminal termapp.Event) bool {
-		_, _, found := s.claudeIn(terminal.Block)
+		_, session, found := s.claudeIn(terminal.Block)
 
-		return found
+		return found && !anotherTool(terminal, session)
 	})
+}
+
+// A tool the session's own program does not run has taken its terminal since the last read.
+func anotherTool(event termapp.Event, session *Session) bool {
+	listed := event.Kind == termapp.EventStatus && codingtool.IsListed(event.Status.App)
+
+	return listed && event.Status.OwnerPID != session.file.PID
 }
 
 // shownInRex is the first shown session in Rex whose terminal matches.

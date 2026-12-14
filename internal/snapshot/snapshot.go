@@ -137,13 +137,16 @@ type ToolRow struct {
 	ID string `json:"id"`
 	// Tool is the app name the tool reports, such as codex.
 	Tool       string  `json:"tool"`
+	ToolName   string  `json:"toolName"`
 	Cwd        string  `json:"cwd"`
 	Project    string  `json:"project"`
 	Repo       *string `json:"repo"`
 	Status     string  `json:"status"`
 	WaitingFor *string `json:"waitingFor"`
-	Activity   string  `json:"activity"`
-	UpdatedAt  float64 `json:"updatedAt"`
+	// Failed says the tool's last turn ended in an error; it waits for input again.
+	Failed    bool    `json:"failed"`
+	Activity  string  `json:"activity"`
+	UpdatedAt float64 `json:"updatedAt"`
 }
 
 // Archived is where a finished session's record came from.
