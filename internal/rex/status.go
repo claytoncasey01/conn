@@ -69,6 +69,11 @@ func readStatus(record *js.Object) (*termapp.Status, error) {
 		return nil, err
 	}
 
+	app, err := appOf(record)
+	if err != nil {
+		return nil, err
+	}
+
 	updated, err := timeField(record, "updated_at")
 	if err != nil {
 		return nil, err
@@ -80,9 +85,19 @@ func readStatus(record *js.Object) (*termapp.Status, error) {
 	}
 
 	return &termapp.Status{
-		State: state, Kind: kind, Message: message, OwnerPID: pid, OwnerName: name,
+		State: state, Kind: kind, Message: message, App: app, OwnerPID: pid, OwnerName: name,
 		UpdatedAt: updated,
 	}, nil
+}
+
+// A record that names no app of its own belongs to the nearest parent that does.
+func appOf(record *js.Object) (string, error) {
+	app, err := optionalString(record, "app")
+	if err != nil || app != "" {
+		return app, err
+	}
+
+	return optionalString(record, "effective_app")
 }
 
 func timeField(object *js.Object, key string) (float64, error) {

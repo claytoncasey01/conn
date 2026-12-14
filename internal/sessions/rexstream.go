@@ -2,8 +2,10 @@ package sessions
 
 import (
 	"context"
+	"slices"
 	"time"
 
+	"github.com/claytoncasey01/conn/internal/codingtool"
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
@@ -74,7 +76,8 @@ func (s *store) fresh(pid string, now float64) bool {
 	return heard && session == s.sessions[pid] && s.stream.healthy(now)
 }
 
-// follow runs Rex's stream while a page and a shown Rex session need it, restarting a quiet one.
+// follow runs Rex's stream while a page listens, restarting a quiet one. Another tool's terminal
+// is known only from the stream, so it runs with no Claude session in Rex.
 func (s *store) follow(ctx context.Context, listening bool) {
 	now := s.now()
 	running := s.stream.cancel != nil
@@ -85,9 +88,7 @@ func (s *store) follow(ctx context.Context, listening bool) {
 		running = false
 	}
 
-	_, _, inRex := s.shownInRex(func(termapp.Terminal) bool { return true })
-
-	wanted := listening && s.deps.Follow != nil && inRex
+	wanted := listening && s.deps.Follow != nil
 	if wanted == running {
 		return
 	}
@@ -128,6 +129,7 @@ func (s *store) streamLost(now float64) {
 	s.stream.ready = false
 	clear(s.stream.heardSessions)
 	clear(s.stream.lastEvent)
+	s.forgetTools()
 }
 
 func (s *store) heardEvent(ctx context.Context, event termapp.Event) {
@@ -138,6 +140,7 @@ func (s *store) heardEvent(ctx context.Context, event termapp.Event) {
 		s.stream.ready, s.stream.readyAt, s.stream.beatAt = true, now, now
 		clear(s.stream.heardSessions)
 		clear(s.stream.lastEvent)
+		s.heardTools(s.notClaudes(event.Terminals))
 	case termapp.EventBeat:
 		s.stream.beatAt = now
 	case termapp.EventEnded:
@@ -149,10 +152,10 @@ func (s *store) heardEvent(ctx context.Context, event termapp.Event) {
 
 // A change goes through the same checks as a read; a clear hands the status to the registry.
 func (s *store) heardChange(ctx context.Context, event termapp.Event, now float64) {
-	pid, session, found := s.shownInRex(func(terminal termapp.Terminal) bool {
-		return terminal.Pane == event.Block
-	})
-	if !found {
+	pid, session, found := s.claudeIn(event.Block)
+	if !found || anotherTool(event, session) {
+		s.heardTool(event)
+
 		return
 	}
 
@@ -177,6 +180,25 @@ func (s *store) heardChange(ctx context.Context, event termapp.Event, now float6
 // An event can wait in the channel while a read settles, so it may be older than the read.
 func olderThanRead(report, current *rexReport) bool {
 	return current != nil && current.byRead && report.stamp < current.stamp
+}
+
+func (s *store) claudeIn(block string) (string, *Session, bool) {
+	return s.shownInRex(func(terminal termapp.Terminal) bool { return terminal.Pane == block })
+}
+
+func (s *store) notClaudes(terminals []termapp.Event) []termapp.Event {
+	return slices.DeleteFunc(slices.Clone(terminals), func(terminal termapp.Event) bool {
+		_, session, found := s.claudeIn(terminal.Block)
+
+		return found && !anotherTool(terminal, session)
+	})
+}
+
+// A tool the session's own program does not run has taken its terminal since the last read.
+func anotherTool(event termapp.Event, session *Session) bool {
+	listed := event.Kind == termapp.EventStatus && codingtool.IsListed(event.Status.App)
+
+	return listed && event.Status.OwnerPID != session.file.PID
 }
 
 // shownInRex is the first shown session in Rex whose terminal matches.

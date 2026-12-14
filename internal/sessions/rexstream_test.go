@@ -162,7 +162,8 @@ func streamWorld(t *testing.T, place func(w *world), term *rexTerm) (*follower, 
 	return stream, start(t, fake)
 }
 
-func TestTheFollowerRunsOnlyWhileNeeded(t *testing.T) {
+// Another tool shows only through the stream, so a page follows it with no Claude session in Rex.
+func TestTheFollowerRunsWhileAPageListens(t *testing.T) {
 	t.Parallel()
 
 	inRex := func(w *world) { w.rexAt(30, "s1", "") }
@@ -175,10 +176,10 @@ func TestTheFollowerRunsOnlyWhileNeeded(t *testing.T) {
 	}{
 		{"no page", inRex, false, false},
 		{"a page and a Rex session", inRex, true, true},
-		{"only a cmux session", func(w *world) {
+		{"a page and only a cmux session", func(w *world) {
 			w.cmuxSession(31, "ws", "busy", "", "", 1)
-		}, true, false},
-		{"a hidden Rex session", func(w *world) { w.rexAt(32, "s1", "acme/hidden") }, true, false},
+		}, true, true},
+		{"a page and no session", func(*world) {}, true, true},
 	}
 
 	for _, tt := range tests {

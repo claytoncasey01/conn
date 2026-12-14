@@ -82,8 +82,8 @@ order is: safety, then performance, then the developer's experience.
   `realMain` and exits with what that returns, so everything past the process boundary is tested
   through `realMain`. An unknown command prints usage and exits 2.
 - **No package-level state.** Build everything in `main` and pass it in, with no DI library.
-  Sentinel errors and compiled regular expressions are the only package-level variables. A cache
-  is a value its owner creates, never a global.
+  Sentinel errors, compiled regular expressions and files embedded with `go:embed` are the only
+  package-level variables. A cache is a value its owner creates, never a global.
 - **Small packages under `internal/`, one per concept.** A package is named for what it does
   (`settings`, `origin`), never `util` or `common`.
 - **Small interfaces, where they are used**, and only when a test or a second implementation

@@ -131,6 +131,24 @@ type Detail struct {
 	ExitCode      *int                  `json:"exitCode,omitempty"`
 }
 
+// ToolRow is a terminal running an AI coding tool other than Claude Code, as the page shows it.
+type ToolRow struct {
+	// ID is the terminal's Rex block.
+	ID string `json:"id"`
+	// Tool is the app name the tool reports, such as codex.
+	Tool       string  `json:"tool"`
+	ToolName   string  `json:"toolName"`
+	Cwd        string  `json:"cwd"`
+	Project    string  `json:"project"`
+	Repo       *string `json:"repo"`
+	Status     string  `json:"status"`
+	WaitingFor *string `json:"waitingFor"`
+	// Failed says the tool's last turn ended in an error; it waits for input again.
+	Failed    bool    `json:"failed"`
+	Activity  string  `json:"activity"`
+	UpdatedAt float64 `json:"updatedAt"`
+}
+
 // Archived is where a finished session's record came from.
 type Archived struct {
 	EndedAt             float64 `json:"endedAt"`
@@ -308,8 +326,9 @@ func leadAgent(parts Parts, name, status string, ended bool, endedAt *float64) t
 	return agent
 }
 
-func basename(path string) string {
-	trimmed := strings.TrimRight(path, "/")
+// ProjectOf is how a row names the project in folder: the folder's last part.
+func ProjectOf(folder string) string {
+	trimmed := strings.TrimRight(folder, "/")
 
 	return trimmed[strings.LastIndexByte(trimmed, '/')+1:]
 }
@@ -348,7 +367,7 @@ func Build(parts Parts, live Live, now float64, opts Opts) Detail {
 
 	detail := Detail{
 		ID: live.ID, PID: live.PID, SessionID: live.SessionID, Name: live.Name, Kind: opts.Kind,
-		Cwd: live.Cwd, Project: basename(live.Cwd), Repo: live.Repo, Branch: lead.Branch,
+		Cwd: live.Cwd, Project: ProjectOf(live.Cwd), Repo: live.Repo, Branch: lead.Branch,
 		Status: status, CanReply: live.CanReply, Ask: live.Ask, WaitingFor: live.WaitingFor,
 		StartedAt: live.StartedAt, UpdatedAt: max(live.UpdatedAt, lead.LastAt),
 		Model: lead.Model, Mode: lead.Mode, PR: live.PR, Shells: live.Shells,

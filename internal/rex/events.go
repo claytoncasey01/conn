@@ -2,10 +2,15 @@ package rex
 
 import (
 	"context"
+	_ "embed"
 	"fmt"
+	"net/url"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/claytoncasey01/conn/internal/codingtool"
 	"github.com/claytoncasey01/conn/internal/js"
 	"github.com/claytoncasey01/conn/internal/run"
 	"github.com/claytoncasey01/conn/internal/termapp"
@@ -17,40 +22,34 @@ const (
 	minRetryWait        = time.Second
 	maxRetryWait        = time.Minute
 	retryWaitGrowth     = 2
+	// Ready lists at most maxTerminals running a tool, looking at no more than maxSessions and
+	// maxBlocks in all, and at most maxRecords of a terminal's statuses.
+	maxTerminals = 16
+	maxSessions  = 64
+	maxBlocks    = 256
+	maxRecords   = 64
+	// A status message is clipped in Rex; ready counts its bytes to stay under maxEventBytes.
+	maxMessageBytes = 512
 )
 
-// eventScriptFormat prints Conn's own line for each root status change and clear, from every
-// session. The beat is a server call, as a timer keeps ticking without the server, and a failed
-// call returns nil rather than raising.
-const eventScriptFormat = `local function hasRoot(ids)
-  local found = false
-  for _, id in ipairs(ids or {}) do found = found or id == "" end
-  return found
-end
-
-rex.on("terminal.program_status_changed", function(ctx, ev)
-  if (ev.payload.id or "") ~= "" then return end
-  print(rex.json.encode({type = "status", block = ev.block_id, record = ev.payload.record}))
-end)
-
-rex.on("terminal.program_status_removed", function(ctx, ev)
-  if not hasRoot(ev.payload.ids) then return end
-  print(rex.json.encode({type = "cleared", block = ev.block_id}))
-end)
-
-rex.after(0, function()
-  print('{"type":"ready"}')
-end)
-
-rex.every(%d, function()
-  local called, version = pcall(rex.call, "server.version")
-  if not called or version == nil then return end
-  print('{"type":"beat"}')
-end)
-`
+// eventScriptBody is the script Rex runs for the event stream, below the values Conn sets.
+//
+//go:embed events.lua
+var eventScriptBody string
 
 func eventScript() string {
-	return fmt.Sprintf(eventScriptFormat, int(termapp.BeatEvery/time.Second))
+	apps := make([]string, 0, len(codingtool.Listed()))
+	for _, app := range codingtool.Listed() {
+		apps = append(apps, fmt.Sprintf("[%q] = true", app))
+	}
+
+	values := fmt.Sprintf("local listed = {%s}\n", strings.Join(apps, ", ")) +
+		fmt.Sprintf("local maxTerminals, maxSessions, maxBlocks, maxRecords = %d, %d, %d, %d\n",
+			maxTerminals, maxSessions, maxBlocks, maxRecords) +
+		fmt.Sprintf("local maxMessageBytes, maxLineBytes, beatSeconds = %d, %d, %d\n",
+			maxMessageBytes, maxEventBytes, int(termapp.BeatEvery/time.Second))
+
+	return values + eventScriptBody
 }
 
 // Streamer runs rex with args until it or ctx ends, handing onLine each line it prints; the line
@@ -168,7 +167,11 @@ func parseEvent(line []byte) (termapp.Event, error) {
 	event.Kind = termapp.EventKind(kind)
 
 	switch event.Kind {
-	case termapp.EventReady, termapp.EventBeat:
+	case termapp.EventReady:
+		event.Terminals, err = terminalsField(object)
+
+		return event, err
+	case termapp.EventBeat:
 		return event, nil
 	case termapp.EventStatus:
 		return statusEvent(object, event)
@@ -199,9 +202,77 @@ func statusEvent(object *js.Object, event termapp.Event) (termapp.Event, error) 
 		return event, err
 	}
 
-	event.Block, event.Status = block, status
+	folder, err := folderField(object)
+	if err != nil {
+		return event, err
+	}
+
+	event.Block, event.Status, event.Folder = block, status, folder
 
 	return event, nil
+}
+
+// The program's own folder is where it works; the shell's last report is the fallback.
+func folderField(object *js.Object) (string, error) {
+	cwd, err := optionalString(object, "cwd")
+	if err != nil {
+		return "", err
+	}
+
+	pwd, err := optionalString(object, "pwd")
+	if err != nil {
+		return "", err
+	}
+
+	if filepath.IsAbs(cwd) {
+		return cwd, nil
+	}
+
+	return folderOf(pwd), nil
+}
+
+// Rex says a shell's folder as a file URL; anything else names no folder here.
+func folderOf(pwd string) string {
+	parsed, err := url.Parse(pwd)
+	if err != nil || parsed.Scheme != "file" {
+		return ""
+	}
+
+	return parsed.Path
+}
+
+func terminalsField(object *js.Object) ([]termapp.Event, error) {
+	if _, present := object.Get("terminals"); !present {
+		return nil, nil
+	}
+
+	list, err := listField(object, "terminals")
+	if err != nil {
+		return nil, err
+	}
+
+	if len(list) > maxTerminals {
+		return nil, fmt.Errorf("%w: %d terminals, at most %d", ErrTooMany, len(list), maxTerminals)
+	}
+
+	terminals := make([]termapp.Event, 0, len(list))
+
+	// One terminal Conn cannot read is left out rather than losing ready, which the stream needs.
+	for _, entry := range list {
+		terminal, isObject := entry.(*js.Object)
+		if !isObject {
+			continue
+		}
+
+		event, err := statusEvent(terminal, termapp.Event{Kind: termapp.EventStatus})
+		if err != nil {
+			continue
+		}
+
+		terminals = append(terminals, event)
+	}
+
+	return terminals, nil
 }
 
 func blockField(object *js.Object) (string, error) {

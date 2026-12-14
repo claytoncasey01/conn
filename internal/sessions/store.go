@@ -88,16 +88,17 @@ type Run interface {
 
 // Snapshot is everything the page shows, as one value.
 type Snapshot struct {
-	At       float64           `json:"at"`
-	Sessions []snapshot.Detail `json:"sessions"`
-	Runs     []Run             `json:"runs"`
-	History  any               `json:"history"`
-	Reviews  any               `json:"reviews"`
-	Setup    bool              `json:"setup"`
-	OpenWork bool              `json:"openWork"`
-	MyPrs    any               `json:"myPrs,omitempty"`
-	Resumed  any               `json:"resumed,omitempty"`
-	Where    string            `json:"where,omitempty"`
+	At         float64            `json:"at"`
+	Sessions   []snapshot.Detail  `json:"sessions"`
+	OtherTools []snapshot.ToolRow `json:"otherTools"`
+	Runs       []Run              `json:"runs"`
+	History    any                `json:"history"`
+	Reviews    any                `json:"reviews"`
+	Setup      bool               `json:"setup"`
+	OpenWork   bool               `json:"openWork"`
+	MyPrs      any                `json:"myPrs,omitempty"`
+	Resumed    any                `json:"resumed,omitempty"`
+	Where      string             `json:"where,omitempty"`
 }
 
 // LiveSession is a live session as plain fields, for modules that must not reach into the store.
@@ -142,11 +143,13 @@ type store struct {
 	closing  map[string]bool
 	reading  map[string]bool
 	// Only the parsed ask is kept, never the screen.
-	asks      map[string]seen
-	answered  map[string]answeredPrompt
-	askDone   chan askRead
-	statuses  statusReads
-	stream    rexStream
+	asks     map[string]seen
+	answered map[string]answeredPrompt
+	askDone  chan askRead
+	statuses statusReads
+	stream   rexStream
+	// The terminals running another coding tool, by Rex block.
+	tools     map[string]toolTerminal
 	leads     *Leads
 	lastProc  float64
 	lastReg   float64
@@ -166,7 +169,7 @@ func newStore(deps Deps, bumps func() int64, stopped <-chan struct{}) *store {
 		sending: map[string]bool{}, closing: map[string]bool{}, reading: map[string]bool{},
 		asks: map[string]seen{}, answered: map[string]answeredPrompt{},
 		askDone: make(chan askRead, maxReads), statuses: newStatusReads(), stream: newRexStream(),
-		leads: NewLeads(), lastProc: 0, lastReg: 0,
+		tools: map[string]toolTerminal{}, leads: NewLeads(), lastProc: 0, lastReg: 0,
 		projects: filepath.Join(claudeDir, "projects"),
 		registry: filepath.Join(claudeDir, "sessions"), bumpCount: bumps,
 		hosts: newHostedState(),
@@ -312,6 +315,7 @@ func (s *store) refreshProcs(now float64) {
 	}
 
 	s.procs = parseProcs(out)
+	s.forgetQuitTools()
 }
 
 func (s *store) shellsOf(pid float64) float64 {
@@ -603,14 +607,15 @@ func (s *store) knownRuns() knownRuns {
 	return knownRuns{runs: runs, keys: keys}
 }
 
+// repoHidden says the allowlist leaves out repo; a folder in no repository is never hidden.
+func (s *store) repoHidden(repo string) bool {
+	return repo != "" && !s.deps.Hooks.RepoVisible(repo)
+}
+
 // A session conn started stays shown while alive, and one in no repo always shows.
 func (s *store) hidden(session *Session, known knownRuns) bool {
 	repo := s.folderRepo(session.reg.Cwd)
-	if repo == "" {
-		return false
-	}
-
-	if s.deps.Hooks.RepoVisible(repo) {
+	if !s.repoHidden(repo) {
 		return false
 	}
 
@@ -703,9 +708,9 @@ func (s *store) build(ctx context.Context, now float64) Snapshot {
 
 	hooks := s.deps.Hooks
 	snap := Snapshot{
-		At: now, Sessions: details, Runs: known.runs, History: hooks.History(),
-		Reviews: hooks.Reviews(), Setup: hooks.Setup(), OpenWork: hooks.OpenWork(), MyPrs: nil,
-		Resumed: nil, Where: "",
+		At: now, Sessions: details, OtherTools: s.toolRows(), Runs: known.runs,
+		History: hooks.History(), Reviews: hooks.Reviews(), Setup: hooks.Setup(),
+		OpenWork: hooks.OpenWork(), MyPrs: nil, Resumed: nil, Where: "",
 	}
 
 	if hooks.MyPrs != nil {

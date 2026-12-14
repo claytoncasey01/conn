@@ -40,6 +40,7 @@ const (
 	StateIdle    = "idle"
 	StateWorking = "working"
 	StateBlocked = "blocked"
+	StateError   = "error"
 )
 
 // What a blocked program can be waiting on.
@@ -51,9 +52,11 @@ const (
 
 // Status is what the program in a terminal last reported about itself.
 type Status struct {
-	State     string
-	Kind      string
-	Message   string
+	State   string
+	Kind    string
+	Message string
+	// App is the program's name for itself, such as claude-code or codex.
+	App       string
 	OwnerPID  float64
 	OwnerName string
 	UpdatedAt float64 // ms since the epoch
@@ -76,6 +79,10 @@ type Event struct {
 	Kind   EventKind
 	Block  string
 	Status *Status
+	// Folder is the pane's working folder, sent only for a tool Conn lists from its terminal.
+	Folder string
+	// Terminals is, on ready, a status event for each pane running such a tool.
+	Terminals []Event
 }
 
 const (
