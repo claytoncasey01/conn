@@ -123,9 +123,25 @@ export interface SessionDetail extends SessionSummary {
   team?: SessionTeam | null
 }
 
+/** A Rex terminal running an AI coding tool other than Claude Code. */
+export interface ToolSession {
+  /** The terminal's Rex block. */
+  id: string
+  /** The app name the tool reports, such as `codex`. */
+  tool: string
+  cwd: string
+  project: string
+  repo: string | null
+  status: SessionStatus
+  waitingFor: string | null
+  activity: string
+  updatedAt: number
+}
+
 export interface Snapshot {
   at: number
   sessions: SessionDetail[]
+  tools: ToolSession[]
   runs: Run[]
   /** `error` is set when History is off or its database cannot be read. */
   history: { failed: number; backfill: { total: number; done: number } | null; error: string | null }

@@ -20,6 +20,7 @@
   import { sessionFilter } from '../lib/sessionFilter.svelte.ts'
   import { COST_NOTE, dur, modelName, tokens, modeLabel, usd } from '../lib/format.ts'
   import { TEAMMATE_COLORS, TEAMMATE_LABEL, fleetTotals } from '../lib/team.ts'
+  import { toolName } from '../lib/codingTools.ts'
 
   const sessions = $derived([...(live.snap?.sessions ?? [])].sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting')))
   const busyCount = $derived(sessions.filter(s => s.status === 'busy').length)
@@ -37,6 +38,7 @@
   const empty = $derived(emptyState(sessions.length, shown.length, sessionFilter.selection))
   const fleet = $derived(fleetTotals(sessions))
   const where = $derived(live.snap?.where ?? null)
+  const tools = $derived(live.snap?.tools ?? [])
   const terminalOf = $derived(sessions.find(s => s.hosted && s.id === terminalPanel.open) ?? null)
 
   const ST = { run: 'var(--info)', done: 'var(--ok)' }
@@ -244,6 +246,32 @@
                 </div>
               </div>
             </div>
+          </div>
+        {/each}
+      </section>
+    {/if}
+
+    {#if tools.length > 0}
+      <div class="hud cap" style="font-size: 11px; letter-spacing: calc(var(--tracking) * 1.4286); color: color-mix(in oklab, var(--mu) 85%, var(--panel))">Other tools <span class="g-sep" aria-hidden="true"></span> <span data-content>{tools.length}</span> in Rex</div>
+      <section aria-label="Other tools" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px">
+        {#each tools as t (t.id)}
+          {@const waiting = t.status === 'waiting'}
+          {@const busy = t.status === 'busy'}
+          {@const dot = waiting ? 'var(--warn)' : busy ? 'var(--role-lead)' : 'color-mix(in oklab, var(--mu) 65%, var(--bg))'}
+          <div
+            class="surf brk"
+            style="position: relative; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 16px 20px; --rim: {waiting ? 'color-mix(in oklch, var(--warn) 55%, transparent)' : 'color-mix(in oklch, var(--edge) 18%, transparent)'}; --r: calc(var(--radius) * 1.5); --wash: linear-gradient(170deg, {waiting ? 'color-mix(in oklch, var(--warn) 12%, transparent)' : 'color-mix(in oklch, var(--edge) 6%, transparent)'}, color-mix(in oklch, var(--panel) 92%, transparent) 55%); backdrop-filter: var(--look-surf-blur, blur(6px))"
+          >
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+              <div style="display: flex; align-items: center; gap: 10px; min-width: 0">
+                <span class="led" style="flex-shrink: 0; width: 9px; height: 9px; background: {dot}; box-shadow: 0 0 10px color-mix(in oklch, {dot} calc(100% * var(--glow)), transparent)"></span>
+                <span data-content class="hud" style="font-weight: 700; font-size: 18px; letter-spacing: calc(var(--tracking) * 0.2857); color: color-mix(in oklab, var(--tx) 50%, var(--bright)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{t.project || 'No folder'}</span>
+                <span style="flex-shrink: 0; padding: 1px 6px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) color-mix(in oklch, var(--edge) 30%, transparent); font-size: 10px; letter-spacing: calc(var(--tracking) * 0.8571); color: color-mix(in oklab, var(--edge) 55%, var(--bright))">{toolName(t.tool)}</span>
+              </div>
+              <span style="flex-shrink: 0; font-size: 11px; letter-spacing: calc(var(--tracking) * 0.8571); color: {dot}" class="cap">{waiting ? 'Needs input' : busy ? 'Live' : 'Idle'}</span>
+            </div>
+            <div title={t.cwd} style="font-size: 12px; color: var(--mu); overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{t.repo ?? (t.cwd || '—')}</div>
+            <div style="font-size: 12px; line-height: 1.45; color: var(--tx)"><span class="g-bullet" aria-hidden="true" style="color: {dot}"></span>{waiting ? `waiting · ${t.waitingFor ?? 'input needed'}${t.activity ? ` · ${t.activity}` : ''}` : t.activity || (busy ? 'working' : 'idle')}</div>
           </div>
         {/each}
       </section>

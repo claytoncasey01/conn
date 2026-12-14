@@ -4,6 +4,8 @@ import "github.com/claytoncasey01/conn/internal/termapp"
 
 const MaxClients = maxClients
 
+const MaxTerminals = maxTerminals
+
 const MaxReadCalls = maxReadCalls
 
 const MaxReadBytes = maxReadBytes

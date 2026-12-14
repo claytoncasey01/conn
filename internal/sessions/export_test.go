@@ -33,3 +33,5 @@ const MaxRexSessionUnits = maxRexSessionUnits
 
 // MaxReportAge is how long a report lasts with nothing refreshing it.
 const MaxReportAge = maxReportAgeMs * time.Millisecond
+
+const MaxToolTerminals = maxToolTerminals

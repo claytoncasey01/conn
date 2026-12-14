@@ -1,0 +1,5 @@
+{"type":"ready","terminals":[{"type":"status","block":"block:01a25c3e-0000-7000-8000-000000000001","pwd":"file://host.local/Users/someone/src/demo%20app","record":{"app":"antigravity","effective_app":"antigravity","kind":"permission","msg":"Trust this folder?","owner":{"name":"agy","pid":4242},"state":"blocked","updated_at":"2026-12-14T12:00:00Z"}}]}
+{"type":"status","block":"block:01a25c3e-0000-7000-8000-000000000001","pwd":"file://host.local/Users/someone/src/demo%20app","record":{"app":"antigravity","effective_app":"antigravity","owner":{"name":"agy","pid":4242},"state":"idle","updated_at":"2026-12-14T12:00:05Z"}}
+{"type":"status","block":"block:01a25c3e-0000-7000-8000-000000000002","record":{"effective_app":"codex","owner":{"name":"codex","pid":4343},"state":"working","updated_at":"2026-12-14T12:00:06Z"}}
+{"type":"ready"}
+{"type":"status","block":"block:01a25c3e-0000-7000-8000-000000000003","pwd":"https://example.com/elsewhere","record":{"app":"opencode","owner":{"name":"opencode","pid":4444},"state":"idle","updated_at":"2026-12-14T12:00:07Z"}}

@@ -93,7 +93,7 @@ from Rex, or no answer from Rex for 6 seconds, the status comes from `~/.claude/
 any other session.
 
 Conn hears these reports as Claude Code makes them, through one `rex do` process that runs only
-while a dashboard is open and a session is in Rex, and never starts Rex. When that process is not
+while a dashboard is open, and never starts Rex. When that process is not
 running, or has not been heard from for 15 seconds, Conn asks Rex every 2 seconds instead, and
 starts the process again. The wait before a start doubles, up to a minute, until a process stays
 long enough for Rex to answer it. If Conn falls behind the reports, it ends the process rather than
@@ -104,6 +104,15 @@ shown as text with Open terminal, never answered. Some of that drawing was assum
 seen on a real session: the question picker's bottom rule, wrapped rows inside a permission
 dialog, that a `\r` or an escape sequence in a command cannot draw a rule that looks like the
 dialog's frame, and that a digit picks a numbered option wherever the picker's cursor is.
+
+## Other AI coding tools
+
+Codex, Antigravity and OpenCode also report their status to Rex. While a dashboard is open, the
+Sessions page lists each Rex terminal running one of them under **Other tools**: the tool, the
+folder its terminal is in, and whether it is working, idle or waiting, with what it says it is doing
+or waiting on. A row goes when the tool quits. Conn only lists these; it does not answer them, and
+a tool in a repository the allowlist leaves out is not shown. Codex reports its status from
+version 0.163.0. Tools running outside Rex, such as the Codex desktop app, are not listed yet.
 
 ## Sessions inside Conn
 

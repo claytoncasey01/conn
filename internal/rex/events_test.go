@@ -39,8 +39,8 @@ func TestParseEvent(t *testing.T) {
 
 	status := func(state, kind string, updated float64) *termapp.Status {
 		return &termapp.Status{
-			State: state, Kind: kind, Message: "", OwnerPID: probePID, OwnerName: "2.1.337",
-			UpdatedAt: updated,
+			State: state, Kind: kind, Message: "", App: "claude-code", OwnerPID: probePID,
+			OwnerName: "2.1.337", UpdatedAt: updated,
 		}
 	}
 
@@ -114,6 +114,10 @@ func checkStatus(t *testing.T, got, want *termapp.Status) {
 		t.Errorf("kind = %q, want %q", got.Kind, want.Kind)
 	}
 
+	if got.App != want.App {
+		t.Errorf("app = %q, want %q", got.App, want.App)
+	}
+
 	if got.OwnerPID != want.OwnerPID {
 		t.Errorf("owner pid = %v, want %v", got.OwnerPID, want.OwnerPID)
 	}
@@ -140,6 +144,11 @@ func TestParseEventRejects(t *testing.T) {
 			`"updated_at":"2026-12-07T12:08:25Z"}}`},
 		{"a cleared without a block", `{"type":"cleared"}`},
 		{"an unknown type", `{"type":"later"}`},
+		{"terminals that are not a list", `{"type":"ready","terminals":{}}`},
+		{"a terminal without a block", `{"type":"ready","terminals":[{"type":"status",` +
+			`"record":{"state":"idle","updated_at":"2026-12-07T12:08:25Z"}}]}`},
+		{"a folder that is not text", `{"type":"status","block":"` + probeBlock + `","pwd":7,` +
+			`"record":{"state":"idle","updated_at":"2026-12-07T12:08:25Z"}}`},
 	}
 
 	for _, tt := range tests {

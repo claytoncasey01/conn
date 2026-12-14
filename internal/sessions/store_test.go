@@ -127,7 +127,12 @@ func (w *world) deps() sessions.Deps {
 
 	return sessions.Deps{
 		Home: w.home, DataDir: w.data, Kinds: rules(w.t),
-		Procs: func() (string, error) { return strings.Join(w.procs, "\n"), nil },
+		Procs: func() (string, error) {
+			w.mutex.Lock()
+			defer w.mutex.Unlock()
+
+			return strings.Join(w.procs, "\n"), nil
+		},
 		Env: func(pid float64) ([]string, error) {
 			w.mutex.Lock()
 			w.envAsked = append(w.envAsked, pid)
