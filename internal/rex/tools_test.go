@@ -67,6 +67,10 @@ func TestParseToolEvents(t *testing.T) {
 			"a folder that is not a file URL", 4, termapp.EventStatus,
 			"block:01a25c3e-0000-7000-8000-000000000003", "opencode", "",
 		},
+		{
+			"the program's own folder before the shell's", 5, termapp.EventStatus,
+			"block:01a25c3e-0000-7000-8000-000000000004", "codex", "/Users/someone/src/real",
+		},
 	}
 
 	for _, tt := range tests {
@@ -136,5 +140,14 @@ func TestReadyRefusesTooManyTerminals(t *testing.T) {
 	_, err := rex.ParseEvent([]byte(tooManyTerminals()))
 	if !errors.Is(err, rex.ErrTooMany) {
 		t.Errorf("error = %v, want %v", err, rex.ErrTooMany)
+	}
+}
+
+func TestReadySkipsATerminalItCannotRead(t *testing.T) {
+	t.Parallel()
+
+	got := parseTool(t, 6)
+	if len(got.Terminals) != 1 || got.Terminals[0].Block != agyBlock {
+		t.Errorf("terminals = %+v, want only %s", got.Terminals, agyBlock)
 	}
 }

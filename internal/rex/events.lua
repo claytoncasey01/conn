@@ -1,7 +1,8 @@
 -- Prints Conn's own line for each root status change and clear, from every session. Ready lists
 -- the terminals already running a listed tool, as Rex sends only changes. The beat is a server
 -- call, as a timer keeps ticking without the server, and a failed call returns nil rather than
--- raising. Conn puts listed, maxTerminals, maxBlocks and beatSeconds above this.
+-- raising. A tool that has quit can leave its last status, so ready lists only a tool that is
+-- still its terminal's foreground program. Conn puts listed and the limits above this.
 
 local function hasRoot(ids)
   local found = false
@@ -20,10 +21,24 @@ local function folderOf(session, block)
   return found.pwd
 end
 
+local function foregroundOf(session, block)
+  local called, found = pcall(rex.call, "block.method",
+    {session_id = session, block_id = block, method = "process"})
+  if not called or found == nil then return nil end
+  return found.foreground
+end
+
+-- A listed tool's line says whether it is still the terminal's foreground program, and its folder.
 local function statusLine(session, block, record)
   local line = {type = "status", block = block, record = record}
-  if isListed(record) then line.pwd = folderOf(session, block) end
-  return line
+  if not isListed(record) then return line, false end
+  if record.msg then record.msg = string.sub(record.msg, 1, maxMessageBytes) end
+  local foreground = foregroundOf(session, block)
+  local owner = record.owner or {}
+  local running = foreground ~= nil and foreground.pid == owner.pid
+  if running then line.cwd = foreground.cwd end
+  line.pwd = folderOf(session, block)
+  return line, running
 end
 
 local function rootOf(session, block)
@@ -45,7 +60,8 @@ local function terminalsIn(session, terminals, visited)
     if block.block_id and block.creator_name == "com.superlogical.terminal" then
       local root = rootOf(session, block.block_id)
       if root and isListed(root) then
-        table.insert(terminals, statusLine(session, block.block_id, root))
+        local line, running = statusLine(session, block.block_id, root)
+        if running then table.insert(terminals, line) end
       end
     end
   end
@@ -64,7 +80,8 @@ end
 
 rex.on("terminal.program_status_changed", function(ctx, ev)
   if (ev.payload.id or "") ~= "" then return end
-  print(rex.json.encode(statusLine(ctx.session_id, ev.block_id, ev.payload.record)))
+  local line = statusLine(ctx.session_id, ev.block_id, ev.payload.record)
+  print(rex.json.encode(line))
 end)
 
 rex.on("terminal.program_status_removed", function(ctx, ev)

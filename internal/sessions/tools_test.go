@@ -13,7 +13,11 @@ import (
 	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-const agyPID = 4242
+const (
+	agyPID = 4242
+	// sameFolder in a table row stands for the test's own folder in acme/widgets.
+	sameFolder = "<the folder>"
+)
 
 type toolRow struct {
 	ID         string  `json:"id"`
@@ -107,7 +111,7 @@ func toolsOf(t *testing.T, loop *sessions.Loop) []toolRow {
 	}
 
 	var got struct {
-		Tools []toolRow `json:"tools"`
+		Tools []toolRow `json:"otherTools"`
 	}
 
 	err = json.Unmarshal(data, &got)
@@ -201,7 +205,7 @@ func TestAToolStatusChangesItsRow(t *testing.T) {
 			Kind: termapp.EventCleared, Block: toolBlockOf(1), Status: nil, Folder: "",
 			Terminals: nil,
 		}, []string{}},
-		{"a second tool", toolEvent(2, "", agyStatus("working", "", "")), []string{
+		{"a second tool", toolEvent(2, sameFolder, agyStatus("working", "", "")), []string{
 			"antigravity/idle/nil/", "antigravity/busy/nil/",
 		}},
 	}
@@ -215,7 +219,12 @@ func TestAToolStatusChangesItsRow(t *testing.T) {
 				agyStatus("idle", "", ""))))
 			waitForTools(t, tools.loop, "antigravity/idle/nil/")
 
-			tools.stream.send(t, tt.event)
+			event := tt.event
+			if event.Folder == sameFolder {
+				event.Folder = tools.folder
+			}
+
+			tools.stream.send(t, event)
 			waitForTools(t, tools.loop, tt.want...)
 		})
 	}
@@ -247,18 +256,65 @@ func TestReadyReplacesTheToolRows(t *testing.T) {
 	waitForTools(t, tools.loop)
 }
 
+// Rex and ps can name one program differently, as for a link to a versioned file.
 func TestAToolIsListedOnlyWhileItsProgramRuns(t *testing.T) {
 	t.Parallel()
 
-	tools := toolStream(t)
-	tools.stream.send(t, toolEvent(1, tools.folder,
-		toolStatus("antigravity", "idle", "", "", agyPID, "zsh")))
-	tools.stream.send(t, toolEvent(2, tools.folder,
-		toolStatus("antigravity", "idle", "", "", agyPID+1, "agy")))
-	tools.stream.send(t, toolEvent(3, tools.folder, agyStatus("working", "", "")))
-	waitForTools(t, tools.loop, "antigravity/busy/nil/")
+	tests := []struct {
+		name  string
+		procs []string
+		want  []string
+	}{
+		{"it quits", []string{"1 0 /sbin/launchd"}, []string{}},
+		{"its pid becomes another program's", []string{
+			"1 0 /sbin/launchd", strconv.Itoa(agyPID) + " 1 /bin/zsh",
+		}, []string{}},
+		{"it keeps running", []string{
+			"1 0 /sbin/launchd", strconv.Itoa(agyPID) + " 1 agy",
+		}, []string{"antigravity/busy/nil/"}},
+	}
 
-	tools.fake.setProcs("1 0 /sbin/launchd")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tools := toolStream(t)
+			tools.stream.send(t, toolEvent(1, tools.folder,
+				toolStatus("antigravity", "working", "", "", agyPID, "1.5.30")))
+			tools.stream.send(t, toolEvent(2, tools.folder,
+				toolStatus("antigravity", "idle", "", "", agyPID+1, "agy")))
+			waitForTools(t, tools.loop, "antigravity/busy/nil/")
+
+			tools.fake.setProcs(tt.procs...)
+			time.Sleep(testtime.Scaled(quietPeriod))
+			waitForTools(t, tools.loop, tt.want...)
+		})
+	}
+}
+
+func TestAToolInAnUnknownFolderIsNotListed(t *testing.T) {
+	t.Parallel()
+
+	tools := toolStream(t)
+	tools.stream.send(t, readyWith(
+		toolEvent(1, "", agyStatus("blocked", "permission", "rm -rf build")),
+		toolEvent(2, tools.folder, agyStatus("idle", "", "")),
+	))
+
+	rows := waitForTools(t, tools.loop, "antigravity/idle/nil/")
+	if rows[0].ID != toolBlockOf(2) {
+		t.Errorf("id = %q, want %q", rows[0].ID, toolBlockOf(2))
+	}
+}
+
+func TestALostStreamDropsTheToolRows(t *testing.T) {
+	t.Parallel()
+
+	tools := toolStream(t)
+	tools.stream.send(t, readyWith(toolEvent(1, tools.folder, agyStatus("idle", "", ""))))
+	waitForTools(t, tools.loop, "antigravity/idle/nil/")
+
+	tools.stream.send(t, eventOf(termapp.EventEnded))
 	waitForTools(t, tools.loop)
 }
 

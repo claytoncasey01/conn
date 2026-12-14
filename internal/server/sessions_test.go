@@ -226,7 +226,7 @@ func TestSessionRoutes(t *testing.T) {
 	}
 
 	if !strings.HasSuffix(recorder.Body.String(),
-		`"sessions":[],"tools":[],"runs":[],"history":null,"reviews":null,"setup":false,`+
+		`"sessions":[],"otherTools":[],"runs":[],"history":null,"reviews":null,"setup":false,`+
 			`"openWork":false}`) {
 		t.Errorf("snapshot %q", recorder.Body.String())
 	}

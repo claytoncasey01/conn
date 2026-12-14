@@ -38,7 +38,7 @@
   const empty = $derived(emptyState(sessions.length, shown.length, sessionFilter.selection))
   const fleet = $derived(fleetTotals(sessions))
   const where = $derived(live.snap?.where ?? null)
-  const tools = $derived(live.snap?.tools ?? [])
+  const tools = $derived(live.snap?.otherTools ?? [])
   const terminalOf = $derived(sessions.find(s => s.hosted && s.id === terminalPanel.open) ?? null)
 
   const ST = { run: 'var(--info)', done: 'var(--ok)' }
@@ -131,7 +131,7 @@
     {#if empty}
       <div role="status" style="display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 56px 20px; border: 1px dashed color-mix(in oklch, var(--edge) 25%, transparent); border-radius: calc(var(--radius) * 1.5); background: color-mix(in oklch, var(--panel) 60%, transparent); text-align: center">
         {#if empty === 'no-sessions'}
-          <div class="hud" style="font-weight: 700; font-size: 22px; letter-spacing: calc(var(--tracking) * 0.5714); color: color-mix(in oklab, var(--tx) 50%, var(--bright))">No running sessions</div>
+          <div class="hud" style="font-weight: 700; font-size: 22px; letter-spacing: calc(var(--tracking) * 0.5714); color: color-mix(in oklab, var(--tx) 50%, var(--bright))">{#if tools.length > 0}No running Claude sessions{:else}No running sessions{/if}</div>
           {#if emptyHint(where) === 'new-session'}
             <div style="font-size: 12px; color: var(--mu)">Start one with <span style="color: color-mix(in oklab, var(--role-lead) 65%, var(--bright))">New session</span> above, in one of your repositories.</div>
           {:else}

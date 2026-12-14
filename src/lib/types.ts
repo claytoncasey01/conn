@@ -141,7 +141,8 @@ export interface ToolSession {
 export interface Snapshot {
   at: number
   sessions: SessionDetail[]
-  tools: ToolSession[]
+  /** Terminals running another AI coding tool; `sessions` are Claude Code's. */
+  otherTools: ToolSession[]
   runs: Run[]
   /** `error` is set when History is off or its database cannot be read. */
   history: { failed: number; backfill: { total: number; done: number } | null; error: string | null }

@@ -128,6 +128,7 @@ func (s *store) streamLost(now float64) {
 	s.stream.ready = false
 	clear(s.stream.heardSessions)
 	clear(s.stream.lastEvent)
+	s.forgetTools()
 }
 
 func (s *store) heardEvent(ctx context.Context, event termapp.Event) {

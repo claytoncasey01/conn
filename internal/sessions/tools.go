@@ -18,6 +18,9 @@ const maxToolTerminals = 32
 type toolTerminal struct {
 	folder string
 	status termapp.Status
+	// comm is the owner's name in the process table when first seen there, as Rex can name a
+	// program by the file a link leads to.
+	comm string
 }
 
 // Ready lists every terminal running a tool, so it replaces what Conn knew.
@@ -53,24 +56,53 @@ func (s *store) heardTool(event termapp.Event) {
 		folder = known.folder
 	}
 
-	s.tools[event.Block] = toolTerminal{folder: folder, status: *event.Status}
+	comm := ""
+	if found && known.status.OwnerPID == event.Status.OwnerPID {
+		comm = known.comm
+	}
+
+	s.tools[event.Block] = s.pinned(toolTerminal{
+		folder: folder, status: *event.Status, comm: comm,
+	})
 	s.version++
+}
+
+func (s *store) pinned(tool toolTerminal) toolTerminal {
+	proc, found := s.procs[tool.status.OwnerPID]
+	if tool.comm == "" && found {
+		tool.comm = proc.Comm
+	}
+
+	return tool
 }
 
 // A tool that has quit can leave its last status on the terminal, so its program must still run.
 func (s *store) toolRuns(tool toolTerminal) bool {
-	owner := tool.status
-	proc, found := s.procs[owner.OwnerPID]
+	proc, found := s.procs[tool.status.OwnerPID]
 
-	return found && owner.OwnerName != "" && proc.Comm == owner.OwnerName
+	return found && tool.comm != "" && proc.Comm == tool.comm
 }
 
+// A program not in the process table yet is pinned at the next read, which is after it started.
 func (s *store) forgetQuitTools() {
 	for block, tool := range s.tools {
-		if !s.toolRuns(tool) {
+		pinned := s.pinned(tool)
+		if !s.toolRuns(pinned) {
 			delete(s.tools, block)
 			s.version++
+
+			continue
 		}
+
+		s.tools[block] = pinned
+	}
+}
+
+// Without the stream nothing keeps the rows true, and ready brings them back.
+func (s *store) forgetTools() {
+	if len(s.tools) > 0 {
+		clear(s.tools)
+		s.version++
 	}
 }
 
@@ -79,8 +111,9 @@ func (s *store) toolRows() []snapshot.ToolRow {
 
 	for block, tool := range s.tools {
 		repo := s.folderRepo(tool.folder)
-		hidden := repo != "" && !s.deps.Hooks.RepoVisible(repo)
 
+		// A folder Conn cannot place could be in a repository the allowlist leaves out.
+		hidden := tool.folder == "" || repo != "" && !s.deps.Hooks.RepoVisible(repo)
 		if hidden || !s.toolRuns(tool) {
 			continue
 		}

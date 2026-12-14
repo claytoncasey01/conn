@@ -88,17 +88,17 @@ type Run interface {
 
 // Snapshot is everything the page shows, as one value.
 type Snapshot struct {
-	At       float64            `json:"at"`
-	Sessions []snapshot.Detail  `json:"sessions"`
-	Tools    []snapshot.ToolRow `json:"tools"`
-	Runs     []Run              `json:"runs"`
-	History  any                `json:"history"`
-	Reviews  any                `json:"reviews"`
-	Setup    bool               `json:"setup"`
-	OpenWork bool               `json:"openWork"`
-	MyPrs    any                `json:"myPrs,omitempty"`
-	Resumed  any                `json:"resumed,omitempty"`
-	Where    string             `json:"where,omitempty"`
+	At         float64            `json:"at"`
+	Sessions   []snapshot.Detail  `json:"sessions"`
+	OtherTools []snapshot.ToolRow `json:"otherTools"`
+	Runs       []Run              `json:"runs"`
+	History    any                `json:"history"`
+	Reviews    any                `json:"reviews"`
+	Setup      bool               `json:"setup"`
+	OpenWork   bool               `json:"openWork"`
+	MyPrs      any                `json:"myPrs,omitempty"`
+	Resumed    any                `json:"resumed,omitempty"`
+	Where      string             `json:"where,omitempty"`
 }
 
 // LiveSession is a live session as plain fields, for modules that must not reach into the store.
@@ -707,9 +707,9 @@ func (s *store) build(ctx context.Context, now float64) Snapshot {
 
 	hooks := s.deps.Hooks
 	snap := Snapshot{
-		At: now, Sessions: details, Tools: s.toolRows(), Runs: known.runs, History: hooks.History(),
-		Reviews: hooks.Reviews(), Setup: hooks.Setup(), OpenWork: hooks.OpenWork(), MyPrs: nil,
-		Resumed: nil, Where: "",
+		At: now, Sessions: details, OtherTools: s.toolRows(), Runs: known.runs,
+		History: hooks.History(), Reviews: hooks.Reviews(), Setup: hooks.Setup(),
+		OpenWork: hooks.OpenWork(), MyPrs: nil, Resumed: nil, Where: "",
 	}
 
 	if hooks.MyPrs != nil {

@@ -107,12 +107,15 @@ dialog's frame, and that a digit picks a numbered option wherever the picker's c
 
 ## Other AI coding tools
 
-Codex, Antigravity and OpenCode also report their status to Rex. While a dashboard is open, the
-Sessions page lists each Rex terminal running one of them under **Other tools**: the tool, the
-folder its terminal is in, and whether it is working, idle or waiting, with what it says it is doing
-or waiting on. A row goes when the tool quits. Conn only lists these; it does not answer them, and
-a tool in a repository the allowlist leaves out is not shown. Codex reports its status from
-version 0.163.0. Tools running outside Rex, such as the Codex desktop app, are not listed yet.
+While a dashboard is open, the Sessions page lists each Rex terminal running Codex, Antigravity or
+OpenCode under **Other tools**: the tool, the folder it works in, and whether it is working, idle
+or waiting, with what it says it is doing or waiting on. A row goes when the tool quits. Conn only
+lists these; it does not answer them. A tool in a repository the allowlist leaves out is not
+shown, and neither is one whose folder Conn cannot tell.
+
+Conn learns of them from the status each tool reports to Rex. Antigravity has been tried with
+Conn. Codex reports from version 0.163.0, and OpenCode in its current releases, but neither has
+been tried with Conn yet. Tools running outside Rex, such as the Codex desktop app, are not listed.
 
 ## Sessions inside Conn
 

@@ -145,10 +145,10 @@ func TestParseEventRejects(t *testing.T) {
 		{"a cleared without a block", `{"type":"cleared"}`},
 		{"an unknown type", `{"type":"later"}`},
 		{"terminals that are not a list", `{"type":"ready","terminals":{}}`},
-		{"a terminal without a block", `{"type":"ready","terminals":[{"type":"status",` +
-			`"record":{"state":"idle","updated_at":"2026-12-07T12:08:25Z"}}]}`},
 		{"a folder that is not text", `{"type":"status","block":"` + probeBlock + `","pwd":7,` +
 			`"record":{"state":"idle","updated_at":"2026-12-07T12:08:25Z"}}`},
+		{"a working folder that is not text", `{"type":"status","block":"` + probeBlock +
+			`","cwd":7,"record":{"state":"idle","updated_at":"2026-12-07T12:08:25Z"}}`},
 	}
 
 	for _, tt := range tests {

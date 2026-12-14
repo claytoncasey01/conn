@@ -3,3 +3,5 @@
 {"type":"status","block":"block:01a25c3e-0000-7000-8000-000000000002","record":{"effective_app":"codex","owner":{"name":"codex","pid":4343},"state":"working","updated_at":"2026-12-14T12:00:06Z"}}
 {"type":"ready"}
 {"type":"status","block":"block:01a25c3e-0000-7000-8000-000000000003","pwd":"https://example.com/elsewhere","record":{"app":"opencode","owner":{"name":"opencode","pid":4444},"state":"idle","updated_at":"2026-12-14T12:00:07Z"}}
+{"type":"status","block":"block:01a25c3e-0000-7000-8000-000000000004","cwd":"/Users/someone/src/real","pwd":"file://host.local/Users/someone/src/shell","record":{"app":"codex","owner":{"name":"codex","pid":4545},"state":"idle","updated_at":"2026-12-14T12:00:08Z"}}
+{"type":"ready","terminals":[{"type":"status","record":{"app":"codex","state":"idle","updated_at":"2026-12-14T12:00:09Z"}},{"type":"status","block":"block:01a25c3e-0000-7000-8000-000000000001","record":{"app":"antigravity","owner":{"name":"agy","pid":4242},"state":"idle","updated_at":"2026-12-14T12:00:09Z"}}]}

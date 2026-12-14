@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -24,6 +25,8 @@ const (
 	// Ready lists at most maxTerminals running a tool, looking at no more than maxBlocks.
 	maxTerminals = 16
 	maxBlocks    = 256
+	// A tool's message is clipped in Rex, so ready stays well under maxEventBytes.
+	maxMessageBytes = 512
 )
 
 // eventScriptBody is the script Rex runs for the event stream, below the values Conn sets.
@@ -38,8 +41,9 @@ func eventScript() string {
 	}
 
 	values := fmt.Sprintf("local listed = {%s}\n", strings.Join(apps, ", ")) +
-		fmt.Sprintf("local maxTerminals, maxBlocks, beatSeconds = %d, %d, %d\n",
-			maxTerminals, maxBlocks, int(termapp.BeatEvery/time.Second))
+		fmt.Sprintf("local maxTerminals, maxBlocks = %d, %d\n", maxTerminals, maxBlocks) +
+		fmt.Sprintf("local maxMessageBytes, beatSeconds = %d, %d\n", maxMessageBytes,
+			int(termapp.BeatEvery/time.Second))
 
 	return values + eventScriptBody
 }
@@ -194,17 +198,36 @@ func statusEvent(object *js.Object, event termapp.Event) (termapp.Event, error) 
 		return event, err
 	}
 
-	pwd, err := optionalString(object, "pwd")
+	folder, err := folderField(object)
 	if err != nil {
 		return event, err
 	}
 
-	event.Block, event.Status, event.Folder = block, status, folderOf(pwd)
+	event.Block, event.Status, event.Folder = block, status, folder
 
 	return event, nil
 }
 
-// Rex says a folder as a file URL; anything else names no folder here.
+// The program's own folder is where it works; the shell's last report is the fallback.
+func folderField(object *js.Object) (string, error) {
+	cwd, err := optionalString(object, "cwd")
+	if err != nil {
+		return "", err
+	}
+
+	pwd, err := optionalString(object, "pwd")
+	if err != nil {
+		return "", err
+	}
+
+	if filepath.IsAbs(cwd) {
+		return cwd, nil
+	}
+
+	return folderOf(pwd), nil
+}
+
+// Rex says a shell's folder as a file URL; anything else names no folder here.
 func folderOf(pwd string) string {
 	parsed, err := url.Parse(pwd)
 	if err != nil || parsed.Scheme != "file" {
@@ -230,20 +253,17 @@ func terminalsField(object *js.Object) ([]termapp.Event, error) {
 
 	terminals := make([]termapp.Event, 0, len(list))
 
-	for index, entry := range list {
+	// One terminal Conn cannot read is left out rather than losing ready, which the stream needs.
+	for _, entry := range list {
 		terminal, isObject := entry.(*js.Object)
 		if !isObject {
-			return nil, shapeError("terminal %d is not an object", index)
+			continue
 		}
 
-		event := termapp.Event{Kind: termapp.EventStatus}
-
-		event, err = statusEvent(terminal, event)
-		if err != nil {
-			return nil, fmt.Errorf("terminal %d: %w", index, err)
+		event, err := statusEvent(terminal, termapp.Event{Kind: termapp.EventStatus})
+		if err == nil {
+			terminals = append(terminals, event)
 		}
-
-		terminals = append(terminals, event)
 	}
 
 	return terminals, nil
