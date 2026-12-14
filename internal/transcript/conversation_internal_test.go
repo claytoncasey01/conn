@@ -21,6 +21,9 @@ func TestConversationKeepsOnlyVisibleTextInOrder(t *testing.T) {
 		`{"type":"assistant","message":{"content":[{"type":"thinking","text":"hidden"},` +
 			`{"type":"text","text":"one\ntwo"}]}}`,
 		`{"type":"user","message":{"content":[{"type":"tool_result","content":"hidden"}]}}`,
+		`{"type":"user","isCompactSummary":true,"message":{"content":"This session is continued"}}`,
+		`{"type":"user","message":{"content":[` +
+			`{"type":"text","text":"[Request interrupted by user]"}]}}`,
 		`{"type":"user","message":{"content":[{"type":"text","text":"second"}]}}`,
 	} {
 		line, err := js.Parse([]byte(raw))

@@ -5,12 +5,16 @@ import { emptySelection, type Selection } from './filters.ts'
 
 export const sessionFilter = $state({ selection: emptySelection() as Selection, provider: '', selected: '', started: '', fleet: false, query: '' })
 
-export function showChat(session: SessionSummary) {
-  hideTerminal()
-  sessionFilter.fleet = false
-  sessionFilter.provider = ''
+export function showProvider(app: string) {
+  sessionFilter.provider = app
   sessionFilter.selection = emptySelection()
   sessionFilter.query = ''
+}
+
+export function showChat(session: SessionSummary) {
+  hideTerminal()
+  showProvider('')
+  sessionFilter.fleet = false
   sessionFilter.started = ''
   sessionFilter.selected = identity(session)
 }

@@ -46,6 +46,8 @@ export async function stopSession(sessionId: string, force: boolean): Promise<{ 
   return r.ok ? { ok: true } : { ok: false, busy: !!j.busy, error: j.error ?? `HTTP ${r.status}` }
 }
 
+export const maxReplyUnits = 4000
+
 export async function replySession(sessionId: string, text: string): Promise<{ ok: boolean; error?: string }> {
   try {
     const r = await api(`/api/sessions/${sessionId}/reply`, {

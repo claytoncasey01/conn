@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { live, replySession } from './live.svelte.ts'
+  import { live, maxReplyUnits, replySession } from './live.svelte.ts'
   import type { SessionDetail } from './types.ts'
   import { identity, type Drafts } from './workspace.ts'
 
@@ -42,7 +42,7 @@
 
 <form onsubmit={send}>
   <textarea bind:this={field} value={draft?.text ?? ''} oninput={e => edit(e.currentTarget.value)}
-    onkeydown={enter} rows="2" maxlength="4000" disabled={draft?.sending || !live.connected}
+    onkeydown={enter} rows="2" maxlength={maxReplyUnits} disabled={draft?.sending || !live.connected}
     placeholder="Message Claude Code…" aria-label="Message to {session.name}"></textarea>
   <div class="actions">
     {#if draft?.error}

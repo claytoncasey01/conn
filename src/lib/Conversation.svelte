@@ -1,28 +1,23 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import type { SessionSource } from './source.svelte.ts'
-  import type { AgentDetail, ChatMessage } from './types.ts'
+  import type { AgentDetail } from './types.ts'
   import { fetchEntryAgent } from './entry.ts'
   import { plainText } from './ask.ts'
-  import { messageParts } from './workspace.ts'
+  import { chatMessages, claudeApp, messageParts, readPage } from './workspace.ts'
   import ProviderMark from './ProviderMark.svelte'
 
   let { source, archiveId }: { source: SessionSource; archiveId?: string } = $props()
   let page = $state.raw<AgentDetail | null>(null)
   let failed = $state(false)
+  let missing = $state(false)
   let retry = $state(0)
   let log: HTMLDivElement
   let following = $state(true)
   const stamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
   const changed = $derived(source.session()?.lead.lastAt)
   const connected = $derived(source.connected())
-  const messages = $derived.by((): ChatMessage[] => {
-    if (page?.excerpt) return [
-      { role: 'user' as const, at: null, text: page.excerpt.first },
-      { role: 'assistant' as const, at: null, text: page.excerpt.final },
-    ].filter(m => m.text)
-    return page?.conversation?.messages ?? []
-  })
+  const messages = $derived(chatMessages(page))
 
   function latest() {
     log.scrollTop = log.scrollHeight
@@ -45,12 +40,14 @@
     const ended = archiveId
     let stale = false
     async function read() {
-      const request = ended ? fetchEntryAgent(ended, 'lead') : current.agent('lead')
-      const result = await request.catch(() => null)
+      const livePage = () => current.agent('lead')
+      const request = ended ? fetchEntryAgent(ended, 'lead').then(archived => archived ?? livePage()) : livePage()
+      const result = await readPage(request)
       if (stale) return
-      failed = !result
-      if (!result) return
-      page = result
+      failed = result.kind === 'failed'
+      missing = result.kind === 'missing'
+      if (result.kind !== 'page') return
+      page = result.page
       await tick()
       if (!stale && following) latest()
     }
@@ -73,7 +70,7 @@
         {@const mine = message.role === 'user'}
         <article class:mine>
           <div class="by">
-            {#if !mine}<ProviderMark name="Claude Code" size={20} />{/if}
+            {#if !mine}<ProviderMark app={claudeApp} size={20} />{/if}
             <strong data-content>{mine ? 'You' : 'Claude Code'}</strong>
             {#if message.at}
               <time title={new Date(message.at).toLocaleString()} data-content>{stamp.format(message.at)}</time>
@@ -89,8 +86,10 @@
           </div>
         </article>
       {:else}
-        {#if !failed}
-          <div class="note" role="status">{page ? 'No messages recorded yet.' : connected ? 'Loading conversation…' : 'Waiting for Conn to reconnect…'}</div>
+        {#if missing && archiveId}
+          <div class="note" role="status">Conn doesn’t have this conversation.</div>
+        {:else if !failed}
+          <div class="note" role="status">{page || missing ? 'No messages recorded yet.' : connected ? 'Loading conversation…' : 'Waiting for Conn to reconnect…'}</div>
         {/if}
       {/each}
       {#if failed}

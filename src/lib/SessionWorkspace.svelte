@@ -5,7 +5,7 @@
   import { href } from './router.svelte.ts'
   import { COST_NOTE, ago, modelName, usd } from './format.ts'
   import { sessionFilter } from './sessionFilter.svelte.ts'
-  import { dot, identity, provider, status, title, type Row, type Drafts } from './workspace.ts'
+  import { chosen, dot, identity, provider, providerApp, status, title, type Row, type Drafts } from './workspace.ts'
   import { endedHosted } from './endedRow.ts'
   import { notLinked, NOT_LINKED, NOT_LINKED_WHY } from './hostedLink.ts'
   import { terminalPanel, toggleTerminal } from './terminalPanel.svelte.ts'
@@ -18,11 +18,11 @@
   import InterruptButton from './InterruptButton.svelte'
 
   let { rows, drafts }: { rows: Row[]; drafts: Drafts } = $props()
-  const current = $derived(rows.find(row => row.id === sessionFilter.started)
-    ?? rows.find(row => identity(row) === sessionFilter.selected) ?? rows[0])
+  const current = $derived(rows.find(row => row.id === sessionFilter.started) ?? chosen(rows, sessionFilter.selected))
   $effect(() => {
-    if (current) sessionFilter.selected = identity(current)
-    if (current?.id === sessionFilter.started && 'sessionId' in current && current.sessionId) sessionFilter.started = ''
+    if (!current || current.id !== sessionFilter.started) return
+    sessionFilter.selected = identity(current)
+    if ('sessionId' in current && current.sessionId) sessionFilter.started = ''
   })
 </script>
 
@@ -44,7 +44,7 @@
             {@render state(row)}
           </span>
           <span class="provider" data-content>
-            <ProviderMark name={provider(row)} size={15}/>{provider(row)}
+            <ProviderMark app={providerApp(row)} size={15}/>{provider(row)}
             {#if row.repo || row.project}<span class="path">{row.repo ?? row.project}</span>{/if}
           </span>
           <span class="activity" data-content>{row.waitingFor || row.activity || row.cwd}</span>
@@ -64,7 +64,7 @@
               {@render state(current)}
             </div>
             <div class="meta" data-content>
-              <span class="provider"><ProviderMark name={provider(current)} size={16}/>{provider(current)}</span>
+              <span class="provider"><ProviderMark app={providerApp(current)} size={16}/>{provider(current)}</span>
               {#if 'model' in current && current.model}<span>{modelName(current.model)}</span>{/if}
               {#if 'branch' in current && current.branch}<span class="branch" title={current.cwd}>⎇ {current.branch}</span>{/if}
             </div>
@@ -83,7 +83,7 @@
         </div>
         {#if 'tool' in current}
           <div class="rex">
-            <ProviderMark name={provider(current)} size={32} />
+            <ProviderMark app={providerApp(current)} size={32} />
             <h3 data-content>{current.waitingFor || current.activity || status(current)}</h3>
             {#if current.waitingFor && current.activity}<p data-content>{current.activity}</p>{/if}
             <code>{current.cwd}</code>

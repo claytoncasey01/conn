@@ -280,7 +280,9 @@ func (l *LeadState) toolUse(block *js.Object, when float64) {
 
 func (l *LeadState) user(line *js.Object, when float64) {
 	prompt := promptText(line)
-	l.Conversation.add(typeUser, prompt, when)
+	if typed(line, prompt) {
+		l.Conversation.add(typeUser, prompt, when)
+	}
 
 	if l.Task == "" {
 		l.Task = js.Cut(prompt, taskUnits)

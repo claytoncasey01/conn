@@ -27,6 +27,10 @@ type Conversation struct {
 	bytes    int
 }
 
+func typed(line *js.Object, prompt string) bool {
+	return !truthy(line, "isCompactSummary") && !interrupted(prompt)
+}
+
 func (c *Conversation) add(role, body string, when float64) {
 	body = js.Trim(body)
 	if body == "" {

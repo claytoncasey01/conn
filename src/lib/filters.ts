@@ -25,6 +25,8 @@ const passes = <T>(item: T, group: Group<T>, sel: Selection): boolean => {
 
 export const matches = <T>(item: T, groups: Group<T>[], sel: Selection): boolean => groups.every((g) => passes(item, g, sel))
 
+export const matching = <T>(items: T[], groups: Group<T>[], sel: Selection): T[] => items.filter((item) => matches(item, groups, sel))
+
 export const chipCount = <T>(items: T[], groups: Group<T>[], sel: Selection, groupId: string, chipId: string): number => {
   const chip = groups.find((g) => g.id === groupId)?.chips.find((c) => c.id === chipId)
   if (!chip) return 0

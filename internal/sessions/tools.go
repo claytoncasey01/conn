@@ -163,16 +163,19 @@ func (l *Loop) OpenTool(ctx context.Context, block, app string) Reply {
 		return failure(http.StatusBadRequest, "choose a listed Rex terminal")
 	}
 
-	var owner float64
+	var (
+		owner float64
+		found bool
+	)
 
 	err := l.do(ctx, func(state *store) {
-		owner = state.toolOwner(block, app)
+		owner, found = state.toolOwner(block, app)
 	})
 	if err != nil {
 		return failure(http.StatusServiceUnavailable, err.Error())
 	}
 
-	if owner <= 0 {
+	if !found {
 		return failure(http.StatusNotFound, textNoSession)
 	}
 
@@ -180,7 +183,7 @@ func (l *Loop) OpenTool(ctx context.Context, block, app string) Reply {
 
 	current, err := l.store.deps.Terminals.Rex.Status(ctx, terminal)
 	if err != nil {
-		return failure(http.StatusBadGateway, "could not check the Rex terminal")
+		return failure(http.StatusBadGateway, "could not check the Rex terminal: "+err.Error())
 	}
 
 	if current == nil || current.App != app || current.OwnerPID != owner {
@@ -190,16 +193,16 @@ func (l *Loop) OpenTool(ctx context.Context, block, app string) Reply {
 	return l.focus(ctx, terminal)
 }
 
-func (s *store) toolOwner(block, app string) float64 {
+func (s *store) toolOwner(block, app string) (float64, bool) {
 	tool, found := s.tools[block]
 	if !found || tool.status.App != app {
-		return 0
+		return 0, false
 	}
 
 	_, visible := s.visibleTool(tool)
 	if !visible {
-		return 0
+		return 0, false
 	}
 
-	return tool.status.OwnerPID
+	return tool.status.OwnerPID, true
 }

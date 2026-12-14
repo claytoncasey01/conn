@@ -2,6 +2,7 @@ package history_test
 
 import (
 	"database/sql"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/claytoncasey01/conn/internal/history"
 	"github.com/claytoncasey01/conn/internal/js"
+	"github.com/claytoncasey01/conn/internal/transcript"
 )
 
 func open(t *testing.T, path string) *history.DB {
@@ -238,51 +240,84 @@ func TestOnlyACheckpointIsDeleted(t *testing.T) {
 	}
 }
 
-func TestLeadConversationInHistory(t *testing.T) {
+const leadGolden = "../../testdata/answers/history/lead.json"
+
+func TestTheLeadPagesThePageReadsAreGolden(t *testing.T) {
 	t.Parallel()
 
-	for _, row := range []struct {
-		name, page, want string
-	}{
-		{
-			"older entry", `{"agent":"lead"}`,
-			`{"agent":"lead","excerpt":{"first":"fix the login","final":"done"}}`,
-		},
-		{
-			"recorded", `{"conversation":{"messages":[{"role":"user","text":"hello"}]}}`,
-			`{"conversation":{"messages":[{"role":"user","text":"hello"}]}}`,
-		},
+	pages := map[string]any{}
+
+	for name, page := range map[string]any{
+		"older":    map[string]any{"agent": "lead"},
+		"recorded": map[string]any{"agent": "lead", "conversation": conversation(t)},
 	} {
-		t.Run(row.name, func(t *testing.T) {
-			t.Parallel()
+		archive := open(t, filepath.Join(t.TempDir(), "history.db"))
+		record := entry("session", "adhoc", "ended", nil)
+		record.AgentDetails.Set("lead", page)
 
-			archive := open(t, filepath.Join(t.TempDir(), "history.db"))
-			record := entry("session", "adhoc", "ended", nil)
+		err := archive.Upsert(t.Context(), record)
+		if err != nil {
+			t.Fatal(err)
+		}
 
-			page, err := js.Parse([]byte(row.page))
-			if err != nil {
-				t.Fatal(err)
-			}
+		got, found, err := archive.Agent(t.Context(), record.SessionID, "lead")
+		if err != nil {
+			t.Fatal(err)
+		}
 
-			record.AgentDetails.Set("lead", page)
+		if !found {
+			t.Fatalf("%s: missing lead", name)
+		}
 
-			err = archive.Upsert(t.Context(), record)
-			if err != nil {
-				t.Fatal(err)
-			}
+		pages[name] = got
+	}
 
-			got, found, err := archive.Agent(t.Context(), record.SessionID, "lead")
-			if err != nil {
-				t.Fatal(err)
-			}
+	got, err := json.MarshalIndent(pages, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
 
-			if !found {
-				t.Fatal("missing lead")
-			}
+	checkGolden(t, leadGolden, append(got, '\n'))
+}
 
-			if text := js.Stringify(got); text != row.want {
-				t.Errorf("lead = %s, want %s", text, row.want)
-			}
-		})
+func conversation(t *testing.T) transcript.Conversation {
+	t.Helper()
+
+	lead := transcript.NewLeadState(0)
+
+	for _, raw := range []string{
+		`{"type":"user","timestamp":"2026-11-03T10:00:00.000Z",` +
+			`"message":{"content":"fix the login"}}`,
+		`{"type":"assistant","timestamp":"2026-11-03T10:00:05.000Z",` +
+			`"message":{"content":[{"type":"text","text":"Done: **login** works."}]}}`,
+	} {
+		line, err := js.Parse([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		lead.Feed(line)
+	}
+
+	return lead.Conversation
+}
+
+func checkGolden(t *testing.T, path string, got []byte) {
+	t.Helper()
+
+	if os.Getenv("CONN_UPDATE_GOLDEN") == "1" {
+		err := os.WriteFile(path, got, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if string(got) != string(want) {
+		t.Errorf("the pages are\n%s\nwant\n%s", got, want)
 	}
 }

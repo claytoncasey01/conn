@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { barGroups, emptySelection, matches } from './filters.ts'
+import { barGroups, emptySelection, matches, matching } from './filters.ts'
 import { emptyState, sessionGroups } from './sessionGroups.ts'
 import type { SessionSummary, ToolSession } from './types.ts'
 
@@ -96,8 +96,7 @@ test('a repo group appears only when the sessions are in more than one repo; its
 const tool = (over: Partial<ToolSession>): ToolSession =>
   ({ id: 'block:1', tool: 'antigravity', toolName: 'Antigravity', status: 'idle', repo: null, failed: false, ...over }) as ToolSession
 
-const shownTools = (tools: ToolSession[], sel = emptySelection()) =>
-  tools.filter(t => matches(t, sessionGroups(tools, sel), sel))
+const shownTools = (tools: ToolSession[], sel = emptySelection()) => matching(tools, sessionGroups(tools, sel), sel)
 
 test('tool cards show without a filter', () => {
   const tools = [tool({ id: 'a' }), tool({ id: 'b', status: 'busy' })]

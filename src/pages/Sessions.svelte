@@ -15,9 +15,9 @@
   import FilterBar from '../lib/FilterBar.svelte'
   import NewSession from '../lib/NewSession.svelte'
   import { emptyHint } from '../lib/newSession.ts'
-  import { barGroups, emptySelection, isActive, matches, toggle } from '../lib/filters.ts'
+  import { barGroups, emptySelection, isActive, matching, toggle } from '../lib/filters.ts'
   import { emptyState, sessionGroups } from '../lib/sessionGroups.ts'
-  import { sessionFilter, showChat } from '../lib/sessionFilter.svelte.ts'
+  import { sessionFilter, showChat, showProvider } from '../lib/sessionFilter.svelte.ts'
   import { COST_NOTE, dur, modelName, tokens, modeLabel, usd } from '../lib/format.ts'
   import { TEAMMATE_COLORS, TEAMMATE_LABEL, fleetTotals } from '../lib/team.ts'
   import { statusDot, statusLabel, toolDot, toolLabel } from '../lib/sessionStatus.ts'
@@ -31,20 +31,22 @@
   const tools = $derived(live.snap?.otherTools ?? [])
   const rows = $derived([...sessions, ...tools])
   const options = $derived(providers(rows))
-  const selected = $derived(options.some(([name]) => name === sessionFilter.provider) ? sessionFilter.provider : '')
+  const selected = $derived(options.some(option => option.app === sessionFilter.provider) ? sessionFilter.provider : '')
   const visible = $derived(searchRows(rows, selected, sessionFilter.fleet ? '' : sessionFilter.query))
   const groups = $derived(sessionGroups(visible, sessionFilter.selection))
-  const filtered = $derived(visible.filter(row => matches(row, groups, sessionFilter.selection)))
+  const filtered = $derived(matching(visible, groups, sessionFilter.selection))
   const shown = $derived(filtered.filter(row => 'model' in row))
   const toolsShown = $derived(filtered.filter(row => 'tool' in row))
   const bar = $derived(barGroups(visible, groups, sessionFilter.selection))
   const empty = $derived(emptyState(rows.length, filtered.length, sessionFilter.selection))
+  const searching = $derived(!sessionFilter.fleet && Boolean(sessionFilter.query) && rows.length > 0)
   const fleet = $derived(fleetTotals(shown))
   const busyCount = $derived(shown.filter(s => s.status === 'busy').length)
   const waitCount = $derived(shown.filter(s => s.status === 'waiting').length)
   const idleCount = $derived(shown.filter(s => s.status === 'idle').length)
   const where = $derived(live.snap?.where ?? null)
   const terminalOf = $derived(sessions.find(s => s.hosted && s.id === terminalPanel.open) ?? null)
+  const emptyNote = $derived(Boolean(empty) && (!terminalOf || sessionFilter.fleet) && !searching)
   const drafts: Drafts = $state({})
   let filters = $state(isActive(sessionFilter.selection))
   let filterBar: ReturnType<typeof FilterBar> | undefined = $state()
@@ -54,12 +56,10 @@
     for (const key of Object.keys(drafts)) if (!keys.has(key)) delete drafts[key]
   })
 
-  function choose(name: string) {
+  function choose(app: string) {
     hideTerminal()
     sessionFilter.started = ''
-    sessionFilter.provider = name
-    sessionFilter.selection = emptySelection()
-    sessionFilter.query = ''
+    showProvider(app)
   }
 
   async function clearFilters() {
@@ -111,18 +111,18 @@
     <div class="toolbar">
       <div class="providers" role="group" aria-label="Provider">
         <button aria-pressed={!selected} onclick={() => choose('')}>
-          <ProviderMark name="" size={16} /> All <span data-content>{rows.length}</span>
+          <ProviderMark app="" size={16} /> All <span data-content>{rows.length}</span>
         </button>
-        {#each options as [name, count] (name)}
-          <button data-content aria-pressed={selected === name} onclick={() => choose(name)}>
-            <ProviderMark {name} /> {name} <span>{count}</span>
+        {#each options as { app, name, count } (app)}
+          <button data-content aria-pressed={selected === app} onclick={() => choose(app)}>
+            <ProviderMark {app} /> {name} <span>{count}</span>
           </button>
         {/each}
       </div>
       <select class="picker" aria-label="Provider" value={selected} onchange={event => choose(event.currentTarget.value)}>
         <option value="">All providers ({rows.length})</option>
-        {#each options as [name, count] (name)}
-          <option value={name}>{name} ({count})</option>
+        {#each options as { app, name, count } (app)}
+          <option value={app}>{name} ({count})</option>
         {/each}
       </select>
       <div class="views" role="group" aria-label="Session view">
@@ -131,7 +131,7 @@
           Chat
         </button>
         <button aria-pressed={sessionFilter.fleet} onclick={() => sessionFilter.fleet = true}>
-          <ProviderMark name="" size={15} /> Fleet
+          <ProviderMark app="" size={15} /> Fleet
         </button>
       </div>
       <button class="filters" aria-expanded={filters} onclick={() => filters = !filters}>
@@ -159,7 +159,7 @@
       {/key}
     {/if}
 
-    {#if empty && (!terminalOf || sessionFilter.fleet) && (sessionFilter.fleet || !sessionFilter.query || !rows.length)}
+    {#if emptyNote}
       <div role="status" style="display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 56px 20px; border: 1px dashed color-mix(in oklch, var(--edge) 25%, transparent); border-radius: calc(var(--radius) * 1.5); background: color-mix(in oklch, var(--panel) 60%, transparent); text-align: center">
         {#if empty === 'no-sessions'}
           <div class="hud" style="font-weight: 700; font-size: 22px; letter-spacing: calc(var(--tracking) * 0.5714); color: color-mix(in oklab, var(--tx) 50%, var(--bright))">No running sessions</div>

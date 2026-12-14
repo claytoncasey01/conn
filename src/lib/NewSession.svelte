@@ -4,7 +4,7 @@
   import AdvisorPick from './AdvisorPick.svelte'
   import type { AdvisorPick as Pick } from './advisor.ts'
   import { href } from './router.svelte.ts'
-  import { sessionFilter } from './sessionFilter.svelte.ts'
+  import { sessionFilter, showProvider } from './sessionFilter.svelte.ts'
   import { showTerminal } from './terminalPanel.svelte.ts'
 
   let step = $state<'closed' | 'loading' | 'form' | 'starting'>('closed')
@@ -74,9 +74,7 @@
     name = ''
     if (result.id) {
       sessionFilter.started = result.id
-      sessionFilter.provider = ''
-      sessionFilter.query = ''
-      sessionFilter.selection = {}
+      showProvider('')
       showTerminal(result.id)
     }
     await close()

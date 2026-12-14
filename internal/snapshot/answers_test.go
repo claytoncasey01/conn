@@ -332,27 +332,8 @@ func checkOut(t *testing.T, name string, parts snapshot.Parts, session snapshot.
 		check(t, name+" agent states", dumps, recordedDumps)
 	}
 
-	expected := items(get(out, "pages"))
-	if len(expected) > 0 {
-		includeConversation(t, expected, parts.Lead.Conversation)
-		check(t, name+" pages", pages(parts, session, now), expected)
-	}
-}
-
-// The original recording predates conversations on lead pages.
-func includeConversation(t *testing.T, expected []any, conversation transcript.Conversation) {
-	t.Helper()
-
-	parsed, err := js.Parse(js.Marshal(conversation))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, raw := range items(expected[0]) {
-		page, ok := raw.(*js.Object)
-		if ok {
-			page.Set("conversation", parsed)
-		}
+	if len(items(get(out, "pages"))) > 0 {
+		check(t, name+" pages", pages(parts, session, now), get(out, "pages"))
 	}
 }
 
@@ -384,6 +365,8 @@ func pages(parts snapshot.Parts, session snapshot.Live, now float64) []any {
 				continue
 			}
 
+			// The recording predates conversations; testdata/answers/history/lead.json has them.
+			page.Conversation = nil
 			row = append(row, page)
 		}
 
