@@ -1,8 +1,17 @@
 # Watching and answering sessions
 
-The Sessions page lists the live Claude Code sessions on this machine, as the repository
-allowlist lets it (see [Settings](settings.md#sessions-and-history)). This page covers what a
-row tells you, how to answer a session from the dashboard, and the sessions Conn runs itself.
+Sessions opens in **Chat**. Choose a provider across the top or select **All** to see every
+session Conn can show under your [repository allowlist](settings.md#sessions-and-history).
+Search by session name, folder, repository, branch or recent activity. **Fleet** shows the
+monitoring cards and Claude Code totals for the current filters.
+
+Select a Claude Code session to read the lead conversation. Scroll up to keep your place as
+messages arrive, then choose **Latest** to follow along again. Use **Overview** to inspect
+agents, costs and tool calls. **Chat** in the session footer takes you back to that conversation.
+
+Conn keeps up to 200 recent text messages, up to 16 KiB each and 256 KiB in total. It skips
+side conversations, tool output and thinking blocks. Older messages stay in the original
+transcript. [History](history.md) shows a read-only conversation for finished sessions.
 
 ## What a row tells you
 
@@ -38,13 +47,17 @@ change it.
 
 ## Replying
 
-Reply in a session's footer types a message into that session's terminal. It is offered for a
+Press Enter to send or Shift+Enter for a new line. Drafts stay separate while you switch
+sessions and providers on the Sessions page. Leaving the page clears them.
+
+The chat box and the footer's Reply action type into the session's terminal. This works for a
 session running inside Conn, and for one in a cmux or Rex terminal that Conn can identify. It
 types only into Claude's input box while that box is visibly empty, so it never types over a
 draft or into your shell.
 
 It refuses text starting with `!` or `/`, control characters other than a line break, and anything
-while the session waits on a permission prompt or dialog: answer those from the agent page.
+while the session waits on a permission prompt or dialog. Answer those in the Needs input panel
+in Chat or on the agent page.
 
 ## Answering from the agent page
 
@@ -108,9 +121,11 @@ dialog's frame, and that a digit picks a numbered option wherever the picker's c
 ## Other AI coding tools
 
 While a dashboard is open, the Sessions page lists each Rex terminal running Codex, Antigravity or
-OpenCode under **Other tools**: the tool, the folder it works in, and whether it is working, idle
+OpenCode. Each row shows the tool, the folder it works in, and whether it is working, idle
 or waiting, with what it says it is doing or waiting on. A tool whose last turn failed shows
-Error. A row goes when the tool quits. Conn only lists these; it does not answer them. A tool in
+Error. A row disappears when the tool quits. **Open in Rex** selects the terminal after Conn
+checks that the same program still owns it. Read and reply there. Rex shares status without
+identifying individual conversations. **New session** starts Claude Code only. A tool in
 a repository the allowlist leaves out is not shown, and neither is one whose folder Conn cannot
 tell. The Status and Repo filters apply to these rows too; a filter on anything else hides them,
 as they have no kind, pull request or model.

@@ -21,6 +21,7 @@ func apiRoutes() []apiRoute {
 		{http.MethodPost, "/api/sessions/123/reply"},
 		{http.MethodPost, "/api/sessions/123/answer"},
 		{http.MethodPost, "/api/sessions/123/terminal"},
+		{http.MethodPost, "/api/tools/terminal"},
 		{http.MethodGet, "/api/sessions/0123456789abcdef0123456789abcdef/agents/abc"},
 		{http.MethodPost, "/api/sessions/0123456789abcdef0123456789abcdef/stop"},
 		{http.MethodPost, "/api/sessions/0123456789abcdef0123456789abcdef/reply"},

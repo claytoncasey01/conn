@@ -8,11 +8,17 @@ date, kind, outcome, model, project, repository and branch, and open a session t
   transcripts Claude Code still has under `~/.claude/projects` (about 30 days by default), so
   History starts with your recent past. The import runs in the background.
 - **Where it is kept.** The archive is a SQLite file, `history.db`, in `$CONN_DATA`, readable only
-  by you. It holds the text of your prompts, the results and summaries of tool calls, so treat it
+  by you. It holds prompts, recent replies, tool results and summaries, so treat it
   as you would `~/.claude` itself. Deleting it loses only History: sessions whose transcripts still
   exist are imported again, without their summaries, PR links or names.
 - **When it cannot be read** (damaged, or written by a newer version), History turns itself off,
   says so, and leaves the file untouched. Sessions and Open work keep working.
+
+## Conversations
+
+Open an entry to read the [recent messages](sessions.md) recorded when Conn archived it.
+Older entries show an excerpt with the saved first prompt and final reply. Use **Resume** to
+continue the conversation.
 
 ## Summaries
 

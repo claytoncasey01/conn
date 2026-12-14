@@ -5,8 +5,8 @@ import { test } from 'node:test'
 const form = readFileSync(new URL('./NewSession.svelte', import.meta.url), 'utf8')
 const page = readFileSync(new URL('../pages/Sessions.svelte', import.meta.url), 'utf8')
 
-test('the Sessions page puts New session beside its filter bar, and takes where sessions open from the snapshot', () => {
-  assert.match(page, /<FilterBar[\s\S]*?\/>\s*<NewSession \/>/)
+test('the Sessions page puts New session beside its filter button, and takes where sessions open from the snapshot', () => {
+  assert.match(page, /<button class="filters"[\s\S]*?<\/button>\s*<NewSession \/>/)
   assert.match(page, /const where = \$derived\(live\.snap\?\.where \?\? null\)/)
 })
 
@@ -53,7 +53,7 @@ test('the repositories come from the server, never typed, and none says to set a
 })
 
 test('a session started inside Conn opens its terminal', () => {
-  assert.match(form, /if \(result\.id\) showTerminal\(result\.id\)/)
+  assert.match(form, /if \(result\.id\) \{[\s\S]*?sessionFilter.started = result.id[\s\S]*?showTerminal\(result\.id\)/)
 })
 
 test('Escape closes the form from anywhere in it, Start and Cancel too, and nowhere else on the page', () => {

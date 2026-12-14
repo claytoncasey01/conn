@@ -119,8 +119,6 @@ const ALLOW: Record<string, Record<string, string>> = {
     '{fleet.agents}': N,
     '{fleet.advisor}': N,
     '{fleet.prs}': N,
-    '{shown.length}': N,
-    '{sessions.length}': N,
     '{s.agentsTotal ? `${s.agentsRunning} / ${s.agentsTotal}` : \'0\'}': N,
     '{s.advisorCalls}': N,
     '{dur(live.now - s.startedAt)}': N,

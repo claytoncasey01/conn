@@ -33,16 +33,14 @@ const cards = (l: Look): Rgba[] => {
       return [composite(panel, page(l))]
   }
 }
-const tint = (l: Look, slot: string, alpha: number) => composite({ ...color(l, slot), a: alpha }, page(l))
-
 const PAIRS: { name: string; text: (l: Look) => Rgba; on: (l: Look) => Rgba[]; source: RegExp }[] = [
   {
     name: 'New session',
-    text: (l) => mixOklab(color(l, 'role-lead'), 65, color(l, 'bright')),
-    on: (l) => [tint(l, 'role-lead', 0.1)],
-    source: /background: color-mix\(in oklch, var\(--role-lead\) 10%, transparent\); color: color-mix\(in oklab, var\(--role-lead\) 65%, var\(--bright\)\)">New session/,
+    text: (l) => color(l, 'onac'),
+    on: (l) => [color(l, 'ac')],
+    source: /bind:this=\{opener\}[^>]*background: var\(--ac\); color: var\(--onac\)/,
   },
-  { name: 'Start', text: (l) => color(l, 'onac'), on: (l) => [color(l, 'ac')], source: /background: var\(--ac\); color: var\(--onac\)/ },
+  { name: 'Start', text: (l) => color(l, 'onac'), on: (l) => [color(l, 'ac')], source: /bind:this=\{starter\}[^>]*background: var\(--ac\); color: var\(--onac\)/ },
   { name: 'a field', text: (l) => color(l, 'tx'), on: (l) => cards(l).map((under) => composite(color(l, 'sunk'), under)), source: /color: var\(--tx\); background: var\(--sunk\)/ },
   {
     name: 'a label',

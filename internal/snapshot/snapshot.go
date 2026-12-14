@@ -159,8 +159,9 @@ type Archived struct {
 
 // AgentDetail is one agent page: the agent with its whole result, and its last tool calls.
 type AgentDetail struct {
-	Agent     transcript.Agent       `json:"agent"`
-	ToolCalls []*transcript.ToolCall `json:"toolCalls"`
+	Agent        transcript.Agent         `json:"agent"`
+	ToolCalls    []*transcript.ToolCall   `json:"toolCalls"`
+	Conversation *transcript.Conversation `json:"conversation,omitempty"`
 }
 
 func parentResultSeen(parts Parts, agent *transcript.AgentState) bool {
@@ -534,7 +535,9 @@ func BuildAgent(parts Parts, agentID string, now float64, opts AgentOpts) (Agent
 
 		for _, state := range parts.Agents {
 			if state.ID == agentID {
-				return AgentDetail{Agent: agent, ToolCalls: tail(state.ToolCalls, opts)}, true
+				return AgentDetail{
+					Conversation: nil, Agent: agent, ToolCalls: tail(state.ToolCalls, opts),
+				}, true
 			}
 		}
 	}
@@ -562,7 +565,10 @@ func leadPage(parts Parts, now float64, opts AgentOpts) AgentDetail {
 
 	agent := leadAgent(parts, name, status, opts.Ended, opts.EndedAt)
 
-	return AgentDetail{Agent: agent, ToolCalls: tail(parts.Lead.ToolCalls, opts)}
+	return AgentDetail{
+		Agent: agent, ToolCalls: tail(parts.Lead.ToolCalls, opts),
+		Conversation: &parts.Lead.Conversation,
+	}
 }
 
 func tail(calls []*transcript.ToolCall, opts AgentOpts) []*transcript.ToolCall {

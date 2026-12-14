@@ -165,13 +165,17 @@ func (l *Loop) OpenTerminal(ctx context.Context, pid string) Reply {
 		return reply
 	}
 
-	result := l.store.deps.Terminals.Of(terminal.App).Focus(ctx, *terminal)
+	return l.focus(ctx, *terminal)
+}
+
+func (l *Loop) focus(ctx context.Context, terminal termapp.Terminal) Reply {
+	result := l.store.deps.Terminals.Of(terminal.App).Focus(ctx, terminal)
 	if result.Err != nil {
 		return failure(http.StatusBadGateway,
 			terminal.App.Name()+" would not open it: "+appError(result))
 	}
 
-	reply = done()
+	reply := done()
 	reply.Body.Set("text", focusedText(terminal.App, result.Stdout))
 
 	return reply

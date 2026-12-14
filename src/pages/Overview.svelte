@@ -10,6 +10,7 @@
   import StatusFooter from '../lib/StatusFooter.svelte'
   import ArchiveNotice from '../lib/ArchiveNotice.svelte'
   import ArchivedMark from '../lib/ArchivedMark.svelte'
+  import Conversation from '../lib/Conversation.svelte'
   import EntryHeader from './EntryHeader.svelte'
   import type { SessionSource } from '../lib/source.svelte.ts'
   import type { Agent } from '../lib/types.ts'
@@ -265,6 +266,12 @@
 
         {#if source.archived}
           <EntryHeader {source} />
+          {#key source.id}
+            <section class="surf" aria-label="Archived chat" style="--wash: var(--panel); display: flex; flex-direction: column; height: clamp(320px, 52vh, 620px)">
+              <h2 style="font-size: 16px; margin: 18px 24px 0">Conversation</h2>
+              <Conversation {source} />
+            </section>
+          {/key}
         {/if}
 
         <section aria-label="Session stats" class="tiles" style="--cols: 5">

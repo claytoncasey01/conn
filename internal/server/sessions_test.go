@@ -251,6 +251,11 @@ func TestActionRoutesAreGuarded(t *testing.T) {
 		status               int
 		want                 string
 	}{
+		{http.MethodPost, "/api/tools/terminal", "{}", false, http.StatusForbidden, forbidden},
+		{
+			http.MethodPost, "/api/tools/terminal", "{}", true, http.StatusBadRequest,
+			`{"error":"choose a listed Rex terminal"}`,
+		},
 		{http.MethodPost, "/api/sessions/5/stop", "", false, http.StatusForbidden, forbidden},
 		{http.MethodGet, "/api/sessions/5/stop", "", true, http.StatusForbidden, forbidden},
 		{

@@ -33,6 +33,12 @@ func (s *Server) actions(w http.ResponseWriter, r *http.Request, urlPath string)
 		return false
 	}
 
+	if urlPath == "/api/tools/terminal" {
+		s.openTool(w, r)
+
+		return true
+	}
+
 	if match := stopRoute.FindStringSubmatch(urlPath); match != nil {
 		if !sessionID(match[1]) {
 			return false
@@ -145,4 +151,26 @@ func lenientObject(r *http.Request) (*js.Object, bool) {
 	}
 
 	return body, false
+}
+
+func (s *Server) openTool(w http.ResponseWriter, r *http.Request) {
+	if !ownWrite(r) {
+		sendJSON(w, http.StatusForbidden, errorBody{Error: textForbidden})
+
+		return
+	}
+
+	body, tooLarge := lenientObject(r)
+	if tooLarge {
+		sendJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: errTooLarge.Error()})
+
+		return
+	}
+
+	id, _ := body.Get("id")
+	tool, _ := body.Get("tool")
+	block, _ := id.(string)
+	app, _ := tool.(string)
+
+	s.answer(w, s.Sessions.OpenTool(r.Context(), block, app))
 }

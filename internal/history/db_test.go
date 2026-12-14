@@ -237,3 +237,52 @@ func TestOnlyACheckpointIsDeleted(t *testing.T) {
 		t.Errorf("cleared %d", cleared)
 	}
 }
+
+func TestLeadConversationInHistory(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		name, page, want string
+	}{
+		{
+			"older entry", `{"agent":"lead"}`,
+			`{"agent":"lead","excerpt":{"first":"fix the login","final":"done"}}`,
+		},
+		{
+			"recorded", `{"conversation":{"messages":[{"role":"user","text":"hello"}]}}`,
+			`{"conversation":{"messages":[{"role":"user","text":"hello"}]}}`,
+		},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
+			archive := open(t, filepath.Join(t.TempDir(), "history.db"))
+			record := entry("session", "adhoc", "ended", nil)
+
+			page, err := js.Parse([]byte(row.page))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			record.AgentDetails.Set("lead", page)
+
+			err = archive.Upsert(t.Context(), record)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got, found, err := archive.Agent(t.Context(), record.SessionID, "lead")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !found {
+				t.Fatal("missing lead")
+			}
+
+			if text := js.Stringify(got); text != row.want {
+				t.Errorf("lead = %s, want %s", text, row.want)
+			}
+		})
+	}
+}
