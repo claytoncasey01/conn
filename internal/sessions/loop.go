@@ -142,13 +142,27 @@ func (l *Loop) AgentDetail(ctx context.Context, pid, agentID string) ([]byte, bo
 	)
 
 	err := l.do(ctx, func(state *store) {
-		if sessionID, hosted := hostedID(pid); hosted {
-			out, found = state.hostedAgentPage(sessionID, agentID)
-
-			return
+		session, live := state.liveSession(pid)
+		if live {
+			out, found = state.agentPage(session, agentID)
 		}
+	})
 
-		out, found = state.agentDetail(pid, agentID)
+	return out, found, err
+}
+
+// Conversation is the lead's messages numbered past after, and false when there is no session.
+func (l *Loop) Conversation(ctx context.Context, pid string, after int) ([]byte, bool, error) {
+	var (
+		out   []byte
+		found bool
+	)
+
+	err := l.do(ctx, func(state *store) {
+		session, live := state.liveSession(pid)
+		if live {
+			out, found = marshal(session.parts().Lead.Conversation.After(after)), true
+		}
 	})
 
 	return out, found, err

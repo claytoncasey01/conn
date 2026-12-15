@@ -83,7 +83,7 @@ export function archivedSource(uuid: string): SessionSource {
       if (hit) return hit
       const p = fetchEntryAgent(uuid, aid)
       agents.set(aid, p)
-      p.catch(() => agents.delete(aid))
+      p.then(page => { if (!page) agents.delete(aid) }, () => agents.delete(aid))
       return p
     },
     href: {

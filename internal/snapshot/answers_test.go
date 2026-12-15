@@ -365,6 +365,8 @@ func pages(parts snapshot.Parts, session snapshot.Live, now float64) []any {
 				continue
 			}
 
+			// TestTheLeadPageCarriesTheConversation checks what this older recording lacks.
+			page.Conversation = nil
 			row = append(row, page)
 		}
 

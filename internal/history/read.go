@@ -109,10 +109,11 @@ func storedDetail(row Row, detailJSON string) *js.Object {
 
 // Agent is one stored agent page, as JSON, or false when there is none.
 func (d *DB) Agent(ctx context.Context, id, agentID string) (any, bool, error) {
-	var value string
+	var value, first, final string
 
-	err := d.db.QueryRowContext(ctx, "SELECT j.value FROM blobs b, json_each(b.agents_json) j "+
-		"WHERE b.session_id = ? AND j.key = ?", id, agentID).Scan(&value)
+	err := d.db.QueryRowContext(ctx, "SELECT j.value, b.first_prompt, b.final_message "+
+		"FROM blobs b, json_each(b.agents_json) j WHERE b.session_id = ? AND j.key = ?",
+		id, agentID).Scan(&value, &first, &final)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -126,7 +127,27 @@ func (d *DB) Agent(ctx context.Context, id, agentID string) (any, bool, error) {
 		return nil, false, fmt.Errorf("reading an agent page: %w", err)
 	}
 
+	page, object := parsed.(*js.Object)
+	if object && agentID == leadAgentID {
+		withExcerpt(page, excerpt{First: first, Final: final})
+	}
+
 	return parsed, true, nil
+}
+
+const leadAgentID = "lead"
+
+type excerpt struct {
+	First string `json:"first"`
+	Final string `json:"final"`
+}
+
+// A lead page archived before conversations were kept gets the first prompt and final response.
+func withExcerpt(page *js.Object, kept excerpt) {
+	_, recorded := page.Get("conversation")
+	if !recorded {
+		page.Set("excerpt", kept)
+	}
 }
 
 // RepoOf is the repo a row was captured in ("" for none), and false when there is no such row.

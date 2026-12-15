@@ -165,7 +165,15 @@ export interface ResumedSession {
   name: string
 }
 
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  text: string
+  at: number | null
+}
+
 export interface AgentDetail {
+  conversation?: { messages: ChatMessage[] | null; earlier: boolean }
+  excerpt?: { first: string; final: string }
   agent: Agent
   toolCalls: ToolCall[]
 }

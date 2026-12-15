@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { replySession } from './live.svelte.ts'
+  import { maxReplyUnits, replySession } from './live.svelte.ts'
   import { href } from './router.svelte.ts'
   import type { SessionSummary } from './types.ts'
 
@@ -44,7 +44,7 @@
   <form onsubmit={send} style="display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 320px; min-width: 0">
     <input
       bind:value={text}
-      maxlength="4000"
+      maxlength={maxReplyUnits}
       placeholder="Message to {s.name}…"
       aria-label="Message to {s.name}"
       disabled={step === 'sending'}

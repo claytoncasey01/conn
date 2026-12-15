@@ -1,0 +1,27 @@
+{
+  "older": {
+    "agent": "lead",
+    "excerpt": {
+      "first": "fix the login",
+      "final": "done"
+    }
+  },
+  "recorded": {
+    "agent": "lead",
+    "conversation": {
+      "messages": [
+        {
+          "role": "user",
+          "at": 1793700000000,
+          "text": "fix the login"
+        },
+        {
+          "role": "assistant",
+          "at": 1793700005000,
+          "text": "Done: **login** works."
+        }
+      ],
+      "earlier": false
+    }
+  }
+}

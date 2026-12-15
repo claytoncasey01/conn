@@ -4,6 +4,7 @@
   import AdvisorPick from './AdvisorPick.svelte'
   import type { AdvisorPick as Pick } from './advisor.ts'
   import { href } from './router.svelte.ts'
+  import { sessionFilter, showProvider } from './sessionFilter.svelte.ts'
   import { showTerminal } from './terminalPanel.svelte.ts'
 
   let step = $state<'closed' | 'loading' | 'form' | 'starting'>('closed')
@@ -71,7 +72,11 @@
     done = result.id ? `Started in ${repo}.` : `Opened in your terminal app for ${repo}.`
     doneNote = result.note ?? ''
     name = ''
-    if (result.id) showTerminal(result.id)
+    if (result.id) {
+      sessionFilter.started = result.id
+      showProvider('')
+      showTerminal(result.id)
+    }
     await close()
   }
 
@@ -94,13 +99,13 @@
 
 <svelte:window onkeydown={escape} />
 
-<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 10px; min-width: 0; max-width: 100%">
+<div class:expanded={step === 'form' || step === 'starting'} style="display: flex; flex-direction: column; align-items: flex-end; gap: 10px; min-width: 0; max-width: 100%">
   {#if step === 'closed'}
     <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px">
       {#if done}
         <span role="status" data-content style="font-size: 12px; color: var(--mu)">{done}</span>
       {/if}
-      <button bind:this={opener} type="button" class="tab cap" onclick={open} style="{btn} border: 1px var(--border-style) color-mix(in oklch, var(--role-lead) 45%, transparent); background: color-mix(in oklch, var(--role-lead) 10%, transparent); color: color-mix(in oklab, var(--role-lead) 65%, var(--bright))">New session</button>
+      <button bind:this={opener} type="button" class="tab cap" onclick={open} title="Start Claude Code" style="{btn} gap: 8px; border: 1px var(--border-style) var(--ac); background: var(--ac); color: var(--onac); font-weight: 600"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="1.6"/></svg>New session</button>
     </div>
     {#if done && doneNote}
       <span role="status" data-content style="max-width: 100%; text-align: right; font-size: 12px; line-height: 1.5; color: var(--mu); overflow-wrap: anywhere">{doneNote}</span>
@@ -115,6 +120,7 @@
       class="surf"
       style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 12px 14px; max-width: 100%; box-sizing: border-box; --wash: linear-gradient(160deg, color-mix(in oklch, var(--edge) 14%, transparent), color-mix(in oklch, var(--panel) 80%, transparent) 60%); --rim: color-mix(in oklch, var(--edge) 22%, transparent); --r: var(--radius)"
     >
+      <strong style="align-self: center">Claude Code</strong>
       {#if choices?.dry}
         <p class="cap" style="flex-basis: 100%; margin: 0; font-size: 11px; color: color-mix(in oklab, var(--warn) 55%, var(--bright))">Dry run: nothing is started</p>
       {/if}
@@ -163,3 +169,8 @@
     </form>
   {/if}
 </div>
+
+<style>
+  .expanded { flex: 1 0 100%; }
+  form { width: 100%; }
+</style>

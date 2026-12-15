@@ -70,6 +70,7 @@ func (c *ConsultTracker) Result(id string, when float64) {
 
 // LeadState is what the lead's own transcript tells.
 type LeadState struct {
+	Conversation        Conversation
 	Mode, Branch, Model string
 	Calls, Errors       int
 	AdvisorCalls        int
@@ -101,7 +102,8 @@ func NewLeadState(maxToolCalls int) *LeadState {
 	}
 
 	return &LeadState{
-		Mode: "default", Branch: "", Model: "", Calls: 0, Errors: 0, AdvisorCalls: 0,
+		Conversation: Conversation{},
+		Mode:         "default", Branch: "", Model: "", Calls: 0, Errors: 0, AdvisorCalls: 0,
 		CtxTokens: 0, Activity: "", LastAt: 0, StartedAt: 0, Tools: js.NewObject(), Task: "",
 		Meter: NewUsageMeter(), ToolCalls: []*ToolCall{},
 		Consults: NewConsultTracker("lead", "LEAD"), ResultIDs: map[string]bool{},
@@ -246,6 +248,7 @@ func (l *LeadState) block(block *js.Object, when float64) {
 	case typeText:
 		said, _ := text(block, typeText)
 		if js.Trim(said) != "" {
+			l.Conversation.add(typeAssistant, said, when)
 			l.Activity = js.Clip(said, ActivityUnits)
 			l.Consults.Step(said)
 			l.FinalText = js.Cut(js.Trim(said), finalUnits)
@@ -276,8 +279,13 @@ func (l *LeadState) toolUse(block *js.Object, when float64) {
 }
 
 func (l *LeadState) user(line *js.Object, when float64) {
+	prompt := promptText(line)
+	if typed(line, prompt) {
+		l.Conversation.add(typeUser, prompt, when)
+	}
+
 	if l.Task == "" {
-		l.Task = js.Cut(promptText(line), taskUnits)
+		l.Task = js.Cut(prompt, taskUnits)
 	}
 
 	list := blocks(line)

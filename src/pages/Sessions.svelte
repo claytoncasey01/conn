@@ -15,32 +15,60 @@
   import FilterBar from '../lib/FilterBar.svelte'
   import NewSession from '../lib/NewSession.svelte'
   import { emptyHint } from '../lib/newSession.ts'
-  import { barGroups, emptySelection, matches, toggle } from '../lib/filters.ts'
-  import { emptyState, sessionGroups, shownTools } from '../lib/sessionGroups.ts'
-  import { sessionFilter } from '../lib/sessionFilter.svelte.ts'
+  import { barGroups, emptySelection, isActive, matching, toggle } from '../lib/filters.ts'
+  import { emptyState, sessionGroups } from '../lib/sessionGroups.ts'
+  import { sessionFilter, showChat, showProvider } from '../lib/sessionFilter.svelte.ts'
   import { COST_NOTE, dur, modelName, tokens, modeLabel, usd } from '../lib/format.ts'
   import { TEAMMATE_COLORS, TEAMMATE_LABEL, fleetTotals } from '../lib/team.ts'
   import { statusDot, statusLabel, toolDot, toolLabel } from '../lib/sessionStatus.ts'
 
-  const sessions = $derived([...(live.snap?.sessions ?? [])].sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting')))
-  const busyCount = $derived(sessions.filter(s => s.status === 'busy').length)
-  const waitCount = $derived(sessions.filter(s => s.status === 'waiting').length)
-  const idleCount = $derived(sessions.filter(s => s.status === 'idle').length)
+  import OpenInRex from '../lib/OpenInRex.svelte'
+  import SessionWorkspace from '../lib/SessionWorkspace.svelte'
+  import ProviderMark from '../lib/ProviderMark.svelte'
+  import { identity, providers, searchRows, type Drafts } from '../lib/workspace.ts'
+
+  const sessions = $derived(live.snap?.sessions ?? [])
+  const tools = $derived(live.snap?.otherTools ?? [])
+  const rows = $derived([...sessions, ...tools])
+  const options = $derived(providers(rows))
+  const selected = $derived(options.some(option => option.app === sessionFilter.provider) ? sessionFilter.provider : '')
+  const visible = $derived(searchRows(rows, selected, sessionFilter.fleet ? '' : sessionFilter.query))
+  const groups = $derived(sessionGroups(visible, sessionFilter.selection))
+  const filtered = $derived(matching(visible, groups, sessionFilter.selection))
+  const shown = $derived(filtered.filter(row => 'model' in row))
+  const toolsShown = $derived(filtered.filter(row => 'tool' in row))
+  const bar = $derived(barGroups(visible, groups, sessionFilter.selection))
+  const empty = $derived(emptyState(rows.length, filtered.length, sessionFilter.selection))
+  const searching = $derived(!sessionFilter.fleet && Boolean(sessionFilter.query) && rows.length > 0)
+  const fleet = $derived(fleetTotals(shown))
+  const busyCount = $derived(shown.filter(s => s.status === 'busy').length)
+  const waitCount = $derived(shown.filter(s => s.status === 'waiting').length)
+  const idleCount = $derived(shown.filter(s => s.status === 'idle').length)
+  const where = $derived(live.snap?.where ?? null)
+  const terminalOf = $derived(sessions.find(s => s.hosted && s.id === terminalPanel.open) ?? null)
+  const emptyNote = $derived(Boolean(empty) && (!terminalOf || sessionFilter.fleet) && !searching)
+  const drafts: Drafts = $state({})
+  let filters = $state(isActive(sessionFilter.selection))
   let filterBar: ReturnType<typeof FilterBar> | undefined = $state()
+
+  $effect(() => {
+    const keys = new Set(sessions.map(identity))
+    for (const key of Object.keys(drafts)) if (!keys.has(key)) delete drafts[key]
+  })
+
+  function choose(app: string) {
+    hideTerminal()
+    sessionFilter.started = ''
+    showProvider(app)
+  }
+
   async function clearFilters() {
     sessionFilter.selection = emptySelection()
+    sessionFilter.query = ''
+    filters = true
     await tick()
     filterBar?.focusFirst()
   }
-  const groups = $derived(sessionGroups(sessions, sessionFilter.selection))
-  const shown = $derived(sessions.filter(s => matches(s, groups, sessionFilter.selection)))
-  const bar = $derived(barGroups(sessions, groups, sessionFilter.selection))
-  const empty = $derived(emptyState(sessions.length, shown.length, sessionFilter.selection))
-  const fleet = $derived(fleetTotals(sessions))
-  const where = $derived(live.snap?.where ?? null)
-  const tools = $derived(live.snap?.otherTools ?? [])
-  const toolsShown = $derived(shownTools(tools, sessionFilter.selection))
-  const terminalOf = $derived(sessions.find(s => s.hosted && s.id === terminalPanel.open) ?? null)
 
   const ST = { run: 'var(--info)', done: 'var(--ok)' }
   const nodesFor = (total: number, running: number) => {
@@ -53,7 +81,7 @@
 
 <svelte:head><title>All sessions</title></svelte:head>
 
-<div class="page" style="position: relative; min-height: 100vh; color: color-mix(in oklab, var(--tx) 60%, var(--bright)); font-size: 13px; box-sizing: border-box; display: flex; flex-direction: column">
+<div class="page" class:focused={!sessionFilter.fleet && !terminalOf} style="position: relative; min-height: 100vh; color: color-mix(in oklab, var(--tx) 60%, var(--bright)); font-size: 13px; box-sizing: border-box; display: flex; flex-direction: column">
 
   <div class="page-scan" aria-hidden="true" style="position: absolute; inset: 0; z-index: 5; pointer-events: none"></div>
 
@@ -61,18 +89,17 @@
     <div class="glint" style="position: absolute; left: 0; right: 0; bottom: -1px; height: 1px"></div>
     <Brand />
     <Nav active="sessions" />
-    {#if live.connected}
-      <div style="display: flex; align-items: center; gap: 10px; color: var(--mu); font-size: 12px; letter-spacing: calc(var(--tracking) * 0.4286)"><span class="led blink" style="width: 8px; height: 8px; background: var(--ok); box-shadow: 0 0 10px color-mix(in oklch, var(--ok) calc(100% * var(--glow)), transparent)"></span>LINK ESTABLISHED · {location.host}</div>
-    {:else}
-      <div role="status" style="display: flex; align-items: center; gap: 10px; color: color-mix(in oklab, var(--bad) 55%, var(--bright)); font-size: 12px; letter-spacing: calc(var(--tracking) * 0.4286)"><span class="led blink" style="width: 8px; height: 8px; background: var(--bad); box-shadow: 0 0 10px color-mix(in oklch, var(--bad) calc(100% * var(--glow)), transparent)"></span>LINK LOST · {location.host}</div>
-    {/if}
+    <span class="connection" title={location.host} role="status" data-content>
+      <span class="led" style:background={live.connected ? 'var(--ok)' : 'var(--bad)'}></span>
+      {live.connected ? 'Connected' : 'Offline'}
+    </span>
   </header>
 
   {#if !live.connected && live.snap}
     <div role="alert" style="position: relative; padding: 9px 32px; background: color-mix(in oklch, var(--bad) 10%, transparent); border-bottom: 1px var(--border-style) color-mix(in oklch, var(--bad) 40%, transparent); color: color-mix(in oklab, var(--bad) 55%, var(--bright)); font-size: 12px; letter-spacing: calc(var(--tracking) * 0.5714)">SERVER DISCONNECTED · showing the last snapshot, reconnecting…</div>
   {/if}
 
-  <main style="flex: 1; display: flex; flex-direction: column; gap: 20px; padding: 24px 32px 40px; width: 100%; max-width: 1480px; box-sizing: border-box; margin: 0 auto">
+  <main style="flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 24px 32px 40px; width: 100%; max-width: 1840px; box-sizing: border-box; margin: 0 auto">
 
     {#if !live.snap}
       <div role="status" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 40vh; text-align: center">
@@ -81,10 +108,84 @@
       </div>
     {:else}
 
+    <div class="toolbar">
+      <div class="providers" role="group" aria-label="Provider">
+        <button aria-pressed={!selected} onclick={() => choose('')}>
+          <ProviderMark app="" size={16} /> All <span data-content>{rows.length}</span>
+        </button>
+        {#each options as { app, name, count } (app)}
+          <button data-content aria-pressed={selected === app} onclick={() => choose(app)}>
+            <ProviderMark {app} /> {name} <span>{count}</span>
+          </button>
+        {/each}
+      </div>
+      <select class="picker" aria-label="Provider" value={selected} onchange={event => choose(event.currentTarget.value)}>
+        <option value="">All providers ({rows.length})</option>
+        {#each options as { app, name, count } (app)}
+          <option value={app}>{name} ({count})</option>
+        {/each}
+      </select>
+      <div class="views" role="group" aria-label="Session view">
+        <button aria-pressed={!sessionFilter.fleet} onclick={() => { hideTerminal(); sessionFilter.fleet = false }}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h14v11H8l-5 4zM6 7h8M6 10h5"/></svg>
+          Chat
+        </button>
+        <button aria-pressed={sessionFilter.fleet} onclick={() => sessionFilter.fleet = true}>
+          <ProviderMark app="" size={15} /> Fleet
+        </button>
+      </div>
+      <button class="filters" aria-expanded={filters} onclick={() => filters = !filters}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h5m4 0h7M2 14h9m4 0h3"/><circle cx="9" cy="6" r="2"/><circle cx="13" cy="14" r="2"/></svg>
+        <span data-content>Filters{isActive(sessionFilter.selection) ? ' (' + Object.values(sessionFilter.selection).flat().length + ')' : ''}</span>
+      </button>
+      <NewSession />
+    </div>
+    {#if filters}
+      <FilterBar
+        bind:this={filterBar}
+        label="Filter sessions"
+        groups={bar}
+        selection={sessionFilter.selection}
+        ontoggle={(groupId, chipId) => (sessionFilter.selection = toggle(sessionFilter.selection, groups.find(g => g.id === groupId)!, chipId))}
+        onclear={() => (sessionFilter.selection = emptySelection())}
+      />
+    {/if}
+
+    {#if terminalOf}
+      {#key terminalOf.id}
+        {#await loadTerminal() then { default: TerminalPanel }}
+          <TerminalPanel sessionId={terminalOf.id} name={terminalOf.name} onclose={hideTerminal} />
+        {/await}
+      {/key}
+    {/if}
+
+    {#if emptyNote}
+      <div role="status" style="display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 56px 20px; border: 1px dashed color-mix(in oklch, var(--edge) 25%, transparent); border-radius: calc(var(--radius) * 1.5); background: color-mix(in oklch, var(--panel) 60%, transparent); text-align: center">
+        {#if empty === 'no-sessions'}
+          <div class="hud" style="font-weight: 700; font-size: 22px; letter-spacing: calc(var(--tracking) * 0.5714); color: color-mix(in oklab, var(--tx) 50%, var(--bright))">No running sessions</div>
+          {#if emptyHint(where) === 'new-session'}
+            <div style="font-size: 12px; color: var(--mu)">Start one with <span style="color: color-mix(in oklab, var(--role-lead) 65%, var(--bright))">New session</span> above, in one of your repositories.</div>
+          {:else}
+            <div style="font-size: 12px; color: var(--mu)">Start one with <span style="color: color-mix(in oklab, var(--role-lead) 65%, var(--bright))">claude</span> in a terminal and it shows up here.</div>
+          {/if}
+        {:else}
+          <div class="hud" style="font-weight: 700; font-size: 22px; letter-spacing: calc(var(--tracking) * 0.5714); color: color-mix(in oklab, var(--tx) 50%, var(--bright))">No sessions match these filters</div>
+          <button
+            class="tab cap"
+            onclick={clearFilters}
+            aria-label="Clear filters"
+            style="padding: 8px 16px; min-height: 44px; border-radius: var(--radius); border: 1px var(--border-style) color-mix(in oklch, var(--edge) 18%, transparent); background: transparent; color: var(--mu); font-size: 12px; letter-spacing: calc(var(--tracking) * 0.8571); cursor: pointer"
+          >Clear ✕</button>
+        {/if}
+      </div>
+    {:else if !sessionFilter.fleet}
+      {#if !terminalOf}<SessionWorkspace rows={filtered} all={rows} {drafts} />{/if}
+    {:else}
+    {#if shown.length}
     <section aria-label="Fleet summary" class="tiles" style="--cols: 4">
       <div class="surf" style="position: relative; overflow: hidden; --wash: linear-gradient(160deg, color-mix(in oklch, var(--role-lead) 13%, transparent), color-mix(in oklch, var(--panel) 80%, transparent) 60%); --rim: color-mix(in oklch, var(--role-lead) 28%, transparent); --r: calc(var(--radius) * 1.5); padding: 14px 16px">
         <div class="stripe" style="position: absolute; left: 0; top: 0; width: 38%; height: 2px; background: var(--role-lead); box-shadow: 0 0 10px color-mix(in oklch, var(--role-lead) calc(100% * var(--glow)), transparent)"></div>
-        <div style="font-size: 10px; letter-spacing: calc(var(--tracking) * 1.1429); color: color-mix(in oklab, var(--role-lead) 50%, var(--mu))" class="cap">Sessions</div>
+        <div style="font-size: 10px; letter-spacing: calc(var(--tracking) * 1.1429); color: color-mix(in oklab, var(--role-lead) 50%, var(--mu))" class="cap">Claude Code sessions</div>
         <div class="hud" style="font-weight: 700; font-size: 28px; margin-top: 4px; color: color-mix(in oklab, var(--role-lead) 65%, var(--bright)); text-shadow: 0 0 16px color-mix(in oklch, var(--role-lead) calc(60% * var(--glow)), transparent)">{fleet.sessions}</div>
         <div style="font-size: 11px; color: color-mix(in oklab, var(--role-lead) 30%, var(--mu)); margin-top: 2px">{busyCount} live · {waitCount} waiting · {idleCount} idle · <span title={COST_NOTE}>~{usd(fleet.cost)}</span></div>
       </div>
@@ -108,47 +209,6 @@
       </div>
     </section>
 
-    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
-      <div class="hud cap" style="font-size: 11px; letter-spacing: calc(var(--tracking) * 1.4286); color: color-mix(in oklab, var(--mu) 85%, var(--panel))">Sessions <span class="g-sep" aria-hidden="true"></span> {shown.length} of {sessions.length} shown</div>
-      <FilterBar
-        bind:this={filterBar}
-        label="Filter sessions"
-        groups={bar}
-        selection={sessionFilter.selection}
-        ontoggle={(groupId, chipId) => (sessionFilter.selection = toggle(sessionFilter.selection, groups.find(g => g.id === groupId)!, chipId))}
-        onclear={() => (sessionFilter.selection = emptySelection())}
-      />
-      <NewSession />
-    </div>
-
-    {#if terminalOf}
-      {#key terminalOf.id}
-        {#await loadTerminal() then { default: TerminalPanel }}
-          <TerminalPanel sessionId={terminalOf.id} name={terminalOf.name} onclose={hideTerminal} />
-        {/await}
-      {/key}
-    {/if}
-
-    {#if empty}
-      <div role="status" style="display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 56px 20px; border: 1px dashed color-mix(in oklch, var(--edge) 25%, transparent); border-radius: calc(var(--radius) * 1.5); background: color-mix(in oklch, var(--panel) 60%, transparent); text-align: center">
-        {#if empty === 'no-sessions'}
-          <div class="hud" style="font-weight: 700; font-size: 22px; letter-spacing: calc(var(--tracking) * 0.5714); color: color-mix(in oklab, var(--tx) 50%, var(--bright))">{#if tools.length > 0}No running Claude sessions{:else}No running sessions{/if}</div>
-          {#if emptyHint(where) === 'new-session'}
-            <div style="font-size: 12px; color: var(--mu)">Start one with <span style="color: color-mix(in oklab, var(--role-lead) 65%, var(--bright))">New session</span> above, in one of your repositories.</div>
-          {:else}
-            <div style="font-size: 12px; color: var(--mu)">Start one with <span style="color: color-mix(in oklab, var(--role-lead) 65%, var(--bright))">claude</span> in a terminal and it shows up here.</div>
-          {/if}
-        {:else}
-          <div class="hud" style="font-weight: 700; font-size: 22px; letter-spacing: calc(var(--tracking) * 0.5714); color: color-mix(in oklab, var(--tx) 50%, var(--bright))">No sessions match these filters</div>
-          <button
-            class="tab cap"
-            onclick={clearFilters}
-            aria-label="Clear filters"
-            style="padding: 8px 16px; min-height: 44px; border-radius: var(--radius); border: 1px var(--border-style) color-mix(in oklch, var(--edge) 18%, transparent); background: transparent; color: var(--mu); font-size: 12px; letter-spacing: calc(var(--tracking) * 0.8571); cursor: pointer"
-          >Clear ✕</button>
-        {/if}
-      </div>
-    {:else}
       <section aria-label="Sessions" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px">
         {#each shown as s, i (s.id)}
           {@const waiting = s.status === 'waiting'}
@@ -231,6 +291,7 @@
                   {/if}
                 </div>
                 <div style="position: relative; margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px">
+                  <button class="chat-link" onclick={() => showChat(s)}>Chat</button>
                   {#if s.team?.leadId}
                     <a class="tab" href={href.overview(s.team.leadId)} aria-label="Open the lead of {s.name}" style="display: flex; align-items: center; min-height: 28px; padding: 0 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) {TEAMMATE_COLORS.border}; color: {TEAMMATE_COLORS.fg}; font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714); text-decoration: none"><span class="cap">Lead <span class="g-fwd" aria-hidden="true"></span></span></a>
                   {/if}
@@ -253,7 +314,7 @@
     {/if}
 
     {#if toolsShown.length > 0}
-      <div class="hud cap" style="font-size: 11px; letter-spacing: calc(var(--tracking) * 1.4286); color: color-mix(in oklab, var(--mu) 85%, var(--panel))">Other tools <span class="g-sep" aria-hidden="true"></span> <span data-content>{toolsShown.length}</span> in Rex</div>
+      <div class="hud cap" style="font-size: 11px; letter-spacing: calc(var(--tracking) * 1.4286); color: color-mix(in oklab, var(--mu) 85%, var(--panel))">Rex terminals <span class="g-sep" aria-hidden="true"></span> <span data-content>{toolsShown.length}</span> in Rex</div>
       <section aria-label="Other tools" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px">
         {#each toolsShown as t (t.id)}
           {@const waiting = t.status === 'waiting'}
@@ -273,15 +334,58 @@
             </div>
             <div title={t.cwd} style="font-size: 12px; color: var(--mu); overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{t.repo ?? (t.cwd || '—')}</div>
             <div style="font-size: 12px; line-height: 1.45; color: var(--tx)"><span class="g-bullet" aria-hidden="true" style="color: {dot}"></span>{waiting ? `waiting · ${t.waitingFor ?? 'input needed'}${t.activity ? ` · ${t.activity}` : ''}` : t.activity || (busy ? 'working' : 'idle')}</div>
+            <OpenInRex row={t} />
           </div>
         {/each}
       </section>
+    {/if}
     {/if}
     {/if}
   </main>
 </div>
 
 <style>
+  .chat-link { cursor: pointer; color: var(--tx); background: var(--ac-soft); border: 1px var(--border-style) var(--ac-line); padding: 6px 10px; border-radius: var(--radius); font-size: 12px; }
+  .focused { height: 100dvh; }
+  .focused main { min-height: 0; }
+  .toolbar, .providers, .views, .toolbar button, .connection {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .connection { color: var(--mu); font-size: 12px; }
+  .connection .led { width: 8px; height: 8px; }
+  .picker { display: none; }
+  .providers { margin-right: auto; gap: 4px; }
+  .toolbar button {
+    border: 1px var(--border-style) transparent; background: transparent; color: var(--mu);
+    border-radius: var(--radius); min-height: 40px; padding: 0 12px; cursor: pointer; font-weight: 500;
+  }
+  .toolbar button:hover { color: var(--tx); background: var(--hover); }
+  .providers button[aria-pressed=true] { color: var(--tx); background: color-mix(in oklab, var(--ac) 12%, transparent); border-color: color-mix(in oklab, var(--ac) 40%, transparent); }
+  .providers span { padding: 2px 6px; border-radius: var(--radius); font-size: 11px; background: color-mix(in oklab, var(--mu) 12%, transparent); }
+  .providers [aria-pressed=true] span { background: var(--ac); color: var(--onac); }
+  .toolbar .filters, .views { border: 1px var(--border-style) var(--line2); border-radius: var(--radius); }
+  .views { padding: 3px; gap: 0; background: var(--sunk); }
+  .views button { min-height: 32px; padding: 0 10px; border-radius: calc(.75 * var(--radius)); }
+  .views [aria-pressed=true], .filters[aria-expanded=true] { color: var(--tx); background: var(--raise); box-shadow: var(--lift); }
+  .toolbar svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linejoin: round; }
+  @media (max-width: 1120px) {
+    .connection { display: none; }
+    .providers { display: none; }
+    .picker {
+      display: block; flex: 1; min-width: 148px; min-height: 40px; padding: 0 12px;
+      color: var(--tx); background: var(--panel); border: 1px var(--border-style) var(--line2);
+      border-radius: var(--radius); cursor: pointer;
+    }
+
+  }
+  @media (max-height: 850px) {
+    .focused main { padding-block: 14px 20px !important; gap: 12px !important; }
+  }
+  @media (max-width: 940px) {
+    .page-head, .focused main { padding-inline: 14px !important; }
+    .page-head { gap: 10px !important; padding-block: 6px !important; }
+    .focused main { padding-block: 10px !important; gap: 8px !important; }
+  }
   :global {
     a:focus-visible, .sess:has(> .sess-link:focus-visible) { outline: 2px solid color-mix(in oklab, var(--edge) 55%, var(--bright)); outline-offset: 3px; }
     /* The link stretches over the card, positioned so it paints above what has its own click. */

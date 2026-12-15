@@ -233,7 +233,7 @@ func (s *store) replyStart(pid string, text any) (sendPlan, *Reply) {
 func (s *store) typeText(
 	ctx context.Context, terminal termapp.Terminal, message string,
 ) run.Result {
-	ops := s.deps.Terminals.Of(terminal.App)
+	ops := s.ops(terminal.App)
 
 	pasted := ops.Paste(ctx, terminal, message)
 	if pasted.Err != nil {
@@ -263,7 +263,7 @@ func (s *store) ownedScreen(ctx context.Context, plan sendPlan, lines int) (
 		return "", &refused, nil
 	}
 
-	read := s.deps.Terminals.Of(plan.terminal.App).Read(ctx, plan.terminal, lines)
+	read := s.ops(plan.terminal.App).Read(ctx, plan.terminal, lines)
 	if read.Err != nil {
 		return "", nil, &read
 	}

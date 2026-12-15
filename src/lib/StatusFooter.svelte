@@ -4,6 +4,7 @@
   import { TEAMMATE_COLORS, TEAMMATE_LABEL } from './team.ts'
   import StopSession from './StopSession.svelte'
   import { endedHosted } from './endedRow.ts'
+  import { showChat } from './sessionFilter.svelte.ts'
   import ReplyBox from './ReplyBox.svelte'
   import type { SessionSummary, SessionTeam } from './types.ts'
 
@@ -38,6 +39,7 @@
   <!-- Keyed by session: a draft or stop confirmation must not carry over to the next. -->
   {#if !archived}
     {#key s.id}
+      <a href={href.sessions()} onclick={() => showChat(s)} style="color: var(--tx)">Chat</a>
       <div style="display: {reply ? 'contents' : 'none'}"><ReplyBox {s} /></div>
       <StopSession id={s.id} name={s.name} busy={s.status !== 'idle'} ended={endedHosted(s)} />
     {/key}

@@ -238,7 +238,7 @@ func (s *store) statusOf(session *Session) (termapp.Terminal, statusAsk) {
 		return termapp.Terminal{}, nil
 	}
 
-	return *terminal, s.deps.Terminals.Of(terminal.App).Status
+	return *terminal, s.ops(terminal.App).Status
 }
 
 func (s *store) readStatus(ctx context.Context, due dueStatus) {

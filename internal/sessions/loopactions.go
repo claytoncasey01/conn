@@ -165,13 +165,17 @@ func (l *Loop) OpenTerminal(ctx context.Context, pid string) Reply {
 		return reply
 	}
 
-	result := l.store.deps.Terminals.Of(terminal.App).Focus(ctx, *terminal)
+	return l.focus(ctx, *terminal)
+}
+
+func (l *Loop) focus(ctx context.Context, terminal termapp.Terminal) Reply {
+	result := l.store.ops(terminal.App).Focus(ctx, terminal)
 	if result.Err != nil {
 		return failure(http.StatusBadGateway,
 			terminal.App.Name()+" would not open it: "+appError(result))
 	}
 
-	reply = done()
+	reply := done()
 	reply.Body.Set("text", focusedText(terminal.App, result.Stdout))
 
 	return reply
@@ -241,7 +245,7 @@ func (s *store) readPrompt(ctx context.Context, plan sendPlan) (string, bool) {
 		return "", false
 	}
 
-	read := s.deps.Terminals.Of(plan.terminal.App).Read(ctx, plan.terminal, replyLines)
+	read := s.ops(plan.terminal.App).Read(ctx, plan.terminal, replyLines)
 	if read.Err != nil {
 		return "", false
 	}
@@ -282,7 +286,7 @@ func (l *Loop) CloseWorkspace(ctx context.Context, pid string) Reply {
 			"terminal (suspended or exiting), so nothing was closed")
 	}
 
-	ops := l.store.deps.Terminals.Of(plan.terminal.App)
+	ops := l.store.ops(plan.terminal.App)
 
 	read := ops.Read(ctx, plan.terminal, replyLines)
 	if read.Err != nil {

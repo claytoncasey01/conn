@@ -1,13 +1,16 @@
 package sessions_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/claytoncasey01/conn/internal/run"
 	"github.com/claytoncasey01/conn/internal/sessions"
 	"github.com/claytoncasey01/conn/internal/termapp"
 	"github.com/claytoncasey01/conn/internal/testtime"
@@ -441,6 +444,62 @@ func TestAToolInTheTerminalOfAQuitClaudeSessionIsListed(t *testing.T) {
 			}
 
 			waitForTools(t, loop, "antigravity/busy/nil/")
+		})
+	}
+}
+
+func TestOpenToolChecksVisibilityAndCurrentOwner(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		name  string
+		block int
+		owner int
+		code  int
+	}{
+		{"visible", 1, agyPID, http.StatusOK},
+		{"hidden", 2, agyPID, http.StatusNotFound},
+		{"changed", 1, agyPID + 1, http.StatusConflict},
+		{"unknown", 3, agyPID, http.StatusNotFound},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
+			fake := newWorld(t)
+			fake.procs = append(fake.procs, strconv.Itoa(agyPID)+" 1 agy")
+			stream := newFollower()
+			fake.follow = stream.follow
+			status := toolStatus("antigravity", "idle", "", "", row.owner, "agy")
+			fake.rex = newRexTerm(status, "").ops()
+			focused := ""
+			fake.rex.Focus = func(_ context.Context, at termapp.Terminal) run.Result {
+				focused = at.Pane
+
+				return done("selected")
+			}
+
+			shown := fake.folder("demo", "acme/widgets")
+			hidden := fake.folder("secret", "acme/hidden")
+			loop := start(t, fake)
+			listening(t, loop)
+			waitUntil(t, "the stream started", stream.live)
+			stream.send(t, readyWith(toolEvent(1, shown, agyStatus("idle", "", "")),
+				toolEvent(2, hidden, agyStatus("idle", "", ""))))
+			waitForTools(t, loop, "antigravity/idle/nil/")
+
+			reply := loop.OpenTool(t.Context(), toolBlockOf(row.block), "antigravity")
+			if reply.Code != row.code {
+				t.Errorf("code = %d, want %d", reply.Code, row.code)
+			}
+
+			want := ""
+			if row.code == http.StatusOK {
+				want = toolBlockOf(row.block)
+			}
+
+			if focused != want {
+				t.Errorf("focused %q, want %q", focused, want)
+			}
 		})
 	}
 }

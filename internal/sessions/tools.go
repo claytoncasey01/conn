@@ -2,6 +2,8 @@ package sessions
 
 import (
 	"cmp"
+	"context"
+	"net/http"
 	"slices"
 
 	"github.com/claytoncasey01/conn/internal/codingtool"
@@ -110,11 +112,8 @@ func (s *store) toolRows() []snapshot.ToolRow {
 	rows := []snapshot.ToolRow{}
 
 	for block, tool := range s.tools {
-		repo := s.folderRepo(tool.folder)
-
-		// A folder Conn cannot place could be in a repository the allowlist leaves out.
-		hidden := tool.folder == "" || s.repoHidden(repo)
-		if hidden || !s.toolRuns(tool) {
+		repo, visible := s.visibleTool(tool)
+		if !visible {
 			continue
 		}
 
@@ -146,4 +145,64 @@ func toolRow(block string, tool toolTerminal, repo string) snapshot.ToolRow {
 		Activity:  js.Clip(tool.status.Message, transcript.ActivityUnits),
 		UpdatedAt: tool.status.UpdatedAt,
 	}
+}
+
+func (s *store) visibleTool(tool toolTerminal) (string, bool) {
+	if tool.folder == "" || !s.toolRuns(tool) {
+		return "", false
+	}
+
+	repo := s.folderRepo(tool.folder)
+
+	return repo, !s.repoHidden(repo)
+}
+
+// OpenTool selects a visible Rex block while the same coding tool still owns it.
+func (l *Loop) OpenTool(ctx context.Context, block, app string) Reply {
+	if !isRexBlock(block) || !codingtool.IsListed(app) {
+		return failure(http.StatusBadRequest, "choose a listed Rex terminal")
+	}
+
+	var (
+		owner float64
+		found bool
+	)
+
+	err := l.do(ctx, func(state *store) {
+		owner, found = state.toolOwner(block, app)
+	})
+	if err != nil {
+		return failure(http.StatusServiceUnavailable, err.Error())
+	}
+
+	if !found {
+		return failure(http.StatusNotFound, textNoSession)
+	}
+
+	terminal := termapp.Terminal{App: termapp.Rex, Group: block, Pane: block}
+
+	current, err := l.store.ops(termapp.Rex).Status(ctx, terminal)
+	if err != nil {
+		return failure(http.StatusBadGateway, "could not check the Rex terminal: "+err.Error())
+	}
+
+	if current == nil || current.App != app || current.OwnerPID != owner {
+		return failure(http.StatusConflict, "the program in this terminal changed")
+	}
+
+	return l.focus(ctx, terminal)
+}
+
+func (s *store) toolOwner(block, app string) (float64, bool) {
+	tool, found := s.tools[block]
+	if !found || tool.status.App != app {
+		return 0, false
+	}
+
+	_, visible := s.visibleTool(tool)
+	if !visible {
+		return 0, false
+	}
+
+	return tool.status.OwnerPID, true
 }

@@ -208,7 +208,7 @@ func (s *store) readScreen(ctx context.Context, due dueRead, now float64) {
 	result := askRead{pid: due.pid, session: due.session, stamp: due.stamp, screen: nil, now: now}
 
 	if s.ownsTerminal(ctx, due.processID) {
-		read := s.deps.Terminals.Of(due.terminal.App).Read(ctx, due.terminal, askLines)
+		read := s.ops(due.terminal.App).Read(ctx, due.terminal, askLines)
 		if read.Err == nil {
 			result.screen = &read.Stdout
 		}

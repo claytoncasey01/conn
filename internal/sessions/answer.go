@@ -303,7 +303,7 @@ func (s *store) sendKeys(ctx context.Context, plan sendPlan, decided answerSend)
 	if decided.text {
 		result = s.typeText(ctx, plan.terminal, plan.message)
 	} else {
-		result = s.deps.Terminals.Of(plan.terminal.App).Type(ctx, plan.terminal, decided.choice)
+		result = s.ops(plan.terminal.App).Type(ctx, plan.terminal, decided.choice)
 	}
 
 	if result.Err != nil {

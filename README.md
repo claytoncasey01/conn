@@ -1,6 +1,7 @@
 # Conn
 
-A local dashboard for Claude Code. It shows your live sessions and the agents inside each one,
+A local dashboard for Claude Code, OpenCode, Codex and Antigravity. It shows live sessions,
+lets you read and reply to Claude Code conversations, shows the agents inside each one,
 keeps an archive of finished sessions, and can list the pull requests that need your review, track
 your own, and start Claude Code sessions for both.
 

@@ -180,6 +180,8 @@ const prQueue = 64
 
 func (s *store) now() float64 { return float64(s.deps.Now().UnixMilli()) }
 
+func (s *store) ops(app termapp.App) termapp.Ops { return s.deps.Terminals.Of(app) }
+
 func (s *store) currentVersion() int64 { return s.version + s.bumpCount() }
 
 func (s *store) tick(ctx context.Context) {
@@ -809,15 +811,6 @@ func valueOr(value *float64, fallback float64) float64 {
 	}
 
 	return *value
-}
-
-func (s *store) agentDetail(pid, agentID string) ([]byte, bool) {
-	session, shown := s.shown(pid)
-	if !shown {
-		return nil, false
-	}
-
-	return s.agentPage(session, agentID)
 }
 
 func (s *store) agentPage(session *Session, agentID string) ([]byte, bool) {
