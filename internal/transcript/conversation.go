@@ -25,6 +25,29 @@ type Conversation struct {
 	Messages []Message `json:"messages"`
 	Earlier  bool      `json:"earlier"`
 	bytes    int
+	dropped  int
+}
+
+// Update is the newest messages, numbered from the transcript's first: From is the first of
+// them, First the oldest message still kept.
+type Update struct {
+	From     int       `json:"from"`
+	First    int       `json:"first"`
+	Messages []Message `json:"messages"`
+	Earlier  bool      `json:"earlier"`
+}
+
+// After is the messages numbered past after, or every kept one when after is not kept.
+func (c *Conversation) After(after int) Update {
+	start := after + 1 - c.dropped
+	if start < 0 || start > len(c.Messages) {
+		start = 0
+	}
+
+	return Update{
+		From: c.dropped + start, First: c.dropped,
+		Messages: append([]Message{}, c.Messages[start:]...), Earlier: c.Earlier,
+	}
 }
 
 func typed(line *js.Object, prompt string) bool {
@@ -59,6 +82,7 @@ func (c *Conversation) add(role, body string, when float64) {
 		c.Messages[0] = Message{}
 		c.Messages = c.Messages[1:]
 		c.Earlier = true
+		c.dropped++
 	}
 
 	message := Message{Role: role, At: js.Num(when), Text: strings.Clone(body)}

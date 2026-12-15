@@ -312,15 +312,16 @@ func (l *Loop) openHosted(ctx context.Context, sessionID pty.ID) Reply {
 	return reply
 }
 
-func (s *store) hostedAgentPage(sessionID pty.ID, agentID string) ([]byte, bool) {
+func (s *store) liveSession(pid string) (*Session, bool) {
+	sessionID, hosted := hostedID(pid)
+	if !hosted {
+		return s.shown(pid)
+	}
+
 	row, found := s.hostedRow(sessionID)
-	if !found {
+	if !found || row.session == nil {
 		return nil, false
 	}
 
-	if row.session == nil {
-		return nil, false
-	}
-
-	return s.agentPage(row.session, agentID)
+	return row.session, true
 }

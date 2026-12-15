@@ -167,10 +167,12 @@ func (s *Server) openTool(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, _ := body.Get("id")
-	tool, _ := body.Get("tool")
-	block, _ := id.(string)
-	app, _ := tool.(string)
+	s.answer(w, s.Sessions.OpenTool(r.Context(), textAt(body, "id"), textAt(body, "tool")))
+}
 
-	s.answer(w, s.Sessions.OpenTool(r.Context(), block, app))
+func textAt(body *js.Object, key string) string {
+	value, _ := body.Get(key)
+	text, _ := value.(string)
+
+	return text
 }

@@ -1,0 +1,37 @@
+{
+  "everything": {
+    "from": 0,
+    "first": 0,
+    "messages": [
+      {
+        "role": "user",
+        "at": 1793700000000,
+        "text": "fix the login"
+      },
+      {
+        "role": "assistant",
+        "at": 1793700005000,
+        "text": "Done: **login** works."
+      }
+    ],
+    "earlier": false
+  },
+  "nothingNew": {
+    "from": 2,
+    "first": 0,
+    "messages": [],
+    "earlier": false
+  },
+  "rest": {
+    "from": 1,
+    "first": 0,
+    "messages": [
+      {
+        "role": "assistant",
+        "at": 1793700005000,
+        "text": "Done: **login** works."
+      }
+    ],
+    "earlier": false
+  }
+}

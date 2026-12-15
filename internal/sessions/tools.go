@@ -181,7 +181,7 @@ func (l *Loop) OpenTool(ctx context.Context, block, app string) Reply {
 
 	terminal := termapp.Terminal{App: termapp.Rex, Group: block, Pane: block}
 
-	current, err := l.store.deps.Terminals.Rex.Status(ctx, terminal)
+	current, err := l.store.ops(termapp.Rex).Status(ctx, terminal)
 	if err != nil {
 		return failure(http.StatusBadGateway, "could not check the Rex terminal: "+err.Error())
 	}

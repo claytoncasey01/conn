@@ -3,11 +3,16 @@ package server
 import (
 	"net/http"
 	"regexp"
+	"strconv"
 )
 
-var agentRoute = regexp.MustCompile(`^/api/sessions/([0-9a-f]+)/agents/([A-Za-z0-9_-]+)$`)
+var (
+	agentRoute        = regexp.MustCompile(`^/api/sessions/([0-9a-f]+)/agents/([A-Za-z0-9_-]+)$`)
+	conversationRoute = regexp.MustCompile(`^/api/sessions/([0-9a-f]+)/conversation$`)
+)
 
 const (
+	textAfter    = "after is the number of a message the page holds, or -1"
 	pathSnapshot = "/api/snapshot"
 	pathEvents   = "/api/events"
 	streamRetry  = "retry: 1500\n"
@@ -25,6 +30,16 @@ func (s *Server) sessions(w http.ResponseWriter, r *http.Request, urlPath string
 		return true
 	case pathEvents:
 		s.events(w, r)
+
+		return true
+	}
+
+	if match := conversationRoute.FindStringSubmatch(urlPath); match != nil {
+		if !sessionID(match[1]) {
+			return false
+		}
+
+		s.conversation(w, r, match[1])
 
 		return true
 	}
@@ -52,6 +67,48 @@ func (s *Server) sessions(w http.ResponseWriter, r *http.Request, urlPath string
 	sendRaw(w, http.StatusOK, page)
 
 	return true
+}
+
+func (s *Server) conversation(w http.ResponseWriter, r *http.Request, pid string) {
+	if r.Method != http.MethodGet {
+		sendJSON(w, http.StatusMethodNotAllowed, errorBody{Error: textMethod})
+
+		return
+	}
+
+	after, valid := afterOf(r)
+	if !valid {
+		sendJSON(w, http.StatusBadRequest, errorBody{Error: textAfter})
+
+		return
+	}
+
+	data, found, err := s.Sessions.Conversation(r.Context(), pid, after)
+	if err != nil {
+		return
+	}
+
+	if !found {
+		sendJSON(w, http.StatusNotFound, errorBody{Error: textNotFound})
+
+		return
+	}
+
+	sendRaw(w, http.StatusOK, data)
+}
+
+func afterOf(r *http.Request) (int, bool) {
+	text := r.URL.Query().Get("after")
+	if text == "" {
+		return -1, true
+	}
+
+	after, err := strconv.Atoi(text)
+	if err != nil || after < -1 {
+		return 0, false
+	}
+
+	return after, true
 }
 
 func (s *Server) snapshot(w http.ResponseWriter, r *http.Request) {

@@ -1,4 +1,4 @@
-import type { AgentDetail, ChatMessage, SessionDetail, SessionSummary, ToolSession } from './types.ts'
+import type { SessionDetail, SessionSummary, ToolSession } from './types.ts'
 import { statusDot, statusLabel, toolDot, toolLabel } from './sessionStatus.ts'
 import { endedLabel } from './endedRow.ts'
 
@@ -47,23 +47,6 @@ export function searchRows(rows: Row[], app: string, query: string): Row[] {
     return [title(row), provider(row), row.repo, row.cwd, row.activity, 'branch' in row && row.branch]
       .some(value => value && value.toLowerCase().includes(term))
   }).sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting'))
-}
-
-export type PageRead = { kind: 'page'; page: AgentDetail } | { kind: 'missing' } | { kind: 'failed' }
-
-export function readPage(request: Promise<AgentDetail | null>): Promise<PageRead> {
-  return request.then(
-    (page): PageRead => page ? { kind: 'page', page } : { kind: 'missing' },
-    (): PageRead => ({ kind: 'failed' }),
-  )
-}
-
-export function chatMessages(page: AgentDetail | null): ChatMessage[] {
-  if (page?.excerpt) return [
-    { role: 'user' as const, at: null, text: page.excerpt.first },
-    { role: 'assistant' as const, at: null, text: page.excerpt.final },
-  ].filter(message => message.text)
-  return page?.conversation?.messages ?? []
 }
 
 type Part = { kind: 'text' | 'bold' | 'code' | 'block'; text: string }

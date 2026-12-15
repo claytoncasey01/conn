@@ -2,9 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { barGroups, matches } from './filters.ts'
 import { sessionGroups } from './sessionGroups.ts'
-import type { AgentDetail, SessionDetail, ToolSession } from './types.ts'
-import leadGolden from '../../testdata/answers/history/lead.json'
-import { chatMessages, chosen, known, identity, messageParts, providers, readPage, searchRows } from './workspace.ts'
+import type { SessionDetail, ToolSession } from './types.ts'
+import { chosen, known, identity, messageParts, providers, searchRows } from './workspace.ts'
 
 const claude = { id: '1', sessionId: 'a', name: 'Restore tabs', pr: null, model: 'sonnet', branch: 'fix/order', repo: 'demo/ui', status: 'idle' } as SessionDetail
 const tool = { id: '1', tool: 'opencode', toolName: 'OpenCode', repo: 'demo/api', status: 'waiting', activity: 'Run tests' } as ToolSession
@@ -59,20 +58,4 @@ test('message formatting preserves literal HTML and code and bounds the number o
     { kind: 'text', text: '\n' }, { kind: 'block', text: '<b>raw</b>' },
   ])
   assert.ok(messageParts('`a` '.repeat(800)).length <= 256)
-})
-
-test('a conversation Conn does not have is missing, not a failure worth retrying', async () => {
-  const page = { conversation: { messages: [], earlier: false } } as unknown as AgentDetail
-  assert.deepEqual(await readPage(Promise.resolve(page)), { kind: 'page', page })
-  assert.deepEqual(await readPage(Promise.resolve(null)), { kind: 'missing' })
-  assert.deepEqual(await readPage(Promise.reject(new Error('HTTP 500'))), { kind: 'failed' })
-})
-
-test('an older archive shows its first prompt and final response, a recorded one its messages', () => {
-  assert.deepEqual(chatMessages(leadGolden.older as unknown as AgentDetail), [
-    { role: 'user', at: null, text: 'fix the login' },
-    { role: 'assistant', at: null, text: 'done' },
-  ])
-  assert.deepEqual(chatMessages(leadGolden.recorded as unknown as AgentDetail), leadGolden.recorded.conversation.messages)
-  assert.deepEqual(chatMessages(null), [])
 })

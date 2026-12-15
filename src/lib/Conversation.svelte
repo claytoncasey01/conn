@@ -1,14 +1,15 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import type { SessionSource } from './source.svelte.ts'
-  import type { AgentDetail } from './types.ts'
   import { fetchEntryAgent } from './entry.ts'
   import { plainText } from './ask.ts'
-  import { chatMessages, claudeApp, messageParts, readPage } from './workspace.ts'
+  import { fetchConversation, readConversation, type Thread } from './conversation.ts'
+  import { claudeApp, messageParts } from './workspace.ts'
   import ProviderMark from './ProviderMark.svelte'
 
   let { source, archiveId }: { source: SessionSource; archiveId?: string } = $props()
-  let page = $state.raw<AgentDetail | null>(null)
+  let thread = $state.raw<Thread | null>(null)
+  let excerpt = $state(false)
   let failed = $state(false)
   let missing = $state(false)
   let retry = $state(0)
@@ -17,7 +18,7 @@
   const stamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
   const changed = $derived(source.session()?.lead.lastAt)
   const connected = $derived(source.connected())
-  const messages = $derived(chatMessages(page))
+  const messages = $derived(thread?.messages ?? [])
 
   function latest() {
     log.scrollTop = log.scrollHeight
@@ -36,22 +37,23 @@
     void changed
     void retry
     if (!connected) return
-    const current = source
+    const id = source.id
     const ended = archiveId
     let stale = false
     async function read() {
-      const livePage = () => current.agent('lead')
-      const request = ended ? fetchEntryAgent(ended, 'lead').then(archived => archived ?? livePage()) : livePage()
-      const result = await readPage(request)
+      const archived = ended ? () => fetchEntryAgent(ended, 'lead') : undefined
+      const result = await readConversation(thread, after => fetchConversation(id, after), archived)
       if (stale) return
       failed = result.kind === 'failed'
       missing = result.kind === 'missing'
-      if (result.kind !== 'page') return
-      page = result.page
+      if (result.kind !== 'thread') return
+      excerpt = result.excerpt
+      if (result.thread === thread) return
+      thread = result.thread
       await tick()
       if (!stale && following) latest()
     }
-    const timer = setTimeout(read, untrack(() => page) ? 150 : 0)
+    const timer = setTimeout(read, untrack(() => thread) ? 150 : 0)
     return () => { stale = true; clearTimeout(timer) }
   })
 </script>
@@ -61,9 +63,9 @@
   <div class="messages" role="region" aria-label="Conversation" tabindex="0" bind:this={log}
     onscroll={() => following = log.scrollHeight - log.clientHeight - log.scrollTop < 48}>
     <div class="stream">
-      {#if page?.excerpt}
+      {#if excerpt}
         <div class="note">This archive kept only the first prompt and final response.</div>
-      {:else if page?.conversation?.earlier}
+      {:else if thread?.earlier}
         <div class="note">Showing the most recent messages.</div>
       {/if}
       {#each messages as message}
@@ -89,7 +91,7 @@
         {#if missing && archiveId}
           <div class="note" role="status">Conn doesn’t have this conversation.</div>
         {:else if !failed}
-          <div class="note" role="status">{page || missing ? 'No messages recorded yet.' : connected ? 'Loading conversation…' : 'Waiting for Conn to reconnect…'}</div>
+          <div class="note" role="status">{thread || missing ? 'No messages recorded yet.' : connected ? 'Loading conversation…' : 'Waiting for Conn to reconnect…'}</div>
         {/if}
       {/each}
       {#if failed}

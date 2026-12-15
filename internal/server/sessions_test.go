@@ -174,6 +174,7 @@ func TestSessionRoutes(t *testing.T) {
 	}
 
 	notFound := `{"error":"not found"}`
+	method := `{"error":"method not allowed"}`
 	tests := []struct {
 		method, target string
 		status         int
@@ -182,6 +183,18 @@ func TestSessionRoutes(t *testing.T) {
 		{http.MethodGet, "/api/sessions/123/agents/lead", http.StatusNotFound, notFound},
 		{http.MethodPost, "/api/sessions/123/agents/lead", http.StatusNotFound, notFound},
 		{http.MethodGet, "/api/sessions/abc/agents/lead", http.StatusOK, shell},
+		{http.MethodGet, "/api/sessions/123/conversation", http.StatusNotFound, notFound},
+		{http.MethodGet, "/api/sessions/123/conversation?after=4", http.StatusNotFound, notFound},
+		{
+			http.MethodGet, "/api/sessions/123/conversation?after=x", http.StatusBadRequest,
+			`{"error":"after is the number of a message the page holds, or -1"}`,
+		},
+		{
+			http.MethodGet, "/api/sessions/123/conversation?after=-2", http.StatusBadRequest,
+			`{"error":"after is the number of a message the page holds, or -1"}`,
+		},
+		{http.MethodPost, "/api/sessions/123/conversation", http.StatusMethodNotAllowed, method},
+		{http.MethodGet, "/api/sessions/abc/conversation", http.StatusOK, shell},
 		{http.MethodGet, "/api/sessions/1/agents/a.b", http.StatusOK, shell},
 		{
 			http.MethodGet, "/api/sessions/0123456789abcdef0123456789abcdef/agents/lead",

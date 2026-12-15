@@ -17,6 +17,7 @@ func apiRoutes() []apiRoute {
 		{http.MethodGet, "/api/snapshot"},
 		{http.MethodGet, "/api/events"},
 		{http.MethodGet, "/api/sessions/123/agents/abc"},
+		{http.MethodGet, "/api/sessions/123/conversation?after=4"},
 		{http.MethodPost, "/api/sessions/123/stop"},
 		{http.MethodPost, "/api/sessions/123/reply"},
 		{http.MethodPost, "/api/sessions/123/answer"},
