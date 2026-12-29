@@ -1,22 +1,15 @@
 <script lang="ts">
-  import { live, openTerminal } from './live.svelte.ts'
+  import { openTerminal } from './live.svelte.ts'
+  import { opener } from './opener.svelte.ts'
 
   let { id, name }: { id: string; name: string } = $props()
 
-  let opening = $state(false)
-  let result = $state<Awaited<ReturnType<typeof openTerminal>> | null>(null)
-
-  async function open() {
-    if (opening || !live.connected) return
-    opening = true
-    result = null
-    result = await openTerminal(id)
-    opening = false
-  }
+  const terminal = opener(() => openTerminal(id))
 </script>
 
-<button type="button" onclick={open} disabled={opening || !live.connected} aria-label="Open the terminal of {name}">Open terminal</button>
-{#if result}
+<button type="button" onclick={terminal.open} disabled={terminal.disabled} aria-label="Open the terminal of {name}">Open terminal</button>
+{#if terminal.result}
+  {@const result = terminal.result}
   <span role={result.ok ? 'status' : 'alert'} class:bad={!result.ok} data-content>{result.ok ? result.text : result.error}</span>
 {/if}
 

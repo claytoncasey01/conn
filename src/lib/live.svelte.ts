@@ -6,7 +6,7 @@ import { parseEntryAction, type EntryActionResult } from './entryAction.ts'
 import { fetchEntry as readEntry } from './entry.ts'
 import { repoBody } from './runLegs.ts'
 import type { AdvisorChoice } from './advisor.ts'
-import type { AgentDetail, HistoryEntry, HistoryList, ResearchModel, RunLayout, SessionDetail, Snapshot, WorkList } from './types.ts'
+import type { AgentDetail, HistoryEntry, HistoryList, ResearchModel, RunLayout, SessionDetail, Snapshot, ToolSession, WorkList } from './types.ts'
 
 export const live = $state({ snap: null as Snapshot | null, connected: false, locked: false, now: Date.now() })
 
@@ -75,14 +75,25 @@ export async function answerSession(sessionId: string, askId: string, choice: st
   }
 }
 
-export async function openTerminal(sessionId: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+export type Opened = ReturnType<typeof parseOpened>
+
+async function requestOpen(path: string, body?: object): Promise<Opened> {
   try {
-    const r = await api(`/api/sessions/${sessionId}/terminal`, { method: 'POST', headers: { 'x-conn': '1' } })
+    const r = await api(path, {
+      method: 'POST',
+      headers: { 'x-conn': '1', ...(body && { 'content-type': 'application/json' }) },
+      ...(body && { body: JSON.stringify(body) }),
+    })
     return parseOpened(r.status, await r.json().catch(() => null))
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : 'request failed' }
+  } catch {
+    return { ok: false, error: 'Couldn’t reach Conn. Check the connection and try again.' }
   }
 }
+
+export const openTerminal = (sessionId: string): Promise<Opened> => requestOpen(`/api/sessions/${sessionId}/terminal`)
+
+export const openTool = (row: ToolSession): Promise<Opened> =>
+  requestOpen('/api/tools/terminal', { id: row.id, tool: row.tool })
 
 export const work = $state({ list: null as WorkList | null, loading: false })
 

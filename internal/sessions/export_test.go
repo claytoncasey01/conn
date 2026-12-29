@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/claytoncasey01/conn/internal/run"
 	"github.com/claytoncasey01/conn/internal/termapp"
 )
 
@@ -24,6 +25,8 @@ func ProcArgsEnvironment(raw []byte) ([]string, bool) { return procArgsEnvironme
 func CmuxIDOf(environment []string, name string) (string, bool) {
 	return idOf(environment, name, cmuxID.MatchString)
 }
+
+func AppError(result run.Result) string { return appError(result) }
 
 func CloseFailure(err error) Reply { return closeFailure(err) }
 
