@@ -57,14 +57,23 @@ func TestArgs(t *testing.T) {
 			}),
 		},
 		{
-			name: "only MCP tools switch every built-in off",
+			name: "only MCP tools leave tool search as the one built-in",
 			opts: claude.Opts{AllowedTools: slackRead},
-			want: joined(base("1"), []string{"--tools", "", "--allowedTools"}, slackRead),
+			want: joined(base("1"), []string{"--tools", "ToolSearch", "--allowedTools"}, slackRead),
+		},
+		{
+			name: "a run without MCP servers has nothing to search for",
+			opts: claude.Opts{AllowedTools: slackRead, NoMCP: true},
+			want: joined(base("1"), []string{
+				"--strict-mcp-config", "--tools", "", "--allowedTools",
+			}, slackRead),
 		},
 		{
 			name: "a mixed list names its built-ins once each, and keeps the permission list whole",
 			opts: claude.Opts{AllowedTools: mixed},
-			want: joined(base("1"), []string{"--tools", "Read,Grep,Bash", "--allowedTools"}, mixed),
+			want: joined(base("1"), []string{
+				"--tools", "Read,Grep,Bash,ToolSearch", "--allowedTools",
+			}, mixed),
 		},
 		{
 			name: "an empty list still passes --tools and no --allowedTools",
@@ -78,7 +87,7 @@ func TestArgs(t *testing.T) {
 				DisallowedTools: []string{"mcp__a__write", "mcp__a__delete"},
 			},
 			want: joined(base("1"), []string{
-				"--tools", "", "--disallowedTools", "mcp__a__write", "mcp__a__delete",
+				"--tools", "ToolSearch", "--disallowedTools", "mcp__a__write", "mcp__a__delete",
 				"--allowedTools", "mcp__a__read",
 			}),
 		},

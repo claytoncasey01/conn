@@ -64,6 +64,15 @@ func TestOutcome(t *testing.T) {
 			wantMsg: "claude reported an error",
 		},
 		{
+			name: "an error result with no text gives its errors",
+			lines: []string{
+				`{"type":"result","is_error":true,"subtype":"error_max_budget_usd",` +
+					`"errors":["Reached maximum budget ($0.25)",7,"stopped"]}`,
+			},
+			wantErr: ErrReported,
+			wantMsg: "Reached maximum budget ($0.25); stopped",
+		},
+		{
 			name: "a denial fails a strict run",
 			lines: []string{
 				`{"type":"result","result":"x","permission_denials":` +
@@ -166,6 +175,67 @@ func TestStreamReportsSignedOutConnectors(t *testing.T) {
 	want := []string{"Atlassian", "Slack"}
 	if !slices.Equal(needing, want) {
 		t.Errorf("needing = %q, want %q", needing, want)
+	}
+}
+
+func TestStreamReportsConnectorsTheAccountLacks(t *testing.T) {
+	t.Parallel()
+
+	const (
+		slackTool     = "mcp__claude_ai_Slack__slack_read_user_profile"
+		atlassianTool = "mcp__claude_ai_Atlassian__atlassianUserInfo"
+	)
+
+	tests := []struct {
+		name    string
+		allowed []string
+		servers string
+		want    []string
+	}{
+		{
+			name: "the run's connector is not listed", allowed: []string{slackTool},
+			servers: `,"mcp_servers":[{"name":"claude.ai Canva","status":"connected"}]`,
+			want:    []string{"Slack"},
+		},
+		{
+			name: "no server is listed", allowed: []string{atlassianTool, slackTool},
+			servers: `,"mcp_servers":[]`, want: []string{"Atlassian", "Slack"},
+		},
+		{
+			name: "a connector still starting is there", allowed: []string{slackTool},
+			servers: `,"mcp_servers":[{"name":"claude.ai Slack","status":"pending"}]`,
+		},
+		{
+			name: "a connector under its other name is there", allowed: []string{atlassianTool},
+			servers: `,"mcp_servers":[{"name":"claude.ai Atlassian MCP","status":"connected"}]`,
+		},
+		{
+			name: "a signed-out connector is named once", allowed: []string{slackTool},
+			servers: `,"mcp_servers":[{"name":"claude.ai Slack","status":"needs-auth"}]`,
+			want:    []string{"Slack"},
+		},
+		{
+			name: "a run that does not use the connector", allowed: []string{"Grep"},
+			servers: `,"mcp_servers":[]`,
+		},
+		{name: "a start that does not list servers", allowed: []string{slackTool}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var needing []string
+
+			opts := Opts{
+				AllowedTools: tt.allowed, OnAuth: func(names []string) { needing = names },
+			}
+			readAll(opts, `{"type":"system","subtype":"init"`+tt.servers+`}`)
+
+			if !slices.Equal(needing, tt.want) {
+				t.Errorf("needing = %q, want %q", needing, tt.want)
+			}
+		})
 	}
 }
 

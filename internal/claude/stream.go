@@ -23,7 +23,8 @@ const (
 	maxStderrShown   = 300
 	maxReportedShown = 400
 
-	claudeAIPrefix = "claude.ai "
+	claudeAIPrefix     = "claude.ai "
+	claudeAIToolPrefix = mcpToolPrefix + "claude_ai_"
 )
 
 // Answer is what a run answered: Structured when Opts.Schema was set, else Text.
@@ -87,6 +88,8 @@ func (s *stream) started(event *js.Object) {
 		needing = append(needing, name)
 	}
 
+	needing = append(needing, missingConnectors(event, s.opts.AllowedTools)...)
+
 	if len(needing) == 0 {
 		return
 	}
@@ -96,13 +99,45 @@ func (s *stream) started(event *js.Object) {
 	}
 }
 
+func watchedConnectors() []string { return []string{"Atlassian", "Slack"} }
+
+// missingConnectors are the connectors a run is allowed to use that the account does not have.
+func missingConnectors(event *js.Object, allowed []string) []string {
+	servers, isListed := value(event, "mcp_servers").([]any)
+	if !isListed {
+		return nil
+	}
+
+	missing := []string{}
+
+	for _, watched := range watchedConnectors() {
+		if !allowsPrefix(allowed, claudeAIToolPrefix+watched) {
+			continue
+		}
+
+		if !hasConnector(servers, watched) {
+			missing = append(missing, watched)
+		}
+	}
+
+	return missing
+}
+
+func hasConnector(servers []any, connector string) bool {
+	return slices.ContainsFunc(servers, func(item any) bool {
+		server, isObject := item.(*js.Object)
+
+		return isObject && strings.HasPrefix(text(server, "name"), claudeAIPrefix+connector)
+	})
+}
+
 func watchedConnector(server *js.Object) (string, bool) {
 	if text(server, "status") != "needs-auth" {
 		return "", false
 	}
 
 	name := text(server, "name")
-	for _, watched := range []string{"Atlassian", "Slack"} {
+	for _, watched := range watchedConnectors() {
 		if strings.HasPrefix(name, claudeAIPrefix+watched) {
 			return strings.TrimSuffix(strings.TrimPrefix(name, claudeAIPrefix), " MCP"), true
 		}
@@ -136,7 +171,7 @@ func (s *stream) stepped(event *js.Object) {
 			continue
 		}
 
-		if name == "ToolSearch" {
+		if name == toolSearch {
 			continue
 		}
 
@@ -155,12 +190,7 @@ func outcome(final *js.Object, opts Opts, exit, stderr string) (Answer, error) {
 	}
 
 	if js.Truthy(value(final, "is_error")) {
-		reported := ErrReported.Error()
-		if result := value(final, "result"); result != nil {
-			reported = js.String(result)
-		}
-
-		return Answer{}, reportedError{text: js.Slice(reported, maxReportedShown)}
+		return Answer{}, reportedError{text: js.Slice(reported(final), maxReportedShown)}
 	}
 
 	err := denials(final, opts)
@@ -169,6 +199,27 @@ func outcome(final *js.Object, opts Opts, exit, stderr string) (Answer, error) {
 	}
 
 	return answered(final, opts)
+}
+
+func reported(final *js.Object) string {
+	if result := value(final, "result"); result != nil {
+		return js.String(result)
+	}
+
+	messages := []string{}
+
+	for _, item := range list(final, "errors") {
+		message, isText := item.(string)
+		if isText && message != "" {
+			messages = append(messages, message)
+		}
+	}
+
+	if len(messages) == 0 {
+		return ErrReported.Error()
+	}
+
+	return strings.Join(messages, "; ")
 }
 
 func denials(final *js.Object, opts Opts) error {

@@ -13,7 +13,7 @@ dontAsk
 --max-budget-usd
 0.25
 --tools
-
+ToolSearch
 --disallowedTools
 mcp__claude_ai_Atlassian__addCommentToJiraIssue
 mcp__claude_ai_Atlassian__addWorklogToJiraIssue

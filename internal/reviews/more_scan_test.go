@@ -212,7 +212,7 @@ func TestDScanThroughTheRealRunnerTurnsBuiltinsOff(t *testing.T) {
 		t.Fatalf("no --tools in %q", argv)
 	}
 
-	if argv[tools+1] != "" {
+	if argv[tools+1] != "ToolSearch" {
 		t.Errorf("--tools %q", argv[tools+1])
 	}
 

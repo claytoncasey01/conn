@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -121,6 +122,31 @@ func TestALegacyRunWhoseWorktreeIsNotMadeIsNotTakenForAnEnclosingRepository(t *t
 	if made.record("PROJ-1").Error != nil {
 		if strings.Contains(*made.record("PROJ-1").Error, "dotfiles") {
 			t.Error(*made.record("PROJ-1").Error)
+		}
+	}
+}
+
+func TestOnlyTheReadersLoadTheConnectors(t *testing.T) {
+	t.Parallel()
+
+	made := startable(t, "indeterminate")
+	withoutMCP := sync.Map{}
+	made.helper = func(_ context.Context, opts claude.Opts) (claude.Answer, error) {
+		withoutMCP.Store(opts.Name, opts.NoMCP)
+
+		return claude.Answer{Text: "", Structured: body(t, `{"summary":"s","facts":[],`+
+			`"questions":[],"brief":"b","answered":[],"open":[{"text":"q?","why":"w",`+
+			`"choices":["a","b"]}]}`)}, nil
+	}
+
+	same(t, "start", made.work.Start("PROJ-2", body(t, `{"model":"haiku","force":true}`)).Code,
+		200)
+	until(t, "the questions", func() bool { return made.state("PROJ-2") == "asking" })
+
+	for name, want := range map[string]bool{"jira-PROJ-2": false, "synth-PROJ-2": true} {
+		got, _ := withoutMCP.Load(name)
+		if got != want {
+			t.Errorf("%s: NoMCP = %v, want %v", name, got, want)
 		}
 	}
 }

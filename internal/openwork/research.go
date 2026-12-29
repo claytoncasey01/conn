@@ -367,7 +367,7 @@ func (w *Work) synthesize(step *task, record *Record, found findings) error {
 		Prompt: SynthPrompt(record, found.results, found.unreliable), Model: modelSonnet,
 		Name: "synth-" + record.Key, AllowedTools: []string{}, DisallowedTools: nil, Dir: "",
 		Schema: synthSchema, BudgetUSD: synthBudget, Timeout: synthTimeout, Lenient: false,
-		NoMCP: false, OnDenied: nil, OnProgress: nil, OnAuth: nil,
+		NoMCP: true, OnDenied: nil, OnProgress: nil, OnAuth: nil,
 	}
 
 	step.outside(func() { answer, err = w.deps.Helper(ctx, opts) })
