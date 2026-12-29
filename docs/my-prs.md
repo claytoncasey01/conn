@@ -175,7 +175,8 @@ those things and is denied the plain commands for them, but it runs as your own 
 `gh api graphql` or a reworded command could still do them.
 
 The Slack draft is saved by a short headless Haiku run whose only tools are Slack's channel search
-and draft tools; every other Slack write, and the Atlassian and Google write tools, are denied.
+and draft tools, and the tool search that finds them; every other Slack write, and the Atlassian
+and Google write tools, are denied.
 Conn trusts the run's report of success: it cannot see which channel the draft went to, so a
 channel whose name or description steers the run could put the draft somewhere else. A run can
 also report a failure after the draft was saved, so a retry may leave a second draft.

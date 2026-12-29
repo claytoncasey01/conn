@@ -126,6 +126,38 @@ func TestALegacyRunWhoseWorktreeIsNotMadeIsNotTakenForAnEnclosingRepository(t *t
 	}
 }
 
+func TestAReaderWithoutItsConnectorIsUnreliable(t *testing.T) {
+	t.Parallel()
+
+	made := startable(t, "indeterminate")
+	synthesis := make(chan string, 1)
+	made.helper = func(_ context.Context, opts claude.Opts) (claude.Answer, error) {
+		switch opts.Name {
+		case "jira-PROJ-2":
+			opts.OnAuth([]string{"Atlassian"})
+		case "synth-PROJ-2":
+			synthesis <- opts.Prompt
+		}
+
+		return claude.Answer{Text: "", Structured: body(t, `{"summary":"s","facts":[],`+
+			`"questions":[],"brief":"b","answered":[],"open":[{"text":"q?","why":"w",`+
+			`"choices":["a","b"]}]}`)}, nil
+	}
+
+	same(t, "start", made.work.Start("PROJ-2", body(t, `{"model":"haiku","force":true}`)).Code,
+		200)
+	until(t, "the questions", func() bool { return made.state("PROJ-2") == "asking" })
+
+	want := "ran while Atlassian was not signed in, so what it did not find is unreliable"
+	if prompt := <-synthesis; !strings.Contains(prompt, want) {
+		t.Errorf("the synthesis prompt does not say %q:\n%s", want, prompt)
+	}
+
+	if !made.has("record atlassian false Open work's Jira reader ran while Atlassian was not") {
+		t.Error(strings.Join(made.lines(), "\n"))
+	}
+}
+
 func TestOnlyTheReadersLoadTheConnectors(t *testing.T) {
 	t.Parallel()
 

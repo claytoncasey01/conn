@@ -304,7 +304,10 @@ func readerModule(id string) string {
 }
 
 func (w *Work) runReader(step *task, record *Record, agent *Agent, found findings) {
+	needing := []string{}
 	opts := w.readerOpts(record, agent, found)
+	opts.OnAuth = func(names []string) { needing = names }
+
 	ctx, done := w.track(record.Key)
 
 	var (
@@ -334,12 +337,25 @@ func (w *Work) runReader(step *task, record *Record, agent *Agent, found finding
 		return
 	}
 
-	w.record(readerModule(agent.ID), true, "Open work's "+agent.Name+" worked")
+	w.recordReader(record, agent, found, needing)
 	found.results.Set(agent.ID, answer.Structured)
 	agent.State = agentDone
 	agent.Finding = js.Cut(summaryOf(answer.Structured), maxFindingUnits)
 	agent.EndedAt = &ended
 	w.log(record, logSource, agent.Name+": "+agent.Finding)
+}
+
+func (w *Work) recordReader(record *Record, agent *Agent, found findings, needing []string) {
+	if len(needing) == 0 {
+		w.record(readerModule(agent.ID), true, "Open work's "+agent.Name+" worked")
+
+		return
+	}
+
+	why := strings.Join(needing, " and ") + " was not signed in"
+	w.record(readerModule(agent.ID), false, "Open work's "+agent.Name+" ran while "+why)
+	found.unreliable.Set(agent.ID, "ran while "+why+", so what it did not find is unreliable")
+	w.log(record, logError, agent.Name+" ran while "+why)
 }
 
 func summaryOf(structured any) string {

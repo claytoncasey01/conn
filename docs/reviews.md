@@ -57,8 +57,8 @@ recently updated first. The filter bar has Status and Author. The tab's badge co
   the reset. My PRs waits for the same reset.
 - **Slack channels.** With Slack on and at least one channel chosen, a short headless Haiku run
   reads the chosen channels for posts that announce a PR of an allowed repository. It has only
-  Slack's read tools and no shell. It runs only while a dashboard is open: at most every 10
-  minutes, on Refresh, and a few times in the first 90 minutes after a new PR shows up without a
+  Slack's read tools, the tool search that finds them, and no shell. It runs only while a
+  dashboard is open: at most every 10 minutes, on Refresh, and a few times in the first 90 minutes after a new PR shows up without a
   post. It never reads more than 2 days back. The same run reads a post's thread for a re-review
   ask.
 - **Slack DMs.** With Slack on and the DM switch on, a second run of the same kind searches your

@@ -46,7 +46,7 @@ func OtherConnectorWrite() []string {
 func connectorTools(server string, names []string) []string {
 	tools := make([]string, 0, len(names))
 	for _, name := range names {
-		tools = append(tools, "mcp__claude_ai_"+server+"__"+name)
+		tools = append(tools, claudeAIToolPrefix+server+"__"+name)
 	}
 
 	return tools

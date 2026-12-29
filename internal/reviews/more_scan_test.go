@@ -184,7 +184,7 @@ func dStandIn(t *testing.T) (string, string) {
 	return bin, argv
 }
 
-func TestDScanThroughTheRealRunnerTurnsBuiltinsOff(t *testing.T) {
+func TestDScanThroughTheRealRunnerOffersOnlyToolSearch(t *testing.T) {
 	t.Parallel()
 
 	bin, argvFile := dStandIn(t)

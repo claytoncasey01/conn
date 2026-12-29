@@ -23,8 +23,7 @@ const (
 	maxStderrShown   = 300
 	maxReportedShown = 400
 
-	claudeAIPrefix     = "claude.ai "
-	claudeAIToolPrefix = mcpToolPrefix + "claude_ai_"
+	claudeAIPrefix = "claude.ai "
 )
 
 // Answer is what a run answered: Structured when Opts.Schema was set, else Text.
@@ -68,28 +67,7 @@ func (s *stream) read(line []byte) {
 }
 
 func (s *stream) started(event *js.Object) {
-	needing := []string{}
-
-	for _, item := range list(event, "mcp_servers") {
-		server, isObject := item.(*js.Object)
-		if !isObject {
-			continue
-		}
-
-		name, watched := watchedConnector(server)
-		if !watched {
-			continue
-		}
-
-		if slices.Contains(needing, name) {
-			continue
-		}
-
-		needing = append(needing, name)
-	}
-
-	needing = append(needing, missingConnectors(event, s.opts.AllowedTools)...)
-
+	needing := needingConnectors(event, s.opts.AllowedTools)
 	if len(needing) == 0 {
 		return
 	}
@@ -99,51 +77,41 @@ func (s *stream) started(event *js.Object) {
 	}
 }
 
-func watchedConnectors() []string { return []string{"Atlassian", "Slack"} }
-
-// missingConnectors are the connectors a run is allowed to use that the account does not have.
-func missingConnectors(event *js.Object, allowed []string) []string {
+// needingConnectors are the connectors a run may use that are missing or signed out.
+func needingConnectors(event *js.Object, allowed []string) []string {
 	servers, isListed := value(event, "mcp_servers").([]any)
 	if !isListed {
 		return nil
 	}
 
-	missing := []string{}
+	needing := []string{}
 
-	for _, watched := range watchedConnectors() {
-		if !allowsPrefix(allowed, claudeAIToolPrefix+watched) {
+	for _, connector := range []string{"Atlassian", "Slack"} {
+		if !allowsPrefix(allowed, claudeAIToolPrefix+connector) {
 			continue
 		}
 
-		if !hasConnector(servers, watched) {
-			missing = append(missing, watched)
+		if !hasUsable(servers, connector) {
+			needing = append(needing, connector)
 		}
 	}
 
-	return missing
+	return needing
 }
 
-func hasConnector(servers []any, connector string) bool {
+func hasUsable(servers []any, connector string) bool {
 	return slices.ContainsFunc(servers, func(item any) bool {
 		server, isObject := item.(*js.Object)
-
-		return isObject && strings.HasPrefix(text(server, "name"), claudeAIPrefix+connector)
-	})
-}
-
-func watchedConnector(server *js.Object) (string, bool) {
-	if text(server, "status") != "needs-auth" {
-		return "", false
-	}
-
-	name := text(server, "name")
-	for _, watched := range watchedConnectors() {
-		if strings.HasPrefix(name, claudeAIPrefix+watched) {
-			return strings.TrimSuffix(strings.TrimPrefix(name, claudeAIPrefix), " MCP"), true
+		if !isObject {
+			return false
 		}
-	}
 
-	return "", false
+		if text(server, "status") == "needs-auth" {
+			return false
+		}
+
+		return strings.HasPrefix(text(server, "name"), claudeAIPrefix+connector)
+	})
 }
 
 func (s *stream) stepped(event *js.Object) {
@@ -203,7 +171,10 @@ func outcome(final *js.Object, opts Opts, exit, stderr string) (Answer, error) {
 
 func reported(final *js.Object) string {
 	if result := value(final, "result"); result != nil {
-		return js.String(result)
+		message := js.String(result)
+		if js.Trim(message) != "" {
+			return message
+		}
 	}
 
 	messages := []string{}

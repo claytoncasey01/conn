@@ -73,6 +73,26 @@ func TestOutcome(t *testing.T) {
 			wantMsg: "Reached maximum budget ($0.25); stopped",
 		},
 		{
+			name: "an error result with blank text gives its errors",
+			lines: []string{
+				`{"type":"result","is_error":true,"result":" ","errors":["stopped"]}`,
+			},
+			wantErr: ErrReported,
+			wantMsg: "stopped",
+		},
+		{
+			name:    "an error result with an empty list of errors",
+			lines:   []string{`{"type":"result","is_error":true,"result":"","errors":[]}`},
+			wantErr: ErrReported,
+			wantMsg: "claude reported an error",
+		},
+		{
+			name:    "an error result whose errors are not a list",
+			lines:   []string{`{"type":"result","is_error":true,"errors":"stopped"}`},
+			wantErr: ErrReported,
+			wantMsg: "claude reported an error",
+		},
+		{
 			name: "a denial fails a strict run",
 			lines: []string{
 				`{"type":"result","result":"x","permission_denials":` +
@@ -164,11 +184,15 @@ func TestStreamReportsSignedOutConnectors(t *testing.T) {
 
 	var needing []string
 
-	opts := Opts{OnAuth: func(names []string) { needing = names }}
+	opts := Opts{
+		AllowedTools: []string{
+			"mcp__claude_ai_Atlassian__getJiraIssue", "mcp__claude_ai_Slack__slack_read_channel",
+		},
+		OnAuth: func(names []string) { needing = names },
+	}
 	readAll(opts, `{"type":"system","subtype":"init","mcp_servers":[`+
 		`{"name":"claude.ai Atlassian MCP","status":"needs-auth"},`+
 		`{"name":"claude.ai Atlassian","status":"needs-auth"},`+
-		`{"name":"claude.ai Slack","status":"connected"},`+
 		`{"name":"claude.ai Gmail","status":"needs-auth"},`+
 		`{"name":"claude.ai Slack","status":"needs-auth"}]}`)
 
@@ -178,7 +202,7 @@ func TestStreamReportsSignedOutConnectors(t *testing.T) {
 	}
 }
 
-func TestStreamReportsConnectorsTheAccountLacks(t *testing.T) {
+func TestStreamReportsConnectorsTheRunCannotUse(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -215,6 +239,16 @@ func TestStreamReportsConnectorsTheAccountLacks(t *testing.T) {
 			want:    []string{"Slack"},
 		},
 		{
+			name: "a signed-out connector beside one that works", allowed: []string{atlassianTool},
+			servers: `,"mcp_servers":[{"name":"claude.ai Atlassian","status":"needs-auth"},` +
+				`{"name":"claude.ai Atlassian MCP","status":"connected"}]`,
+		},
+		{
+			name: "a signed-out connector the run does not use", allowed: []string{atlassianTool},
+			servers: `,"mcp_servers":[{"name":"claude.ai Slack","status":"needs-auth"},` +
+				`{"name":"claude.ai Atlassian","status":"connected"}]`,
+		},
+		{
 			name: "a run that does not use the connector", allowed: []string{"Grep"},
 			servers: `,"mcp_servers":[]`,
 		},
@@ -243,7 +277,10 @@ func TestStreamSaysNothingWhenEveryConnectorIsSignedIn(t *testing.T) {
 	t.Parallel()
 
 	called := false
-	opts := Opts{OnAuth: func([]string) { called = true }}
+	opts := Opts{
+		AllowedTools: []string{"mcp__claude_ai_Slack__slack_read_channel"},
+		OnAuth:       func([]string) { called = true },
+	}
 	readAll(opts, `{"type":"system","subtype":"init","mcp_servers":[`+
 		`{"name":"claude.ai Slack","status":"connected"}]}`)
 

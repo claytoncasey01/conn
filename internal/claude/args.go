@@ -20,12 +20,13 @@ const (
 
 	maxStepArgument = 70
 
-	mcpToolPrefix = "mcp__"
+	mcpToolPrefix      = "mcp__"
+	claudeAIToolPrefix = mcpToolPrefix + "claude_ai_"
 
 	toolSearch = "ToolSearch"
 )
 
-var connectorTool = regexp.MustCompile(`^mcp__claude_ai_(.+?)__(.+)$`)
+var connectorTool = regexp.MustCompile(`^` + claudeAIToolPrefix + `(.+?)__(.+)$`)
 
 // Opts describe one run.
 type Opts struct {
