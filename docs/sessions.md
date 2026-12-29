@@ -13,6 +13,9 @@ Conn keeps up to 200 recent text messages, up to 16 KiB each and 256 KiB in tota
 side conversations, tool output and thinking blocks. Older messages stay in the original
 transcript. [History](history.md) shows a read-only conversation for finished sessions.
 
+**Open terminal**, on a session in cmux or Rex, brings its terminal to the front. If the terminal
+has gone, Conn says why.
+
 ## What a row tells you
 
 - **Needs input.** A session stopped on a permission prompt, a question or a dialog shows as

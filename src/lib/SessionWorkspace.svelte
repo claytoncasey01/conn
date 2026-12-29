@@ -15,6 +15,8 @@
   import AskPanel from './AskPanel.svelte'
   import ProviderMark from './ProviderMark.svelte'
   import StopSession from './StopSession.svelte'
+  import JumpButton from './JumpButton.svelte'
+  import { inTerminalApp } from './jump.ts'
   import InterruptButton from './InterruptButton.svelte'
 
   let { rows, all, drafts }: { rows: Row[]; all: Row[]; drafts: Drafts } = $props()
@@ -77,6 +79,9 @@
                 {@const id = current.id}
                 <button onclick={() => toggleTerminal(id)} aria-pressed={terminalPanel.open === id}>Terminal</button>
                 {#if interruptOnRow(current)}<InterruptButton {id} compact />{/if}
+              {/if}
+              {#if inTerminalApp(current)}
+                <JumpButton id={current.id} name={current.name} />
               {/if}
               <StopSession id={current.id} name={current.name} busy={current.status !== 'idle'} compact ended={endedHosted(current)} />
             </div>

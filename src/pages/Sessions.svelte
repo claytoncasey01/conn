@@ -6,6 +6,8 @@
   import { bootIn, bootOut } from '../lib/fx.ts'
   import Brand from '../lib/Brand.svelte'
   import StopSession from '../lib/StopSession.svelte'
+  import JumpButton from '../lib/JumpButton.svelte'
+  import { inTerminalApp } from '../lib/jump.ts'
   import InterruptButton from '../lib/InterruptButton.svelte'
   import { interruptOnRow } from '../lib/interrupt.ts'
   import { endedHosted, endedLabel } from '../lib/endedRow.ts'
@@ -303,6 +305,9 @@
                     {#if interruptOnRow(s)}
                       <InterruptButton id={s.id} compact />
                     {/if}
+                  {/if}
+                  {#if inTerminalApp(s)}
+                    <JumpButton id={s.id} name={s.name} />
                   {/if}
                   <StopSession id={s.id} name={s.name} busy={hot} compact ended={endedHosted(s)} />
                 </div>
