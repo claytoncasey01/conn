@@ -62,8 +62,9 @@ settings, greyed, with "Off: conn makes no calls".
   Sessions stay. Check runs `gh auth status`.
 - **Slack** (your claude.ai Slack connector, through short metered `claude -p` runs with only
   Slack's read tools and the tool search that finds them). Off stops the Reviews channel and DM
-  scans and the My PRs Slack draft, so Reviews lists from GitHub alone. Its settings are the channels, the DM scan switch, and the
-  channel drafts go to. Check runs one capped `claude -p` run that reads your Slack profile.
+  scans and the My PRs Slack draft, so Reviews lists from GitHub alone. Its settings are the
+  channels, the DM scan switch, and the channel drafts go to. Check runs one capped `claude -p`
+  run that reads your Slack profile.
 - **Atlassian** (your claude.ai Atlassian connector, the same kind of run). Off stops
   [Open work](open-work.md), ticket sessions, the PR or ticket filter and ticket links. Check runs
   one such run that reads your Atlassian user.
