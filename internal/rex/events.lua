@@ -116,44 +116,38 @@ local function runningTools()
   return sweep.terminals
 end
 
+-- The pid of the Claude Code in each terminal's foreground, or none.
+local none = 0
 local claudeIn, tracked = {}, 0
 
-local function track(block, runsClaude)
-  if claudeIn[block] == nil then
-    if tracked >= maxBlocks then claudeIn, tracked = {}, 0 end
-    tracked = tracked + 1
-  end
-  claudeIn[block] = runsClaude
-end
-
 -- An installed Claude Code is named by its version, so its path is what says claude.
-local function isClaude(process)
+local function claudePID(process)
   for _, text in ipairs({process.name or "", process.path or "", process.argv0 or ""}) do
-    if string.find(string.lower(text), "claude", 1, true) then return true end
+    if string.find(string.lower(text), "claude", 1, true) then return process.pid or none end
   end
-  return false
-end
-
-local function sendProgram(block)
-  print(rex.json.encode({type = "program", block = block}))
+  return none
 end
 
 -- A terminal not heard of before may have been running Claude Code, so its first change is sent.
-rex.on("terminal.process_changed", function(_, ev)
-  local before, runsClaude = claudeIn[ev.block_id], isClaude(ev.payload.foreground or {})
-  track(ev.block_id, runsClaude)
-  if runsClaude or before ~= false then sendProgram(ev.block_id) end
-end)
-
-local function ended(_, ev)
-  local before = claudeIn[ev.block_id]
-  track(ev.block_id, false)
-  if before ~= false then sendProgram(ev.block_id) end
+local function programChanged(block, pid)
+  local before = claudeIn[block]
+  if before == pid then return end
+  if before == nil then
+    if tracked >= maxBlocks then claudeIn, tracked = {}, 0 end
+    tracked = tracked + 1
+  end
+  claudeIn[block] = pid
+  print(rex.json.encode({type = "program", block = block}))
 end
 
+rex.on("terminal.process_changed", function(_, ev)
+  programChanged(ev.block_id, claudePID(ev.payload.foreground or {}))
+end)
+
+rex.on("terminal.child_exited", function(_, ev) programChanged(ev.block_id, none) end)
+
 -- Closing a terminal ends its program without a child_exited.
-rex.on("terminal.child_exited", ended)
-rex.on("block_closed", ended)
+rex.on("block_closed", function(_, ev) programChanged(ev.block_id, none) end)
 
 rex.on("terminal.program_status_changed", function(ctx, ev)
   if (ev.payload.id or "") ~= "" then return end

@@ -3,15 +3,17 @@ package sessions_test
 import (
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
-	"github.com/claytoncasey01/conn/internal/sessions"
 	"github.com/claytoncasey01/conn/internal/termapp"
-	"github.com/claytoncasey01/conn/internal/testtime"
 )
 
-// Well under the 3 s between two ordinary reads of the process table.
-const hurriedGap = 1500 * time.Millisecond
+const (
+	// Well under the 3 s between two ordinary reads of the process table.
+	hurriedGap = 1500 * time.Millisecond
+	settling   = 8 * time.Second
+)
 
 func (w *world) procReads() []time.Time {
 	w.mutex.Lock()
@@ -32,41 +34,36 @@ func hurried(reads []time.Time) int {
 	return count
 }
 
-func programWorld(t *testing.T) (*world, *follower, *sessions.Loop) {
-	t.Helper()
-
-	fake := newWorld(t)
-	stream := newFollower()
-	fake.follow = stream.follow
-
-	loop := start(t, fake)
-	listening(t, loop)
-	waitUntil(t, "the stream started", stream.live)
-	stream.send(t, eventOf(termapp.EventReady))
-
-	return fake, stream, loop
-}
-
+// The fake clock makes the seconds between reads pass at once.
 func TestClaudeStartingInRexIsLookedForAtOnce(t *testing.T) {
 	t.Parallel()
 
-	fake, stream, _ := programWorld(t)
+	synctest.Test(t, func(t *testing.T) {
+		fake := newWorld(t)
+		stream := newFollower()
+		fake.follow = stream.follow
 
-	time.Sleep(testtime.Scaled(4 * time.Second))
+		listening(t, start(t, fake))
+		waitUntil(t, "the stream started", stream.live)
+		stream.send(t, eventOf(termapp.EventReady))
+		time.Sleep(settling)
 
-	if got := hurried(fake.procReads()); got != 0 {
-		t.Fatalf("%d hurried reads before any event, want none", got)
-	}
+		if got := hurried(fake.procReads()); got != 0 {
+			t.Fatalf("%d hurried reads before any event, want none", got)
+		}
 
-	stream.send(t, termapp.Event{Kind: termapp.EventProgram, Block: toolBlockOf(1)})
-	waitUntil(t, "hurried reads", func() bool { return hurried(fake.procReads()) >= 2 })
-	time.Sleep(testtime.Scaled(4 * time.Second))
+		stream.send(t, termapp.Event{Kind: termapp.EventProgram, Block: toolBlockOf(1)})
+		time.Sleep(settling)
 
-	settled := hurried(fake.procReads())
+		settled := hurried(fake.procReads())
+		if settled < 2 {
+			t.Errorf("%d hurried reads after Claude Code started, want several", settled)
+		}
 
-	time.Sleep(testtime.Scaled(4 * time.Second))
+		time.Sleep(settling)
 
-	if got := hurried(fake.procReads()); got != settled {
-		t.Errorf("%d hurried reads, then %d: the hurry never ended", settled, got)
-	}
+		if got := hurried(fake.procReads()); got != settled {
+			t.Errorf("%d hurried reads, then %d: the hurry never ended", settled, got)
+		}
+	})
 }
