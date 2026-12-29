@@ -115,6 +115,10 @@ starts the process again. The wait before a start doubles, up to a minute, until
 long enough for Rex to answer it. If Conn falls behind the reports, it ends the process rather than
 make Rex wait, and asks Rex until the next one starts.
 
+The same process says when Claude Code starts or quits in a Rex terminal, and Conn then reads the
+session files and the process table at once, so the row comes and goes within about a second.
+Without it, that takes up to 3 seconds, as for a session anywhere else.
+
 The panel relies on how the Claude Code terminal draws its dialogs. A screen it cannot read is
 shown as text with Open terminal, never answered. Some of that drawing was assumed rather than
 seen on a real session: the question picker's bottom rule, wrapped rows inside a permission

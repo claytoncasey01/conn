@@ -175,7 +175,7 @@ func parseEvent(line []byte) (termapp.Event, error) {
 		return event, nil
 	case termapp.EventStatus:
 		return statusEvent(object, event)
-	case termapp.EventCleared:
+	case termapp.EventCleared, termapp.EventProgram:
 		event.Block, err = blockField(object)
 
 		return event, err

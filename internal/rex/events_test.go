@@ -68,6 +68,9 @@ func TestParseEvent(t *testing.T) {
 			Status: status("done", "", 1796663314557),
 		}},
 		{"cleared", 6, termapp.Event{Kind: termapp.EventCleared, Block: probeBlock, Status: nil}},
+		{"claude started or quit", 7, termapp.Event{
+			Kind: termapp.EventProgram, Block: probeBlock, Status: nil,
+		}},
 	}
 
 	lines := fixtureLines(t)

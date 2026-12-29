@@ -71,6 +71,8 @@ const (
 	EventBeat    EventKind = "beat"
 	EventStatus  EventKind = "status"
 	EventCleared EventKind = "cleared"
+	// EventProgram is Claude Code starting or quitting in a pane.
+	EventProgram EventKind = "program"
 	EventEnded   EventKind = "ended"
 )
 

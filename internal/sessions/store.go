@@ -24,9 +24,11 @@ const (
 
 	procsEveryMs    = 3000
 	registryEveryMs = 2000
-	prTTLMs         = 5 * 60_000
-	cacheMs         = 5000
-	agentToolCalls  = 400
+	// Claude Code registers itself a moment after its process starts.
+	rescanMs       = 3000
+	prTTLMs        = 5 * 60_000
+	cacheMs        = 5000
+	agentToolCalls = 400
 
 	defaultWaiting    = "input needed"
 	waitingPermission = "permission prompt"
@@ -149,14 +151,16 @@ type store struct {
 	statuses statusReads
 	stream   rexStream
 	// The terminals running another coding tool, by Rex block.
-	tools     map[string]toolTerminal
-	leads     *Leads
-	lastProc  float64
-	lastReg   float64
-	projects  string
-	registry  string
-	bumpCount func() int64
-	hosts     hostedState
+	tools    map[string]toolTerminal
+	leads    *Leads
+	lastProc float64
+	lastReg  float64
+	// Until then every tick reads the process table and the registry.
+	rescanUntil float64
+	projects    string
+	registry    string
+	bumpCount   func() int64
+	hosts       hostedState
 }
 
 func newStore(deps Deps, bumps func() int64, stopped <-chan struct{}) *store {
@@ -170,8 +174,9 @@ func newStore(deps Deps, bumps func() int64, stopped <-chan struct{}) *store {
 		asks: map[string]seen{}, answered: map[string]answeredPrompt{},
 		askDone: make(chan askRead, maxReads), statuses: newStatusReads(), stream: newRexStream(),
 		tools: map[string]toolTerminal{}, leads: NewLeads(), lastProc: 0, lastReg: 0,
-		projects: filepath.Join(claudeDir, "projects"),
-		registry: filepath.Join(claudeDir, "sessions"), bumpCount: bumps,
+		rescanUntil: 0,
+		projects:    filepath.Join(claudeDir, "projects"),
+		registry:    filepath.Join(claudeDir, "sessions"), bumpCount: bumps,
 		hosts: newHostedState(),
 	}
 }
@@ -304,8 +309,12 @@ func (s *store) cachedPR(cwd, branch string) *PR {
 	return s.pr[cwd+nul+branch].value
 }
 
+func (s *store) due(now, last, every float64) bool {
+	return now-last >= every || now < s.rescanUntil
+}
+
 func (s *store) refreshProcs(now float64) {
-	if now-s.lastProc < procsEveryMs {
+	if !s.due(now, s.lastProc, procsEveryMs) {
 		return
 	}
 
@@ -337,7 +346,7 @@ func (s *store) shellsOf(pid float64) float64 {
 }
 
 func (s *store) refreshRegistry(ctx context.Context, now float64) bool {
-	if now-s.lastReg < registryEveryMs {
+	if !s.due(now, s.lastReg, registryEveryMs) {
 		return false
 	}
 

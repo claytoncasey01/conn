@@ -2,7 +2,8 @@
 -- the terminals already running a listed tool, as Rex sends only changes. The beat is a server
 -- call, as a timer keeps ticking without the server, and a failed call returns nil rather than
 -- raising. A tool that has quit can leave its last status, so ready lists only a tool that is
--- still its terminal's foreground program. Conn puts listed and the limits above this.
+-- still its terminal's foreground program. A program line says Claude Code started or quit in a
+-- terminal. Conn puts listed and the limits above this.
 
 local function hasRoot(ids)
   local found = false
@@ -114,6 +115,45 @@ local function runningTools()
   end
   return sweep.terminals
 end
+
+local claudeIn, tracked = {}, 0
+
+local function track(block, runsClaude)
+  if claudeIn[block] == nil then
+    if tracked >= maxBlocks then claudeIn, tracked = {}, 0 end
+    tracked = tracked + 1
+  end
+  claudeIn[block] = runsClaude
+end
+
+-- An installed Claude Code is named by its version, so its path is what says claude.
+local function isClaude(process)
+  for _, text in ipairs({process.name or "", process.path or "", process.argv0 or ""}) do
+    if string.find(string.lower(text), "claude", 1, true) then return true end
+  end
+  return false
+end
+
+local function sendProgram(block)
+  print(rex.json.encode({type = "program", block = block}))
+end
+
+-- A terminal not heard of before may have been running Claude Code, so its first change is sent.
+rex.on("terminal.process_changed", function(_, ev)
+  local before, runsClaude = claudeIn[ev.block_id], isClaude(ev.payload.foreground or {})
+  track(ev.block_id, runsClaude)
+  if runsClaude or before ~= false then sendProgram(ev.block_id) end
+end)
+
+local function ended(_, ev)
+  local before = claudeIn[ev.block_id]
+  track(ev.block_id, false)
+  if before ~= false then sendProgram(ev.block_id) end
+end
+
+-- Closing a terminal ends its program without a child_exited.
+rex.on("terminal.child_exited", ended)
+rex.on("block_closed", ended)
 
 rex.on("terminal.program_status_changed", function(ctx, ev)
   if (ev.payload.id or "") ~= "" then return end

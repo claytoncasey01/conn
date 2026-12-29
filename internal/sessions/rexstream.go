@@ -145,6 +145,8 @@ func (s *store) heardEvent(ctx context.Context, event termapp.Event) {
 		s.stream.beatAt = now
 	case termapp.EventEnded:
 		s.streamLost(now)
+	case termapp.EventProgram:
+		s.rescanUntil = now + rescanMs
 	case termapp.EventStatus, termapp.EventCleared:
 		s.heardChange(ctx, event, now)
 	}
