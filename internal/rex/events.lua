@@ -2,7 +2,8 @@
 -- the terminals already running a listed tool, as Rex sends only changes. The beat is a server
 -- call, as a timer keeps ticking without the server, and a failed call returns nil rather than
 -- raising. A tool that has quit can leave its last status, so ready lists only a tool that is
--- still its terminal's foreground program. Conn puts listed and the limits above this.
+-- still its terminal's foreground program. A program line says Claude Code started or quit in a
+-- terminal. Conn puts listed and the limits above this.
 
 local function hasRoot(ids)
   local found = false
@@ -114,6 +115,39 @@ local function runningTools()
   end
   return sweep.terminals
 end
+
+-- The pid of the Claude Code in each terminal's foreground, or none.
+local none = 0
+local claudeIn, tracked = {}, 0
+
+-- An installed Claude Code is named by its version, so its path is what says claude.
+local function claudePID(process)
+  for _, text in ipairs({process.name or "", process.path or "", process.argv0 or ""}) do
+    if string.find(string.lower(text), "claude", 1, true) then return process.pid or none end
+  end
+  return none
+end
+
+-- A terminal not heard of before may have been running Claude Code, so its first change is sent.
+local function programChanged(block, pid)
+  local before = claudeIn[block]
+  if before == pid then return end
+  if before == nil then
+    if tracked >= maxBlocks then claudeIn, tracked = {}, 0 end
+    tracked = tracked + 1
+  end
+  claudeIn[block] = pid
+  print(rex.json.encode({type = "program", block = block}))
+end
+
+rex.on("terminal.process_changed", function(_, ev)
+  programChanged(ev.block_id, claudePID(ev.payload.foreground or {}))
+end)
+
+rex.on("terminal.child_exited", function(_, ev) programChanged(ev.block_id, none) end)
+
+-- Closing a terminal ends its program without a child_exited.
+rex.on("block_closed", function(_, ev) programChanged(ev.block_id, none) end)
 
 rex.on("terminal.program_status_changed", function(ctx, ev)
   if (ev.payload.id or "") ~= "" then return end

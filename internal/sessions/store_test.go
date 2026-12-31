@@ -28,6 +28,7 @@ type world struct {
 	home     string
 	data     string
 	procs    []string
+	procsAt  []time.Time
 	envs     map[float64]string
 	allowed  map[string]bool
 	repos    map[string]string
@@ -130,6 +131,8 @@ func (w *world) deps() sessions.Deps {
 		Procs: func() (string, error) {
 			w.mutex.Lock()
 			defer w.mutex.Unlock()
+
+			w.procsAt = append(w.procsAt, time.Now())
 
 			return strings.Join(w.procs, "\n"), nil
 		},
