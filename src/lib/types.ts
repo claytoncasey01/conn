@@ -66,6 +66,8 @@ export interface SessionSummary {
   canReply: boolean
   hosted?: boolean
   exitCode?: number
+  /** The ports of the local servers its Rex terminal runs. */
+  servers?: number[]
   ask: Ask | null
   startedAt: number
   updatedAt: number

@@ -3,7 +3,8 @@
 -- call, as a timer keeps ticking without the server, and a failed call returns nil rather than
 -- raising. A tool that has quit can leave its last status, so ready lists only a tool that is
 -- still its terminal's foreground program. A program line says Claude Code started or quit in a
--- terminal. Conn puts listed and the limits above this.
+-- terminal, and a servers line lists a terminal's local servers. Conn puts listed and the limits
+-- above this.
 
 local function hasRoot(ids)
   local found = false
@@ -73,48 +74,86 @@ local function rootOf(session, block)
   return nil
 end
 
--- A sweep keeps ready within its limits, counting the bytes so Conn never skips the line.
-local function newSweep()
-  return {terminals = {}, visited = 0, bytes = #'{"type":"ready","terminals":[]}'}
-end
-
-local function full(sweep)
-  return sweep.visited >= maxBlocks or #sweep.terminals >= maxTerminals
-end
-
-local function add(sweep, line)
-  local bytes = #rex.json.encode(line) + 1
-  if sweep.bytes + bytes >= maxLineBytes then return end
-  sweep.bytes = sweep.bytes + bytes
-  table.insert(sweep.terminals, line)
-end
-
-local function sweepSession(sweep, session)
+local function terminalsIn(terminals, visited, session)
   local called, found = pcall(rex.call, "session.list_blocks", {session_id = session})
-  if not called or found == nil then return end
+  if not called or found == nil then return visited end
   for _, block in ipairs(found.blocks or {}) do
-    if full(sweep) then return end
-    sweep.visited = sweep.visited + 1
+    if visited >= maxBlocks then break end
+    visited = visited + 1
     if block.block_id and block.creator_name == "com.superlogical.terminal" then
-      local root = rootOf(session, block.block_id)
-      if root and isListed(root) then
-        local line, running = statusLine(session, block.block_id, root)
-        if running then add(sweep, line) end
+      table.insert(terminals, {session = session, block = block.block_id})
+    end
+  end
+  return visited
+end
+
+local function openTerminals()
+  local terminals, visited = {}, 0
+  local called, found = pcall(rex.call, "session.list", {})
+  if not called or found == nil then return terminals end
+  for index, session in ipairs(found.sessions or {}) do
+    if index > maxSessions or visited >= maxBlocks then break end
+    visited = terminalsIn(terminals, visited, session.session_id)
+  end
+  return terminals
+end
+
+-- Kept within ready's limits, counting the bytes so Conn never skips the line.
+local function runningTools(terminals)
+  local lines, bytes = {}, #'{"type":"ready","terminals":[]}'
+  for _, at in ipairs(terminals) do
+    if #lines >= maxTerminals then break end
+    local root = rootOf(at.session, at.block)
+    if root and isListed(root) then
+      local line, running = statusLine(at.session, at.block, root)
+      local added = #rex.json.encode(line) + 1
+      if running and bytes + added < maxLineBytes then
+        bytes = bytes + added
+        table.insert(lines, line)
       end
+    end
+  end
+  return lines
+end
+
+-- The addresses a browser on this machine reaches as localhost.
+local reachable = {["127.0.0.1"] = true, ["::1"] = true, ["0.0.0.0"] = true, ["::"] = true}
+
+-- A server listening on both IPv4 and IPv6 is listed by Rex twice.
+local function serversOf(found)
+  local servers, seen = {}, {}
+  for index, port in ipairs(found.ports or {}) do
+    if index > maxPorts or #servers >= maxServers then break end
+    local key = port.port .. " " .. (port.pid or "")
+    local opens = port.pid and port.protocol == "tcp" and reachable[port.address]
+    if opens and not seen[key] then
+      seen[key] = true
+      table.insert(servers, {port = port.port, pid = port.pid})
+    end
+  end
+  return servers
+end
+
+local function sendServers(block, servers)
+  if #servers == 0 then servers = nil end
+  print(rex.json.encode({type = "servers", block = block, servers = servers}))
+end
+
+local function sendRunningServers(terminals)
+  local sent = 0
+  for _, at in ipairs(terminals) do
+    if sent >= maxServerTerminals then return end
+    local servers = serversOf(blockMethod(at.session, at.block, "ports") or {})
+    if #servers > 0 then
+      sendServers(at.block, servers)
+      sent = sent + 1
     end
   end
 end
 
-local function runningTools()
-  local sweep = newSweep()
-  local called, found = pcall(rex.call, "session.list", {})
-  if not called or found == nil then return sweep.terminals end
-  for index, session in ipairs(found.sessions or {}) do
-    if index > maxSessions or full(sweep) then break end
-    sweepSession(sweep, session.session_id)
-  end
-  return sweep.terminals
-end
+rex.on("terminal.ports_changed", function(_, ev)
+  sendServers(ev.block_id, serversOf(ev.payload))
+end)
 
 -- The pid of the Claude Code in each terminal's foreground, or none.
 local none = 0
@@ -146,8 +185,11 @@ end)
 
 rex.on("terminal.child_exited", function(_, ev) programChanged(ev.block_id, none) end)
 
--- Closing a terminal ends its program without a child_exited.
-rex.on("block_closed", function(_, ev) programChanged(ev.block_id, none) end)
+-- Closing a terminal ends its programs without a child_exited or a ports_changed.
+rex.on("block_closed", function(_, ev)
+  programChanged(ev.block_id, none)
+  sendServers(ev.block_id, {})
+end)
 
 rex.on("terminal.program_status_changed", function(ctx, ev)
   if (ev.payload.id or "") ~= "" then return end
@@ -161,9 +203,11 @@ rex.on("terminal.program_status_removed", function(ctx, ev)
 end)
 
 rex.after(0, function()
-  local terminals = runningTools()
-  if #terminals == 0 then terminals = nil end
-  print(rex.json.encode({type = "ready", terminals = terminals}))
+  local terminals = openTerminals()
+  local tools = runningTools(terminals)
+  if #tools == 0 then tools = nil end
+  print(rex.json.encode({type = "ready", terminals = tools}))
+  sendRunningServers(terminals)
 end)
 
 rex.every(beatSeconds, function()

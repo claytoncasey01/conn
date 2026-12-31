@@ -6,3 +6,4 @@
 {"block":"block:01a2517a-62fc-7c8e-96b8-918d34bf0741","record":{"app":"claude-code","effective_app":"claude-code","owner":{"name":"2.1.337","pid":71800},"state":"done","updated_at":"2026-12-07T12:08:34.557313-05:00"},"type":"status"}
 {"block":"block:01a2517a-62fc-7c8e-96b8-918d34bf0741","type":"cleared"}
 {"type":"program","block":"block:01a2517a-62fc-7c8e-96b8-918d34bf0741"}
+{"type":"servers","block":"block:01a2517a-62fc-7c8e-96b8-918d34bf0741","servers":[{"port":5173,"pid":31}]}

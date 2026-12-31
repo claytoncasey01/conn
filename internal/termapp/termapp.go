@@ -73,6 +73,8 @@ const (
 	EventCleared EventKind = "cleared"
 	// EventProgram is Claude Code starting or quitting in a pane.
 	EventProgram EventKind = "program"
+	// EventServers is the whole list of servers running in a pane, none when the last has stopped.
+	EventServers EventKind = "servers"
 	EventEnded   EventKind = "ended"
 )
 
@@ -82,9 +84,16 @@ type Event struct {
 	Block  string
 	Status *Status
 	// Folder is the pane's working folder, sent only for a tool Conn lists from its terminal.
-	Folder string
+	Folder  string
+	Servers []Server
 	// Terminals is, on ready, a status event for each pane running such a tool.
 	Terminals []Event
+}
+
+// Server is a program in a pane listening on a port this Mac can open.
+type Server struct {
+	Port int
+	PID  float64
 }
 
 const (

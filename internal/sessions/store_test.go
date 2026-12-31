@@ -201,6 +201,7 @@ type detail struct {
 	Hosted    bool     `json:"hosted"`
 	ExitCode  *int     `json:"exitCode"`
 	Shells    float64  `json:"shells"`
+	Servers   []int    `json:"servers"`
 	PR        *struct {
 		Number float64 `json:"number"`
 	} `json:"pr"`

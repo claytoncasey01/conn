@@ -16,6 +16,7 @@
   import ProviderMark from './ProviderMark.svelte'
   import StopSession from './StopSession.svelte'
   import JumpButton from './JumpButton.svelte'
+  import ServerLinks from './ServerLinks.svelte'
   import { inTerminalApp } from './jump.ts'
   import InterruptButton from './InterruptButton.svelte'
 
@@ -70,6 +71,7 @@
               <span class="provider"><ProviderMark app={providerApp(current)} size={16}/>{provider(current)}</span>
               {#if 'model' in current && current.model}<span>{modelName(current.model)}</span>{/if}
               {#if 'branch' in current && current.branch}<span class="branch" title={current.cwd}>⎇ {current.branch}</span>{/if}
+              {#if !('tool' in current)}<ServerLinks ports={current.servers} />{/if}
             </div>
           </div>
           {#if !('tool' in current)}

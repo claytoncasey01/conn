@@ -944,23 +944,8 @@ func TestHostedRowsKeepTheirContract(t *testing.T) {
 		rows = append(rows, contractOf(t, loop, rowID))
 	}
 
-	got := string(js.Marshal(map[string]any{"rows": rows})) + "\n"
-
-	if os.Getenv("CONN_UPDATE_GOLDEN") == "1" {
-		err := os.WriteFile(hostedGolden, []byte(got), 0o600)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	want, err := os.ReadFile(hostedGolden)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if got != string(want) {
-		t.Errorf("the hosted rows changed:\n got  %s\n want %s", got, want)
-	}
+	got := js.Marshal(map[string]any{"rows": rows})
+	checkGolden(t, hostedGolden, append(got, '\n'))
 }
 
 func contractOf(t *testing.T, loop *sessions.Loop, rowID string) *js.Object {

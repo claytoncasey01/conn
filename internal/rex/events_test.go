@@ -71,6 +71,10 @@ func TestParseEvent(t *testing.T) {
 		{"claude started or quit", 7, termapp.Event{
 			Kind: termapp.EventProgram, Block: probeBlock, Status: nil,
 		}},
+		{"a server started", 8, termapp.Event{
+			Kind: termapp.EventServers, Block: probeBlock, Status: nil,
+			Servers: []termapp.Server{{Port: 5173, PID: 31}},
+		}},
 	}
 
 	lines := fixtureLines(t)

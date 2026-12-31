@@ -25,6 +25,8 @@ type rexStream struct {
 	// A /clear keeps the pid for another session, so the session itself is kept.
 	heardSessions map[string]*Session
 	lastEvent     map[string]sessionEvent
+	// The local servers running in each Rex block.
+	servers map[string][]termapp.Server
 }
 
 type sessionEvent struct {
@@ -36,6 +38,7 @@ func newRexStream() rexStream {
 	return rexStream{
 		cancel: nil, events: nil, ready: false, readyAt: 0, beatAt: 0,
 		heardSessions: map[string]*Session{}, lastEvent: map[string]sessionEvent{},
+		servers: map[string][]termapp.Server{},
 	}
 }
 
@@ -129,6 +132,7 @@ func (s *store) streamLost(now float64) {
 	s.stream.ready = false
 	clear(s.stream.heardSessions)
 	clear(s.stream.lastEvent)
+	s.forgetServers()
 	s.forgetTools()
 }
 
@@ -140,6 +144,7 @@ func (s *store) heardEvent(ctx context.Context, event termapp.Event) {
 		s.stream.ready, s.stream.readyAt, s.stream.beatAt = true, now, now
 		clear(s.stream.heardSessions)
 		clear(s.stream.lastEvent)
+		s.forgetServers()
 		s.heardTools(s.notClaudes(event.Terminals))
 	case termapp.EventBeat:
 		s.stream.beatAt = now
@@ -147,6 +152,8 @@ func (s *store) heardEvent(ctx context.Context, event termapp.Event) {
 		s.streamLost(now)
 	case termapp.EventProgram:
 		s.rescanUntil = now + rescanMs
+	case termapp.EventServers:
+		s.heardServers(event)
 	case termapp.EventStatus, termapp.EventCleared:
 		s.heardChange(ctx, event, now)
 	}

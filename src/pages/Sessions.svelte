@@ -7,6 +7,7 @@
   import Brand from '../lib/Brand.svelte'
   import StopSession from '../lib/StopSession.svelte'
   import JumpButton from '../lib/JumpButton.svelte'
+  import ServerLinks from '../lib/ServerLinks.svelte'
   import { inTerminalApp } from '../lib/jump.ts'
   import InterruptButton from '../lib/InterruptButton.svelte'
   import { interruptOnRow } from '../lib/interrupt.ts'
@@ -293,6 +294,7 @@
                   {/if}
                 </div>
                 <div style="position: relative; margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px">
+                  <ServerLinks ports={s.servers} />
                   <button class="chat-link" onclick={() => showChat(s)}>Chat</button>
                   {#if s.team?.leadId}
                     <a class="tab" href={href.overview(s.team.leadId)} aria-label="Open the lead of {s.name}" style="display: flex; align-items: center; min-height: 28px; padding: 0 9px; border-radius: calc(var(--radius) * 0.75); border: 1px var(--border-style) {TEAMMATE_COLORS.border}; color: {TEAMMATE_COLORS.fg}; font-size: 11px; letter-spacing: calc(var(--tracking) * 0.5714); text-decoration: none"><span class="cap">Lead <span class="g-fwd" aria-hidden="true"></span></span></a>

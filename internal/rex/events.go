@@ -30,6 +30,11 @@ const (
 	maxRecords   = 64
 	// A status message is clipped in Rex; ready counts its bytes to stay under maxEventBytes.
 	maxMessageBytes = 512
+	// At connection, at most maxServerTerminals are listed, each with at most maxServers.
+	maxServers         = 16
+	maxPorts           = 64
+	maxServerTerminals = 32
+	maxPort            = 65535
 )
 
 // eventScriptBody is the script Rex runs for the event stream, below the values Conn sets.
@@ -46,6 +51,8 @@ func eventScript() string {
 	values := fmt.Sprintf("local listed = {%s}\n", strings.Join(apps, ", ")) +
 		fmt.Sprintf("local maxTerminals, maxSessions, maxBlocks, maxRecords = %d, %d, %d, %d\n",
 			maxTerminals, maxSessions, maxBlocks, maxRecords) +
+		fmt.Sprintf("local maxServers, maxPorts, maxServerTerminals = %d, %d, %d\n",
+			maxServers, maxPorts, maxServerTerminals) +
 		fmt.Sprintf("local maxMessageBytes, maxLineBytes, beatSeconds = %d, %d, %d\n",
 			maxMessageBytes, maxEventBytes, int(termapp.BeatEvery/time.Second))
 
@@ -179,11 +186,70 @@ func parseEvent(line []byte) (termapp.Event, error) {
 		event.Block, err = blockField(object)
 
 		return event, err
+	case termapp.EventServers:
+		return serversEvent(object, event)
 	case termapp.EventEnded:
 		return event, shapeError("the script never prints %q", kind)
 	default:
 		return event, shapeError("%q is not an event Conn reads", kind)
 	}
+}
+
+func serversEvent(object *js.Object, event termapp.Event) (termapp.Event, error) {
+	block, err := blockField(object)
+	if err != nil {
+		return event, err
+	}
+
+	event.Block = block
+
+	// Rex's encoder writes an empty list as {}, so the script leaves it out.
+	if _, present := object.Get("servers"); !present {
+		return event, nil
+	}
+
+	list, err := listField(object, "servers")
+	if err != nil {
+		return event, err
+	}
+
+	if len(list) > maxServers {
+		return event, fmt.Errorf("%w: %d servers, at most %d", ErrTooMany, len(list), maxServers)
+	}
+
+	for _, entry := range list {
+		server, err := serverOf(entry)
+		if err != nil {
+			return event, err
+		}
+
+		event.Servers = append(event.Servers, server)
+	}
+
+	return event, nil
+}
+
+func serverOf(entry any) (termapp.Server, error) {
+	object, isObject := entry.(*js.Object)
+	if !isObject {
+		return termapp.Server{}, shapeError("a server is not an object")
+	}
+
+	port, err := countField(object, "port")
+	if err != nil {
+		return termapp.Server{}, err
+	}
+
+	if port < 1 || port > maxPort {
+		return termapp.Server{}, shapeError("%d is not a port", port)
+	}
+
+	pid, err := countField(object, "pid")
+	if err != nil {
+		return termapp.Server{}, err
+	}
+
+	return termapp.Server{Port: port, PID: float64(pid)}, nil
 }
 
 func statusEvent(object *js.Object, event termapp.Event) (termapp.Event, error) {
