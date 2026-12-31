@@ -5,11 +5,12 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"github.com/claytoncasey01/conn/internal/advisor"
 	"github.com/claytoncasey01/conn/internal/pty"
 	"github.com/claytoncasey01/conn/internal/sessionarg"
 )
 
-const resumeFixedArguments = 6
+const resumeFixedArguments = 8
 
 // ResumeRule is what a launch checks before it resumes a session of one kind.
 type ResumeRule struct {
@@ -75,7 +76,9 @@ func ResumeArgs(sessionID, name, model string, pattern *regexp.Regexp, disallowe
 		return nil, err
 	}
 
-	return append(args, "--resume", sessionID, "--name", name, "--model", model), nil
+	args = append(args, "--resume", sessionID, "--name", name, "--model", model)
+
+	return append(args, advisor.ArgsNoSuggestions(advisor.ClaudeCode)...), nil
 }
 
 // LaunchedIn is the model of the newest open launch of the session, and true.

@@ -505,11 +505,11 @@ func TestBNoSecondRoundWhileTheLaunchMayResumeOne(t *testing.T) {
 					round.ClosedAt = &closedAt
 				}
 			}})
-			run.poll(0)
 			run.world.Change(func(w *World) {
 				w.Resuming = tt.resuming
 				w.Recorded = map[string]bool{bAWT: tt.recorded}
 			})
+			run.poll(0)
 
 			reply := bStart(t, run.tab, bRepo, 7, bSonnet)
 			if reply.Code != tt.wantCode {

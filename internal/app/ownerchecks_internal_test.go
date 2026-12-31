@@ -152,6 +152,7 @@ func TestOwnerChecksResumeEachKindAsItLaunched(t *testing.T) {
 			want := slices.Concat([]string{ownerClaude}, ruleArgsOf(tt.wantRules),
 				[]string{
 					"--resume", ownerSessionID, "--name", record.Name, "--model", ownerModel,
+					"--settings", `{"promptSuggestionEnabled":false}`,
 				})
 			if !slices.Equal(spec.Argv, want) {
 				t.Errorf("argv %q, want %q", spec.Argv, want)

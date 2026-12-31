@@ -27,7 +27,7 @@ func ScopeOf(current settings.Settings, setup bool, enabled func(name string) bo
 	return Scope{
 		Setup: setup, Allow: allow, GitHub: enabled(settings.ModuleGitHub),
 		Slack: enabled(settings.ModuleSlack), DraftChannel: channel,
-		Advisor: current.Sessions.Advisor,
+		Advisor: current.Sessions.Advisor, CloseFinished: current.Sessions.CloseFinished,
 	}
 }
 

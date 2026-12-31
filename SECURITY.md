@@ -216,7 +216,8 @@ repository is only a key.
   can set any Claude Code setting, so its value is never built from input: a request or
   `settings.json` names one of `claude-code`, `fable`, `opus` or `sonnet`, anything else is
   refused (a request) or read as none (a file), and the arguments come from a fixed table of
-  constant strings. A History resume carries none; an Open work reopen carries the run's.
+  constant strings. A review and a self-review also carry `promptSuggestionEnabled`, always false,
+  when they start and when Conn resumes them. A History resume carries none; an Open work reopen carries the run's.
 - **The request.** It needs the gate, `x-conn: 1` and the page's own `Origin`: a request with no
   `Origin` is refused, as for the Settings and agents-and-skills writes, the terminal's
   background and Interrupt. The other writes take `x-conn: 1` without requiring an `Origin` (a

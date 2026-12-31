@@ -242,7 +242,8 @@ func TestDLaunchFetchesAddsWritesThenOpens(t *testing.T) {
 		name: dName, cwd: dWorktree,
 		command: argv.ShellLine(append(
 			append([]string{"claude", "--disallowedTools"}, reviews.ReviewDisallowed()...),
-			"--name", "pr-412-acme--widget-app", "--model", "sonnet", "--",
+			"--name", "pr-412-acme--widget-app", "--model", "sonnet",
+			"--settings", `{"promptSuggestionEnabled":false}`, "--",
 			"Read .conn/prompt.md and follow it exactly.",
 		)),
 	}

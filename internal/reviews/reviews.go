@@ -21,7 +21,6 @@ const (
 	restartMs       = 30_000
 	appearMs        = 5 * 60_000
 	gitClean        = 30 * time.Second
-	lookAgainMs     = 30_000
 	scanOverlapMs   = 15 * 60_000
 	dmOverlapMs     = 15 * 60_000
 	refreshGiveUpMs = 150_000

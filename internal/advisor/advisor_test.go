@@ -212,3 +212,25 @@ func TestTheSettingsChoiceAppliesWhenNoneIsChosen(t *testing.T) {
 		})
 	}
 }
+
+func TestArgsNoSuggestionsAreOneSettingsValue(t *testing.T) {
+	t.Parallel()
+
+	rows := []struct{ choice, want string }{
+		{choice: "claude-code", want: `{"promptSuggestionEnabled":false}`},
+		{choice: "fable", want: `{"advisorModel":"fable","promptSuggestionEnabled":false}`},
+		{choice: "opus", want: `{"advisorModel":"opus","promptSuggestionEnabled":false}`},
+		{choice: "sonnet", want: `{"advisorModel":"sonnet","promptSuggestionEnabled":false}`},
+	}
+
+	for _, row := range rows {
+		t.Run(row.choice, func(t *testing.T) {
+			t.Parallel()
+
+			got := advisor.ArgsNoSuggestions(row.choice)
+			if want := []string{"--settings", row.want}; !slices.Equal(got, want) {
+				t.Errorf("ArgsNoSuggestions(%q) = %q, want %q", row.choice, got, want)
+			}
+		})
+	}
+}

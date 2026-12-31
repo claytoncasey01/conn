@@ -242,11 +242,11 @@ test('where sessions open is read as sent, and an older server that sends none i
   reply(200, { ...VIEW, settings: { ...SETTINGS, sessions: { where: 'command', terminalCommand: ['/bin/sh', '-c', '{command}'], resumeOnLaunch: false, advisor: 'fable', terminalApp: 'rex', rexPlacement: 'conn', rexSession: '' } } })
   const sent = await getSettings()
   assert.ok(sent.ok)
-  assert.deepEqual(sent.view.settings.sessions, { where: 'command', resumeOnLaunch: false, advisor: 'fable', terminalApp: 'rex', rexPlacement: 'conn', rexSession: '' })
+  assert.deepEqual(sent.view.settings.sessions, { where: 'command', resumeOnLaunch: false, advisor: 'fable', terminalApp: 'rex', rexPlacement: 'conn', rexSession: '', closeFinished: true })
   reply(200, VIEW)
   const old = await getSettings()
   assert.ok(old.ok)
-  assert.deepEqual(old.view.settings.sessions, { where: 'inside', resumeOnLaunch: true, advisor: 'claude-code', terminalApp: 'cmux', rexPlacement: 'conn', rexSession: '' })
+  assert.deepEqual(old.view.settings.sessions, { where: 'inside', resumeOnLaunch: true, advisor: 'claude-code', terminalApp: 'cmux', rexPlacement: 'conn', rexSession: '', closeFinished: true })
 })
 
 test('the base branch is read as a branch name or none, and an older server that sends none is none', async () => {

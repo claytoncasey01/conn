@@ -96,11 +96,12 @@ func TestTheReviewArgumentsCarryTheAdvisor(t *testing.T) {
 		want   []string
 	}{
 		{choice: "claude-code", want: []string{
-			"--name", "pr-acme-widgets-7", "--model", "sonnet", "--",
+			"--name", "pr-acme-widgets-7", "--model", "sonnet",
+			"--settings", `{"promptSuggestionEnabled":false}`, "--",
 		}},
 		{choice: "fable", want: []string{
 			"--name", "pr-acme-widgets-7", "--model", "sonnet",
-			"--settings", `{"advisorModel":"fable"}`, "--",
+			"--settings", `{"advisorModel":"fable","promptSuggestionEnabled":false}`, "--",
 		}},
 	}
 

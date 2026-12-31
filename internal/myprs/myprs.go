@@ -42,12 +42,13 @@ const (
 
 // Scope is what the settings say, answered fresh on every call.
 type Scope struct {
-	Setup        bool
-	Allow        []string
-	GitHub       bool
-	Slack        bool
-	DraftChannel *string
-	Advisor      string
+	Setup         bool
+	Allow         []string
+	GitHub        bool
+	Slack         bool
+	DraftChannel  *string
+	Advisor       string
+	CloseFinished bool
 }
 
 func offOf(scope Scope) string {
@@ -128,6 +129,8 @@ type Config struct {
 	GreptileBot     string
 	GreptileTrigger string
 	ProtectedHeads  []string
+	CloseAfterMs    float64
+	CloseCapMs      float64
 	Self            Self
 }
 
@@ -147,6 +150,9 @@ type Deps struct {
 	Launch      func(ctx context.Context, opts LaunchOpts) LaunchResult
 	Git         func(ctx context.Context, args []string, dir string, timeout time.Duration) (string,
 		error)
+	InputState     func(ctx context.Context, pid string) string
+	CloseWorkspace func(ctx context.Context, pid string) (int, string)
+
 	DataDir   string
 	Exists    func(path string) bool
 	Writes    GitHubWrites
@@ -200,13 +206,16 @@ type state struct {
 	sweeping       bool
 	sweepFailed    map[string]string
 	idleSince      map[*Launch]float64
-	lastLive       map[*Launch]float64
+	lastWorked     map[*Launch]float64
 	lastAsk        map[string]float64
 	askError       map[string]askFailure
 	drafting       map[string]bool
 	ignored        map[string]int
 	threadBusy     map[string]bool
 	threadAt       map[string]float64
+	closing        bool
+	wrappedUp      map[*Launch]float64
+	nextLook       map[*Launch]float64
 }
 
 // New is My PRs over deps; nothing runs until Run (or Tick) is called.
@@ -224,10 +233,11 @@ func New(ctx context.Context, deps Deps) *MyPrs {
 		lastPollStart: nil, refreshSeq: 0, refreshDone: 0, runSeq: 0, refreshAt: 0,
 		starting: map[string]bool{}, seen: map[*Launch]bool{}, swept: map[*Launch]bool{},
 		sweepQueue: js.NewMap[*Entry](), sweeping: false, sweepFailed: map[string]string{},
-		idleSince: map[*Launch]float64{}, lastLive: map[*Launch]float64{},
+		idleSince: map[*Launch]float64{}, lastWorked: map[*Launch]float64{},
 		lastAsk: map[string]float64{}, askError: map[string]askFailure{},
 		drafting: map[string]bool{}, ignored: map[string]int{}, threadBusy: map[string]bool{},
-		threadAt: map[string]float64{},
+		threadAt: map[string]float64{}, closing: false,
+		wrappedUp: map[*Launch]float64{}, nextLook: map[*Launch]float64{},
 	}
 
 	return tab
@@ -303,7 +313,13 @@ func (m *MyPrs) Tick() {
 		return
 	}
 
-	m.markSeen(m.deps.Sessions())
+	if m.file == nil {
+		m.readFile()
+	}
+
+	live := m.deps.Sessions()
+	m.markSeen(live)
+	m.startCloses(live, m.now())
 
 	if offOf(m.scope()) != "" {
 		m.idle()

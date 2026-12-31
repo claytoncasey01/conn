@@ -8,16 +8,17 @@ const (
 	DecisionWait  = "wait"
 )
 
-// CloseFacts are what the close decision is made on.
+// CloseFacts are what the close decision is made on. Finished means nothing is left to wait for.
 type CloseFacts struct {
 	IdleForMs           float64 `json:"idleForMs"`
 	InputEmpty          bool    `json:"inputEmpty"`
 	ReviewedSinceLaunch bool    `json:"reviewedSinceLaunch"`
+	Finished            bool    `json:"finished"`
 	AfterMs             float64 `json:"afterMs"`
 	CapMs               float64 `json:"capMs"`
 }
 
-// CloseDecision is whether a review session that Conn launched should close itself now.
+// CloseDecision is whether a review or self-review session Conn launched should close now.
 func CloseDecision(facts CloseFacts) string {
 	if !facts.InputEmpty {
 		return DecisionWait
@@ -33,6 +34,10 @@ func CloseDecision(facts CloseFacts) string {
 
 	if facts.IdleForMs < 0 {
 		return DecisionWait
+	}
+
+	if facts.Finished {
+		return DecisionClose
 	}
 
 	if facts.ReviewedSinceLaunch {

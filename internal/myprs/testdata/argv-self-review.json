@@ -25,6 +25,8 @@
     "self-web-12",
     "--model",
     "sonnet",
+    "--settings",
+    "{\"promptSuggestionEnabled\":false}",
     "--",
     "Read .conn/prompt.md and follow it exactly."
   ],

@@ -69,13 +69,29 @@ func Or(chosen, saved string) string {
 }
 
 // Args are the claude arguments that set the advisor, fixed when a conversation starts.
-func Args(choice string) []string {
+func Args(choice string) []string { return settingsArgs(advisorSetting(choice)) }
+
+// ArgsNoSuggestions are Args that also turn off the next prompt Claude Code suggests in its input
+// box, which reads as text you typed.
+func ArgsNoSuggestions(choice string) []string {
+	return settingsArgs(append(advisorSetting(choice), `"promptSuggestionEnabled":false`))
+}
+
+func advisorSetting(choice string) []string {
 	switch choice {
 	case ClaudeCode:
 		return nil
 	case Fable, Opus, Sonnet:
-		return []string{settingsFlag, `{"advisorModel":"` + choice + `"}`}
+		return []string{`"advisorModel":"` + choice + `"`}
 	}
 
-	panic("advisor: Args was given " + choice + ", which is not a choice")
+	panic("advisor: its arguments were asked for " + choice + ", which is not a choice")
+}
+
+func settingsArgs(members []string) []string {
+	if len(members) == 0 {
+		return nil
+	}
+
+	return []string{settingsFlag, "{" + strings.Join(members, ",") + "}"}
 }

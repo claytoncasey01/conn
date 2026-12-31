@@ -59,7 +59,7 @@ The button is disabled, with the reason as its tooltip:
 - when the PR's branch is long-lived, since the session pushes straight onto it: the default
   branch, `main`, `master`, `develop`, `staging` or `release/*`.
   `CONN_PROTECTED_HEADS=name,prefix/*` replaces that list;
-- while a round's session is open. Conn never closes it: close it yourself when you are done.
+- while a round's session is open.
 
 A press is refused, with the reason beside the button, when the clone's `origin` is not the PR's
 repository, when the last poll failed, when this PR's own session is still live, within 30 seconds
@@ -69,6 +69,15 @@ between a round's session closing and the next poll settling it.
 The session opens where Settings say: inside Conn by default, in cmux or Rex, or as a command to
 paste. If it does not start, the page shows the command to paste, and the session that command
 opens is tracked like one Conn opened.
+
+### When the session closes
+
+Conn closes a round's session once the round is over: its replies file is written and the session
+has been idle a minute with an empty input box. If you kept working with the session after that, it
+is closed after 10 idle minutes (`CONN_REVIEW_CLOSE_MIN`), and one that never wrote the file after an
+idle hour. What it fixed stays on the row, and History can reopen it; a session you reopen is not
+closed again. A command pasted outside cmux and Rex, or more than 5 minutes after Conn gave it, opens
+a session Conn does not close. *Close finished reviews* in [Settings](settings.md#where-sessions-open) turns this off.
 
 ### Where the session works
 
@@ -167,6 +176,7 @@ All of it:
   rounds' worktrees, only when `git status` is clean and no session works there, never forced.
   The `conn-self-<n>` branch is kept. A repository that is not allowed is never swept.
 - **The Slack draft:** saved, never sent, at most three tries per commit.
+- **The close of a session it launched:** see [When the session closes](#when-the-session-closes).
 - **A reply to one review thread, and its resolve:** only when you click that thread's button.
 
 Conn itself never sends a Slack message, merges, approves, requests changes, reacts or forces a

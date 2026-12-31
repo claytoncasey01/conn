@@ -19,11 +19,16 @@ import (
 
 const (
 	statusIdle   = "idle"
-	inputEmpty   = "empty"
 	codeOK       = 200
 	codeBusy     = 409
 	maxFoldersUp = 4096
 )
+
+// LookAgainMs is the least time between two looks at whether one session can be closed.
+const LookAgainMs = 30_000
+
+// InputEmpty is what an InputState call answers for an empty input box.
+const InputEmpty = "empty"
 
 var gitdirLine = regexp.MustCompile(`^gitdir:[` + js.SpaceClass + `]*(.+?)[` + js.SpaceClass +
 	`]*$`)
@@ -332,9 +337,13 @@ func (r *Reviews) checkLaunch(key string, launch *Launch) *screenCheck {
 		r.idleSince[sessionID] = now
 	}
 
+	current, _ := r.settings()
+	if !current.Sessions.CloseFinished {
+		return nil
+	}
+
 	facts := r.closeFacts(key, launch, now-r.idleSince[sessionID])
-	if !anyOf(facts.IdleForMs >= facts.CapMs,
-		all(facts.ReviewedSinceLaunch, facts.IdleForMs >= facts.AfterMs)) {
+	if CloseDecision(facts) != DecisionClose {
 		return nil
 	}
 
@@ -342,10 +351,10 @@ func (r *Reviews) checkLaunch(key string, launch *Launch) *screenCheck {
 		return nil
 	}
 
-	r.nextLook[sessionID] = now + lookAgainMs
+	r.nextLook[sessionID] = now + LookAgainMs
 
 	return &screenCheck{
-		key: key, launch: launch, id: sessionID, pid: rowID(session), facts: facts,
+		key: key, launch: launch, id: sessionID, pid: RowID(session), facts: facts,
 	}
 }
 
@@ -358,7 +367,8 @@ func (r *Reviews) resumeHeld(now float64) bool {
 	return now-settledAt < appearMs
 }
 
-func rowID(session *sessions.LiveSession) string {
+// RowID is what a session is read and closed by: its hosted id, or its pid.
+func RowID(session *sessions.LiveSession) string {
 	if session.HostedID != "" {
 		return session.HostedID
 	}
@@ -371,7 +381,7 @@ func (r *Reviews) readScreen(check *screenCheck) {
 
 	r.outside(func() { input = r.deps.InputState(r.ctx, check.pid) })
 
-	check.facts.InputEmpty = input == inputEmpty
+	check.facts.InputEmpty = input == InputEmpty
 	if CloseDecision(check.facts) != DecisionClose {
 		return
 	}
@@ -394,6 +404,7 @@ func (r *Reviews) pin(launch *Launch, sessionID string) {
 	r.save()
 }
 
+// closeFacts takes the input box as empty: it is read only once the rest says to close.
 func (r *Reviews) closeFacts(key string, launch *Launch, idleForMs float64) CloseFacts {
 	reviewed := liveDraft(launch)
 
@@ -402,9 +413,19 @@ func (r *Reviews) closeFacts(key string, launch *Launch, idleForMs float64) Clos
 	}
 
 	return CloseFacts{
-		IdleForMs: idleForMs, InputEmpty: false, ReviewedSinceLaunch: reviewed,
-		AfterMs: max(0, r.deps.Config.CloseAfterMs), CapMs: max(0, r.deps.Config.CloseCapMs),
+		IdleForMs: idleForMs, InputEmpty: true, ReviewedSinceLaunch: reviewed,
+		Finished: postedWhileIdle(launch, r.now()-idleForMs),
+		AfterMs:  max(0, r.deps.Config.CloseAfterMs), CapMs: max(0, r.deps.Config.CloseCapMs),
 	}
+}
+
+// A session that worked after the post has an answer to read, so it gets the usual wait.
+func postedWhileIdle(launch *Launch, idleSince float64) bool {
+	if !posted(launch) {
+		return false
+	}
+
+	return idleSince <= *launch.Draft.PostedAt
 }
 
 func (r *Reviews) closeLaunch(key string, launch *Launch, id, pid string) {
@@ -430,15 +451,23 @@ func (r *Reviews) closeLaunch(key string, launch *Launch, id, pid string) {
 
 	delete(r.finishing, key)
 
-	if code != codeOK {
-		if code != codeBusy {
-			r.logf("reviews: workspace not closed %s", why)
-		}
+	if WasClosed(code, why, r.logf) {
+		r.markClosed(launch, r.now())
+	}
+}
 
-		return
+// WasClosed is whether a CloseWorkspace answer is a close; a failure is logged, a refusal is not.
+func WasClosed(code int, why string, logf func(format string, args ...any)) bool {
+	switch code {
+	case codeOK:
+		return true
+	case codeBusy:
+		return false
 	}
 
-	r.markClosed(launch, r.now())
+	logf("session not closed: %s", why)
+
+	return false
 }
 
 func (r *Reviews) startSweep(current settings.Settings, stale func(repo string) bool) {
