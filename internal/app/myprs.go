@@ -67,6 +67,7 @@ func myPrsDeps(parts reviewsParts, live *sessions.Loop) myprs.Deps {
 			return self.Launch(ctx, launch, opts)
 		},
 		Git: gitIn, DataDir: cfg.DataDir,
+		InputState: live.InputState, CloseWorkspace: closeWorkspace(live),
 		Exists: func(path string) bool {
 			_, err := os.Stat(path)
 
@@ -82,6 +83,7 @@ func myPrsDeps(parts reviewsParts, live *sessions.Loop) myprs.Deps {
 			PollMs: millis(cfg.ReviewPoll), Me: cfg.ReviewMe, Dry: cfg.Dry.MyPrs,
 			FindingBots: cfg.FindingBots, GreptileBot: cfg.GreptileBot,
 			GreptileTrigger: cfg.GreptileTrigger, ProtectedHeads: cfg.ProtectedHeads,
+			CloseAfterMs: millis(cfg.ReviewCloseAfter), CloseCapMs: millis(cfg.MaxReviewCloseAfter),
 			Self: self,
 		},
 	}

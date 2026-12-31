@@ -79,3 +79,18 @@ func Args(choice string) []string {
 
 	panic("advisor: Args was given " + choice + ", which is not a choice")
 }
+
+// ArgsNoSuggestions are Args that also turn off the next prompt Claude Code suggests in its input
+// box, which reads as text you typed.
+func ArgsNoSuggestions(choice string) []string {
+	const off = `"promptSuggestionEnabled":false`
+
+	switch choice {
+	case ClaudeCode:
+		return []string{settingsFlag, `{` + off + `}`}
+	case Fable, Opus, Sonnet:
+		return []string{settingsFlag, `{"advisorModel":"` + choice + `",` + off + `}`}
+	}
+
+	panic("advisor: ArgsNoSuggestions was given " + choice + ", which is not a choice")
+}

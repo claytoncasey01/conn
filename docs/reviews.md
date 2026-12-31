@@ -149,11 +149,16 @@ never taken for the new one.
 
 Conn closes only the sessions it launched, found by their worktree and their name, so your own
 session of that name in another folder is never touched. A session is closed when it is idle with
-an empty input box (a typed draft blocks it), and either:
+an empty input box (a typed draft blocks it), and any of:
 
-- your review landed on GitHub, or its review draft is stored, and it has been idle 10 minutes
-  (`CONN_REVIEW_CLOSE_MIN`, 1 to 60); or
+- you posted its review from Conn while it was idle: it is closed at once; or
+- your review landed on GitHub another way, its review draft is stored but not posted, or it worked
+  on after you posted, and it has been idle 10 minutes (`CONN_REVIEW_CLOSE_MIN`, 1 to 60); or
 - it has been idle an hour with no review.
+
+*Close finished reviews* in [Settings](settings.md#where-sessions-open) turns all of this off, for
+self-reviews too. Conn starts these sessions with Claude Code's prompt suggestions off, since a
+suggested prompt in the input box looks the same as a draft you typed.
 
 A busy session, or one stopped on a prompt, is never closed. In cmux the close ends the whole
 workspace (with `--force`, since cmux refuses otherwise), including a shell in a split pane, so
@@ -226,7 +231,8 @@ click. (What My PRs writes is listed on its own page.)
 
 ## Environment
 
-- `CONN_REVIEW_CLOSE_MIN`: minutes idle after a review before a session is closed (default 10).
+- `CONN_REVIEW_CLOSE_MIN`: minutes idle before a session whose review Conn did not just post is
+  closed (default 10). Self-reviews use it too.
 - `CONN_REVIEW_ME`: your GitHub login, when `gh api user` should not decide it.
 - `CONN_REVIEWS_DRY=1`: fixed sample rows in every state, with no `gh`, Slack, files, cmux or Rex.
   Review launches nothing and Post review is refused. With no `settings.json` it starts from the
@@ -244,7 +250,8 @@ These were tested only against fakes or dry data, never against the real service
 - a real Post review: whether GitHub accepts the comment lines as Conn places them, and the check
   after an unclear failure;
 - reading Slack threads for re-review asks, and the DM search;
-- auto-close against a real cmux or inside Conn, and a review resumed at launch;
+- auto-close against a real cmux or inside Conn, for reviews and self-reviews, and a review resumed
+  at launch;
 - the worktree sweep against real git worktrees;
 - the `owner/*` search and the batched reads by number against a private organization (they were
   checked by hand against a public repo);

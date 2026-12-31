@@ -58,6 +58,7 @@ func TestCDisarmedRoundWithAnOpenSessionHasItsRepliesTaken(t *testing.T) {
 		pull: []func(pull *myprs.PR){cHead("old")},
 		file: cBodyText(cReplyEntry{ThreadID: "t1", Text: reply}),
 	})
+	round.world.Change(func(w *World) { w.Scope.CloseFinished = false })
 	round.setSessions(cSession("self-repo-7-2", cCloneWorktree, "idle"))
 	round.poll(0)
 	round.world.Advance(cMinuteMs)

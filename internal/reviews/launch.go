@@ -276,7 +276,7 @@ func ClaudeArgs(name, model, advisorChoice string, pattern *regexp.Regexp, disal
 	}
 
 	args = append(args, "--name", name, "--model", model)
-	args = append(args, advisor.Args(advisorChoice)...)
+	args = append(args, advisor.ArgsNoSuggestions(advisorChoice)...)
 
 	return append(args, "--", readPrompt), nil
 }

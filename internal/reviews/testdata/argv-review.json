@@ -51,6 +51,8 @@
     "pr-412-acme--widget-app",
     "--model",
     "sonnet",
+    "--settings",
+    "{\"promptSuggestionEnabled\":false}",
     "--",
     "Read .conn/prompt.md and follow it exactly."
   ],

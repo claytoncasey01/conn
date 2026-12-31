@@ -11,7 +11,10 @@ import (
 	"github.com/claytoncasey01/conn/internal/settings"
 )
 
-const appsTail = `,"terminalApp":"cmux","rexPlacement":"conn","rexSession":""}`
+const (
+	closeTail = `,"closeFinished":true}`
+	appsTail  = `,"terminalApp":"cmux","rexPlacement":"conn","rexSession":""` + closeTail
+)
 
 const rexSessionID = "session:0b1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 
@@ -21,7 +24,7 @@ func TestTheSessionsDefaultsOpenInsideAndResume(t *testing.T) {
 	got := js.Stringify(settings.Defaults().Sessions)
 
 	want := `{"where":"inside","resumeOnLaunch":true,"advisor":"claude-code",` +
-		`"terminalApp":"cmux","rexPlacement":"conn","rexSession":""}`
+		`"terminalApp":"cmux","rexPlacement":"conn","rexSession":""` + closeTail
 	if got != want {
 		t.Fatalf("got %s", got)
 	}
@@ -67,13 +70,14 @@ func TestASessionsSectionIsCheckedWhole(t *testing.T) {
 			"Rex, in a session picked",
 			`{"terminalApp":"rex","rexPlacement":"session","rexSession":"` + rexSessionID + `"}`,
 			`{"where":"inside","resumeOnLaunch":true,"advisor":"claude-code",` +
-				`"terminalApp":"rex","rexPlacement":"session","rexSession":"` + rexSessionID + `"}`,
+				`"terminalApp":"rex","rexPlacement":"session","rexSession":"` +
+				rexSessionID + `"` + closeTail,
 			"",
 		},
 		{
 			"Rex, in the conn session", `{"terminalApp":"rex","rexPlacement":"conn"}`,
 			`{"where":"inside","resumeOnLaunch":true,"advisor":"claude-code",` +
-				`"terminalApp":"rex","rexPlacement":"conn","rexSession":""}`,
+				`"terminalApp":"rex","rexPlacement":"conn","rexSession":""` + closeTail,
 			"",
 		},
 		{
@@ -139,6 +143,16 @@ func TestASessionsSectionIsCheckedWhole(t *testing.T) {
 		{
 			"a switch that is not a switch", `{"resumeOnLaunch":"yes"}`, "",
 			`sessions.resumeOnLaunch "yes" is not true or false: set it to true or false`,
+		},
+		{
+			"closing switched off", `{"closeFinished":false}`,
+			`{"where":"inside","resumeOnLaunch":true,"advisor":"claude-code",` +
+				`"terminalApp":"cmux","rexPlacement":"conn","rexSession":"",` +
+				`"closeFinished":false}`, "",
+		},
+		{
+			"closing that is not a switch", `{"closeFinished":1}`, "",
+			"sessions.closeFinished 1 is not true or false: set it to true or false",
 		},
 		{
 			"every problem at once", `{"where":"x","resumeOnLaunch":0,"advisor":"haiku"}`, "",
@@ -217,7 +231,7 @@ func TestAHandEditedPlacementInASessionWithNoneReadsAsConn(t *testing.T) {
 			got := js.Stringify(loaded.Settings.Sessions)
 
 			want := `{"where":"inside","resumeOnLaunch":true,"advisor":"claude-code",` +
-				`"terminalApp":"rex","rexPlacement":"conn","rexSession":""}`
+				`"terminalApp":"rex","rexPlacement":"conn","rexSession":""` + closeTail
 			if got != want {
 				t.Errorf("got %s", got)
 			}
@@ -257,7 +271,8 @@ func TestAHandEditedRexSessionIsKeptWhenItIsAnId(t *testing.T) {
 			rexSessionID+`"}}`), true)
 
 	want := `{"where":"inside","resumeOnLaunch":true,"advisor":"claude-code",` +
-		`"terminalApp":"rex","rexPlacement":"session","rexSession":"` + rexSessionID + `"}`
+		`"terminalApp":"rex","rexPlacement":"session","rexSession":"` +
+		rexSessionID + `"` + closeTail
 	if got := js.Stringify(loaded.Settings.Sessions); got != want {
 		t.Errorf("got %s", got)
 	}
@@ -305,10 +320,12 @@ func TestAPutOfSessionsKeepsWhatItLeavesOut(t *testing.T) {
 
 	store, _ := newStore(t)
 
-	mustUpdate(t, store, "sessions", `{"where":"terminal","resumeOnLaunch":false,"advisor":"opus"}`)
+	mustUpdate(t, store, "sessions", `{"where":"terminal","resumeOnLaunch":false,"advisor":"opus",`+
+		`"closeFinished":false}`)
 	mustUpdate(t, store, "sessions", `{"where":"command"}`)
 
-	want := `{"where":"command","resumeOnLaunch":false,"advisor":"opus"` + appsTail
+	want := `{"where":"command","resumeOnLaunch":false,"advisor":"opus","terminalApp":"cmux",` +
+		`"rexPlacement":"conn","rexSession":"","closeFinished":false}`
 
 	got := js.Stringify(store.Get().Sessions)
 	if got != want {
@@ -326,7 +343,8 @@ func TestAPutOfSessionsKeepsTheTerminalAppAndPlacementItLeavesOut(t *testing.T) 
 	mustUpdate(t, store, "sessions", `{"where":"terminal"}`)
 
 	want := `{"where":"terminal","resumeOnLaunch":true,"advisor":"claude-code",` +
-		`"terminalApp":"rex","rexPlacement":"session","rexSession":"` + rexSessionID + `"}`
+		`"terminalApp":"rex","rexPlacement":"session","rexSession":"` +
+		rexSessionID + `"` + closeTail
 	if got := js.Stringify(store.Get().Sessions); got != want {
 		t.Fatalf("got %s", got)
 	}

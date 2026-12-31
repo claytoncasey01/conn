@@ -632,15 +632,13 @@ func (m *MyPrs) endedUnpushed(facts RoundFacts, pull *PR, now float64) bool {
 		return false
 	}
 
-	last := math.Inf(1)
+	last := math.Inf(-1)
+	if at, found := m.lastWorked[facts.Launch]; facts.SessionGone && found {
+		last = at
+	}
 
-	if facts.SessionGone {
-		last = math.Inf(-1)
-		if at, found := m.lastLive[facts.Launch]; found {
-			last = at
-		}
-	} else if facts.RepliesAt != nil {
-		last = *facts.RepliesAt
+	if facts.RepliesAt != nil {
+		last = math.Max(last, *facts.RepliesAt)
 	}
 
 	start := now
@@ -798,15 +796,16 @@ func (m *MyPrs) markSeen(live []sessions.LiveSession) {
 			session := launchSession(live, launch)
 			if session != nil {
 				m.seen[launch] = true
-				m.lastLive[launch] = now
 			}
 
 			if session == nil {
 				delete(m.idleSince, launch)
 			} else if session.Status != sessionIdle {
 				delete(m.idleSince, launch)
+				m.lastWorked[launch] = now
 			} else if _, found := m.idleSince[launch]; !found {
 				m.idleSince[launch] = now
+				m.lastWorked[launch] = now
 			}
 		}
 	}

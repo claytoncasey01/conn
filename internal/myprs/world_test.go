@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/claytoncasey01/conn/internal/myprs"
+	"github.com/claytoncasey01/conn/internal/reviews"
 	"github.com/claytoncasey01/conn/internal/sessions"
 )
 
@@ -81,6 +82,10 @@ type World struct {
 	ReplyCalls   []DraftCall
 	ResolveIDs   []string
 	ThreadReads  []string
+	Input        string
+	InputReads   []string
+	CloseCode    int
+	Closes       []string
 }
 
 func newWorld(t *testing.T, prs ...*myprs.PR) *World {
@@ -91,10 +96,11 @@ func newWorld(t *testing.T, prs ...*myprs.PR) *World {
 		t: t, Now: worldT0,
 		Scope: myprs.Scope{
 			Setup: false, Allow: []string{"org/*"}, GitHub: true, Slack: true,
-			DraftChannel: &channel, Advisor: "claude-code",
+			DraftChannel: &channel, Advisor: "claude-code", CloseFinished: true,
 		},
 		Clients: true, Clones: map[string]string{"org/repo": "/clone"}, OriginOK: true,
 		Present: map[string]bool{}, Replies: map[string]float64{}, Files: map[string]string{},
+		Input: reviews.InputEmpty, CloseCode: 200,
 	}
 	world.SetList(prs...)
 
@@ -126,12 +132,14 @@ func (w *World) Deps(file string) myprs.Deps {
 		Recorded:    w.recorded,
 		RepoMatches: w.repoMatches, Launch: w.launch, Git: w.git, DataDir: "/data",
 		Exists: w.exists, Writes: worldWrites{w}, RepliesAt: w.repliesAt, ReadFile: w.readFile,
+		InputState: w.inputState, CloseWorkspace: w.closeWorkspace,
 		Draft: w.draft, Record: w.record, Budget: nil, Logger: nil,
 		Config: myprs.Config{
 			PollMs: pollMs, Me: "", Dry: false,
 			FindingBots:     defaults().FindingBots,
 			GreptileBot:     defaults().GreptileBot,
 			GreptileTrigger: defaults().GreptileTrigger, ProtectedHeads: defaults().ProtectedHeads,
+			CloseAfterMs: 10 * cMinuteMs, CloseCapMs: 60 * cMinuteMs,
 			Self: selfOf(),
 		},
 	}
@@ -295,6 +303,28 @@ func (w *World) record(name string, ok bool, detail string) {
 	w.Change(func(w *World) {
 		w.Records = append(w.Records, name+" "+strconv.FormatBool(ok)+" "+detail)
 	})
+}
+
+func (w *World) inputState(_ context.Context, pid string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.InputReads = append(w.InputReads, pid)
+
+	return w.Input
+}
+
+// closeWorkspace ends every session, as closing the only one there is does.
+func (w *World) closeWorkspace(_ context.Context, pid string) (int, string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.Closes = append(w.Closes, pid)
+	if w.CloseCode == 200 {
+		w.Sessions = nil
+	}
+
+	return w.CloseCode, "closeWorkspace"
 }
 
 type worldGh struct{ w *World }

@@ -58,7 +58,8 @@
   let terminalApp = $state(untrack(() => view.settings.sessions.terminalApp))
   let rexPlacement = $state(untrack(() => view.settings.sessions.rexPlacement))
   let rexSession = $state(untrack(() => view.settings.sessions.rexSession))
-  const sessionsDraft = $derived<SessionsSettings>({ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession })
+  let closeFinished = $state(untrack(() => view.settings.sessions.closeFinished))
+  const sessionsDraft = $derived<SessionsSettings>({ where, resumeOnLaunch: resume, advisor: sessionsAdvisor, terminalApp, rexPlacement, rexSession, closeFinished })
 
   let baseGh = untrack(() => view.settings.github)
   let baseSlack = untrack(() => view.settings.slack)
@@ -107,6 +108,7 @@
     terminalApp = s.terminalApp
     rexPlacement = s.rexPlacement
     rexSession = s.rexSession
+    closeFinished = s.closeFinished
   }
 
   const ghDirty = $derived(ghOn !== view.settings.github.enabled)
@@ -522,6 +524,11 @@
     <div class="row">
       {@render sw(resume, 'Resume sessions when conn starts', () => { resume = !resume; edited('sessions') }, 'sessions-resume')}
       <span id="sessions-resume">Resume the sessions that were open when conn quit, when it starts again</span>
+    </div>
+
+    <div class="row">
+      {@render sw(closeFinished, 'Close finished reviews', () => { closeFinished = !closeFinished; edited('sessions') }, 'sessions-close-finished')}
+      <span id="sessions-close-finished">Close a review’s session once its review is posted, and a self-review’s once its round is done</span>
     </div>
 
     <div class="selrow">

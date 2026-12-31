@@ -336,6 +336,7 @@ func TestBFinishedRoundThatPushedNothingIsDisarmed(t *testing.T) {
 		pull: func(p *myprs.PR) { p.HeadSha = "old" }, session: "idle",
 		replies: new(float64(worldT0)),
 	})
+	run.world.Change(func(w *World) { w.Scope.CloseFinished = false })
 	run.poll(0)
 	run.world.Advance(bMin)
 	run.tab.Tick()
@@ -370,6 +371,7 @@ func TestBRoundOverWithItsSessionOpenShowsItsRealStatus(t *testing.T) {
 	t.Parallel()
 
 	run := bRound(t, bRoundOpts{session: "idle", replies: new(float64(worldT0))})
+	run.world.Change(func(w *World) { w.Scope.CloseFinished = false })
 	run.poll(0)
 	run.world.Advance(bMin)
 	run.tab.Tick()

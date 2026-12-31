@@ -124,8 +124,11 @@ repository commits is refused, and nothing is written through it.
   it off, the launch drops the list. With sessions set to open in your terminal or as a command,
   nothing is resumed and the list is kept for later, except the reviews, which Reviews closes. A
   dry run resumes nothing. The checks are in [SECURITY.md](../SECURITY.md#sessions-inside-conn).
+- **Close finished reviews** (on by default). Conn closes a review's session once you post its review,
+  and a self-review's once its round is done (see [Reviews](reviews.md#auto-close) and
+  [My PRs](my-prs.md#when-the-session-closes)). With it off, Conn closes neither.
 - **Advisor model** (`claude-code`, the default, or `fable`, `opus` or `sonnet`). `claude-code`
-  passes nothing, so your own Claude Code `advisorModel` applies; the others start the session
+  sets no advisor, so your own Claude Code `advisorModel` applies; the others start the session
   with that family's newest model as its advisor. Each start can pick another for that one
   session. A History resume passes none: Claude Code keeps the advisor a session started with.
 

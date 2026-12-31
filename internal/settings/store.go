@@ -195,6 +195,10 @@ func keptSessions(sent, saved Sessions, body any) Sessions {
 		kept.RexSession = saved.RexSession
 	}
 
+	if _, present := object.Get(keyCloseFinished); !present {
+		kept.CloseFinished = saved.CloseFinished
+	}
+
 	return kept
 }
 

@@ -128,15 +128,10 @@ func reviewsDeps(parts reviewsParts, live *sessions.Loop) reviews.Deps {
 
 			return reviews.Open(ctx, launch, opts)
 		},
-		Git:        gitIn,
-		InputState: live.InputState,
-		CloseWorkspace: func(ctx context.Context, pid string) (int, string) {
-			reply := live.CloseWorkspace(ctx, pid)
-			why, _ := reply.Body.Get("error")
-
-			return reply.Code, js.String(why)
-		},
-		Exists: nil, WorktreeClone: nil, DraftAt: draftAt, ReadDraft: readDraft,
+		Git:            gitIn,
+		InputState:     live.InputState,
+		CloseWorkspace: closeWorkspace(live),
+		Exists:         nil, WorktreeClone: nil, DraftAt: draftAt, ReadDraft: readDraft,
 		Record: parts.statuses.Record, Budget: parts.budget, Logger: parts.logger,
 		Config: reviews.Config{
 			PollMs: millis(cfg.ReviewPoll), FirstWindowDays: float64(cfg.ReviewFirstWindowDays),
@@ -146,6 +141,15 @@ func reviewsDeps(parts reviewsParts, live *sessions.Loop) reviews.Deps {
 			CloseCapMs:    millis(cfg.MaxReviewCloseAfter),
 			Me:            cfg.ReviewMe, Dry: cfg.Dry.Reviews, NamePattern: cfg.ReviewNamePattern,
 		},
+	}
+}
+
+func closeWorkspace(live *sessions.Loop) func(ctx context.Context, pid string) (int, string) {
+	return func(ctx context.Context, pid string) (int, string) {
+		reply := live.CloseWorkspace(ctx, pid)
+		why, _ := reply.Body.Get("error")
+
+		return reply.Code, js.String(why)
 	}
 }
 

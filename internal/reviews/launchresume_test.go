@@ -75,6 +75,7 @@ func TestResumeAtLaunchResumesTheConversationUnderItsName(t *testing.T) {
 			"a review", nil,
 			[]string{
 				claudeBin, "--resume", resumeID, "--name", resumeName, "--model", resumeModel,
+				"--settings", `{"promptSuggestionEnabled":false}`,
 			},
 		},
 		{
@@ -83,6 +84,7 @@ func TestResumeAtLaunchResumesTheConversationUnderItsName(t *testing.T) {
 			[]string{
 				claudeBin, "--disallowedTools", "Bash(git push:*)", "Bash(gh pr merge:*)",
 				"--resume", resumeID, "--name", resumeName, "--model", resumeModel,
+				"--settings", `{"promptSuggestionEnabled":false}`,
 			},
 		},
 	}

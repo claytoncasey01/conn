@@ -19,11 +19,13 @@ import (
 
 const (
 	statusIdle   = "idle"
-	inputEmpty   = "empty"
 	codeOK       = 200
 	codeBusy     = 409
 	maxFoldersUp = 4096
 )
+
+// InputEmpty is what an InputState call answers for an empty input box.
+const InputEmpty = "empty"
 
 var gitdirLine = regexp.MustCompile(`^gitdir:[` + js.SpaceClass + `]*(.+?)[` + js.SpaceClass +
 	`]*$`)
@@ -332,8 +334,13 @@ func (r *Reviews) checkLaunch(key string, launch *Launch) *screenCheck {
 		r.idleSince[sessionID] = now
 	}
 
+	current, _ := r.settings()
+	if !current.Sessions.CloseFinished {
+		return nil
+	}
+
 	facts := r.closeFacts(key, launch, now-r.idleSince[sessionID])
-	if !anyOf(facts.IdleForMs >= facts.CapMs,
+	if !anyOf(facts.Finished, facts.IdleForMs >= facts.CapMs,
 		all(facts.ReviewedSinceLaunch, facts.IdleForMs >= facts.AfterMs)) {
 		return nil
 	}
@@ -345,7 +352,7 @@ func (r *Reviews) checkLaunch(key string, launch *Launch) *screenCheck {
 	r.nextLook[sessionID] = now + lookAgainMs
 
 	return &screenCheck{
-		key: key, launch: launch, id: sessionID, pid: rowID(session), facts: facts,
+		key: key, launch: launch, id: sessionID, pid: RowID(session), facts: facts,
 	}
 }
 
@@ -358,7 +365,8 @@ func (r *Reviews) resumeHeld(now float64) bool {
 	return now-settledAt < appearMs
 }
 
-func rowID(session *sessions.LiveSession) string {
+// RowID is what a session is read and closed by: its hosted id, or its pid.
+func RowID(session *sessions.LiveSession) string {
 	if session.HostedID != "" {
 		return session.HostedID
 	}
@@ -371,7 +379,7 @@ func (r *Reviews) readScreen(check *screenCheck) {
 
 	r.outside(func() { input = r.deps.InputState(r.ctx, check.pid) })
 
-	check.facts.InputEmpty = input == inputEmpty
+	check.facts.InputEmpty = input == InputEmpty
 	if CloseDecision(check.facts) != DecisionClose {
 		return
 	}
@@ -403,8 +411,18 @@ func (r *Reviews) closeFacts(key string, launch *Launch, idleForMs float64) Clos
 
 	return CloseFacts{
 		IdleForMs: idleForMs, InputEmpty: false, ReviewedSinceLaunch: reviewed,
-		AfterMs: max(0, r.deps.Config.CloseAfterMs), CapMs: max(0, r.deps.Config.CloseCapMs),
+		Finished: postedWhileIdle(launch, r.now()-idleForMs),
+		AfterMs:  max(0, r.deps.Config.CloseAfterMs), CapMs: max(0, r.deps.Config.CloseCapMs),
 	}
+}
+
+// A session that worked after the post has an answer to read, so it gets the usual wait.
+func postedWhileIdle(launch *Launch, idleSince float64) bool {
+	if !posted(launch) {
+		return false
+	}
+
+	return idleSince <= *launch.Draft.PostedAt
 }
 
 func (r *Reviews) closeLaunch(key string, launch *Launch, id, pid string) {

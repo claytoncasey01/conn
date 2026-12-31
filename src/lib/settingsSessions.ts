@@ -13,6 +13,7 @@ export interface SessionsSettings {
   terminalApp: TerminalApp
   rexPlacement: RexPlacement
   rexSession: string
+  closeFinished: boolean
 }
 
 export const WHERE_CHOICES: readonly { value: Where; label: string; help: string }[] = [
@@ -53,6 +54,7 @@ export function readSessions(v: unknown): SessionsSettings {
     terminalApp: APPS.includes(o.terminalApp) ? (o.terminalApp as TerminalApp) : 'cmux',
     rexPlacement: placed === 'session' && rexSession === '' ? 'conn' : placed,
     rexSession,
+    closeFinished: typeof o.closeFinished === 'boolean' ? o.closeFinished : true,
   }
 }
 
@@ -64,6 +66,7 @@ export const sessionsSection = (s: SessionsSettings): SessionsSettings => ({
   terminalApp: s.terminalApp,
   rexPlacement: s.rexSession === '' ? 'conn' : s.rexPlacement,
   rexSession: s.rexSession,
+  closeFinished: s.closeFinished,
 })
 
 export const sameSessions = (a: SessionsSettings, b: SessionsSettings): boolean =>
@@ -72,7 +75,8 @@ export const sameSessions = (a: SessionsSettings, b: SessionsSettings): boolean 
   a.advisor === b.advisor &&
   a.terminalApp === b.terminalApp &&
   a.rexPlacement === b.rexPlacement &&
-  a.rexSession === b.rexSession
+  a.rexSession === b.rexSession &&
+  a.closeFinished === b.closeFinished
 
 export const rexUnpicked = (s: SessionsSettings): boolean => s.rexPlacement === 'session' && s.rexSession === ''
 
@@ -81,7 +85,8 @@ export const sessionsDiffer = (draft: SessionsSettings, saved: SessionsSettings)
 export const sessionsUntouched = (draft: SessionsSettings, base: SessionsSettings): boolean => sameSessions(draft, base)
 
 export function wroteSessions(sent: SessionsSettings, unpicked = false): string {
-  return `${wroteWhere(sent, unpicked)}. Advisor: ${advisorLabel(sent.advisor)}`
+  const closing = sent.closeFinished ? '' : '. Finished reviews stay open'
+  return `${wroteWhere(sent, unpicked)}${closing}. Advisor: ${advisorLabel(sent.advisor)}`
 }
 
 function wroteWhere(s: SessionsSettings, unpicked: boolean): string {
