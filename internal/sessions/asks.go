@@ -469,6 +469,10 @@ func appError(result run.Result) string {
 		return "it did not answer in time"
 	}
 
+	if result.Spawn != "" {
+		return "its command could not be started"
+	}
+
 	return "it failed and said nothing"
 }
 
