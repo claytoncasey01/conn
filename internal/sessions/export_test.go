@@ -38,3 +38,5 @@ const MaxRexSessionUnits = maxRexSessionUnits
 const MaxReportAge = maxReportAgeMs * time.Millisecond
 
 const MaxToolTerminals = maxToolTerminals
+
+const MaxServerBlocks = maxServerBlocks

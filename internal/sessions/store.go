@@ -791,6 +791,8 @@ func (s *store) detail(
 		built.Activity = js.Clip(session.rex.message, transcript.ActivityUnits)
 	}
 
+	built.Servers = s.serversOf(session)
+
 	return built
 }
 

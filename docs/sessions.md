@@ -18,6 +18,9 @@ has gone, Conn says why.
 
 ## What a row tells you
 
+- **Local servers.** While a dashboard is open, a session in Rex links to the servers running in its
+  terminal, such as a dev server Claude started: up to three, and a count of the rest. Conn builds
+  each link from the port number alone.
 - **Needs input.** A session stopped on a permission prompt, a question or a dialog shows as
   `Needs input`, with what it is waiting for. It sorts first and has its own filter.
 - **Cost.** Each session and agent shows an estimated cost, from the transcripts' token counts at

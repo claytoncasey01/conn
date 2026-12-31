@@ -129,6 +129,8 @@ type Detail struct {
 	Archived      *Archived             `json:"archived,omitempty"`
 	Hosted        bool                  `json:"hosted,omitempty"`
 	ExitCode      *int                  `json:"exitCode,omitempty"`
+	// Servers are the ports of the local servers its terminal runs.
+	Servers []int `json:"servers,omitempty"`
 }
 
 // ToolRow is a terminal running an AI coding tool other than Claude Code, as the page shows it.

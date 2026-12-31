@@ -1,6 +1,7 @@
 package sessions_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -137,23 +138,7 @@ func TestTheTerminalAnswersThePageReadsAreGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got = append(got, '\n')
-
-	if os.Getenv("CONN_UPDATE_GOLDEN") == "1" {
-		err = os.WriteFile(terminalGolden, got, 0o600)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	want, err := os.ReadFile(terminalGolden)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if string(got) != string(want) {
-		t.Errorf("the answers are\n%s\nwant\n%s", got, want)
-	}
+	checkGolden(t, terminalGolden, append(got, '\n'))
 }
 
 func TestAFocusSaysWhatItSelected(t *testing.T) {
@@ -196,4 +181,24 @@ func readRecorded(t *testing.T, name string) string {
 	}
 
 	return string(data)
+}
+
+func checkGolden(t *testing.T, path string, got []byte) {
+	t.Helper()
+
+	if os.Getenv("CONN_UPDATE_GOLDEN") == "1" {
+		err := os.WriteFile(path, got, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !bytes.Equal(got, want) {
+		t.Errorf("%s changed:\n got  %s\n want %s", path, got, want)
+	}
 }
