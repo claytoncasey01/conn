@@ -6,9 +6,6 @@ import (
 )
 
 const (
-	closeCodeOK   = 200
-	closeCodeBusy = 409
-	closeAgainMs  = 30_000
 	// maxWrapUpMs is the longest a round's last message takes after its replies file is written.
 	maxWrapUpMs = 5 * 60_000
 )
@@ -57,25 +54,41 @@ func (m *MyPrs) startCloses(live []sessions.LiveSession, now float64) {
 
 // markGone records the rounds whose session ended, so one reopened from History is left alone.
 func (m *MyPrs) markGone(live []sessions.LiveSession, now float64) {
-	if m.resumeHeld(now) {
-		return
-	}
-
 	changed := false
 
 	for _, launch := range m.openLaunches() {
-		if !m.seen[launch] {
-			continue
-		}
+		if m.sessionGone(launch, now) && launchSession(live, launch) == nil {
+			m.markClosed(launch, now)
 
-		if launchSession(live, launch) == nil {
-			launch.ClosedAt = &now
 			changed = true
 		}
 	}
 
 	if changed {
 		m.save()
+	}
+}
+
+func (m *MyPrs) markClosed(launch *Launch, now float64) {
+	launch.ClosedAt = &now
+	delete(m.nextLook, launch)
+	delete(m.wrappedUp, launch)
+}
+
+// noteWrapUp keeps when a session first went idle with its round's file written, so an answer it
+// gives later is told apart from the round's own last message.
+func (m *MyPrs) noteWrapUp(launch *Launch) {
+	if _, noted := m.wrappedUp[launch]; noted || launch.ClosedAt != nil {
+		return
+	}
+
+	if !m.owned(launch.Worktree) {
+		return
+	}
+
+	at := m.deps.RepliesAt(launch.Worktree)
+	if at != nil && *at > launch.At {
+		m.wrappedUp[launch] = m.idleSince[launch]
 	}
 }
 
@@ -113,7 +126,7 @@ func (m *MyPrs) dueCloses(live []sessions.LiveSession, now float64) []dueClose {
 			continue
 		}
 
-		m.nextLook[launch] = now + closeAgainMs
+		m.nextLook[launch] = now + reviews.LookAgainMs
 
 		facts := m.closeFacts(launch, session, now)
 		if reviews.CloseDecision(facts) != reviews.DecisionClose {
@@ -131,8 +144,11 @@ func (m *MyPrs) closeFacts(launch *Launch, session *sessions.LiveSession, now fl
 ) reviews.CloseFacts {
 	round := m.roundFacts(launch, session, now)
 	over := RoundOver(round)
+	since := m.idleSince[launch]
+
+	m.noteWrapUp(launch)
 	// A session that worked on after its round has an answer to read, so it gets the usual wait.
-	finished := over && now-round.QuietMs-*round.RepliesAt <= maxWrapUpMs
+	finished := over && m.wrappedUp[launch] == since && since-*round.RepliesAt <= maxWrapUpMs
 
 	return reviews.CloseFacts{
 		IdleForMs: round.QuietMs, InputEmpty: true, ReviewedSinceLaunch: over,
@@ -163,18 +179,11 @@ func (m *MyPrs) closeRound(due dueClose) {
 
 	m.outside(func() { code, why = m.deps.CloseWorkspace(m.ctx, due.rowID) })
 
-	if code != closeCodeOK {
-		if code != closeCodeBusy {
-			m.logf("myprs: session not closed %s", why)
-		}
-
+	if !reviews.WasClosed(code, why, m.logf) {
 		return
 	}
 
-	now := m.now()
-	due.launch.ClosedAt = &now
-	delete(m.nextLook, due.launch)
-
+	m.markClosed(due.launch, m.now())
 	m.save()
 	m.bump()
 }

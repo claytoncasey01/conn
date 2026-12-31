@@ -156,6 +156,9 @@ an empty input box (a typed draft blocks it), and any of:
   on after you posted, and it has been idle 10 minutes (`CONN_REVIEW_CLOSE_MIN`, 1 to 60); or
 - it has been idle an hour with no review.
 
+A command pasted outside cmux and Rex, or more than 5 minutes after Conn gave it, opens a session
+Conn does not close.
+
 *Close finished reviews* in [Settings](settings.md#where-sessions-open) turns all of this off, for
 self-reviews too. Conn starts these sessions with Claude Code's prompt suggestions off, since a
 suggested prompt in the input box looks the same as a draft you typed.

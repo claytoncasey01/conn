@@ -260,7 +260,7 @@ Most settings are on the Settings page. A few come from the environment:
 | `CONN_THEME_INDEX` | `claytoncasey01/conn-themes` | Gallery repository, or `off` |
 | `CONN_UPDATE_CHECK` | on | `off` stops the app's check for a newer release |
 | `CONN_REVIEW_ME` | from `gh` | Your GitHub login |
-| `CONN_REVIEW_CLOSE_MIN` | `10` | Minutes idle before a finished review session is closed (1 to 60) |
+| `CONN_REVIEW_CLOSE_MIN` | `10` | Minutes idle before a finished review or self-review session is closed, unless Conn just posted its review or its round just ended (1 to 60) |
 
 The variables that tune My PRs are listed in [my PRs](docs/my-prs.md).
 

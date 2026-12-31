@@ -88,7 +88,8 @@ func readSessions(raw any, present bool, found *problems) Sessions {
 			"drops it")
 	}
 
-	value.ResumeOnLaunch = boolField(object, "resumeOnLaunch", true, SectionSessions, found)
+	value.ResumeOnLaunch = boolField(object, "resumeOnLaunch", value.ResumeOnLaunch,
+		SectionSessions, found)
 
 	chosen, choicePresent := object.Get(keyAdvisor)
 	if choicePresent {
@@ -106,7 +107,8 @@ func readSessions(raw any, present bool, found *problems) Sessions {
 	value.RexPlacement = sessionChoice(object, keyRexPlacement, placements(), PlaceConn, found,
 		"using "+PlaceConn)
 	value.RexSession = sessionRexSession(object, found, "using none")
-	value.CloseFinished = boolField(object, keyCloseFinished, true, SectionSessions, found)
+	value.CloseFinished = boolField(object, keyCloseFinished, value.CloseFinished, SectionSessions,
+		found)
 
 	if rexSessionUnpicked(value) {
 		found.addf("%s: using %s", rexSessionEmpty, PlaceConn)
@@ -153,8 +155,8 @@ func validateSessions(object *js.Object, found *problems) Sessions {
 	value.Where = sessionChoice(object, "where", wheres(), WhereInside, found,
 		"set it to "+orList(wheres()))
 
-	value.ResumeOnLaunch = sessionSwitch(object, "resumeOnLaunch", found)
-	value.CloseFinished = sessionSwitch(object, keyCloseFinished, found)
+	value.ResumeOnLaunch = sessionSwitch(object, "resumeOnLaunch", value.ResumeOnLaunch, found)
+	value.CloseFinished = sessionSwitch(object, keyCloseFinished, value.CloseFinished, found)
 
 	chosen, choicePresent := object.Get(keyAdvisor)
 	if choicePresent {
@@ -184,10 +186,10 @@ func validateSessions(object *js.Object, found *problems) Sessions {
 	return value
 }
 
-func sessionSwitch(object *js.Object, key string, found *problems) bool {
+func sessionSwitch(object *js.Object, key string, fallback bool, found *problems) bool {
 	raw, present := object.Get(key)
 	if !present {
-		return true
+		return fallback
 	}
 
 	on, isBool := raw.(bool)

@@ -24,6 +24,9 @@ const (
 	maxFoldersUp = 4096
 )
 
+// LookAgainMs is the least time between two looks at whether one session can be closed.
+const LookAgainMs = 30_000
+
 // InputEmpty is what an InputState call answers for an empty input box.
 const InputEmpty = "empty"
 
@@ -340,8 +343,7 @@ func (r *Reviews) checkLaunch(key string, launch *Launch) *screenCheck {
 	}
 
 	facts := r.closeFacts(key, launch, now-r.idleSince[sessionID])
-	if !anyOf(facts.Finished, facts.IdleForMs >= facts.CapMs,
-		all(facts.ReviewedSinceLaunch, facts.IdleForMs >= facts.AfterMs)) {
+	if CloseDecision(facts) != DecisionClose {
 		return nil
 	}
 
@@ -349,7 +351,7 @@ func (r *Reviews) checkLaunch(key string, launch *Launch) *screenCheck {
 		return nil
 	}
 
-	r.nextLook[sessionID] = now + lookAgainMs
+	r.nextLook[sessionID] = now + LookAgainMs
 
 	return &screenCheck{
 		key: key, launch: launch, id: sessionID, pid: RowID(session), facts: facts,
@@ -402,6 +404,7 @@ func (r *Reviews) pin(launch *Launch, sessionID string) {
 	r.save()
 }
 
+// closeFacts takes the input box as empty: it is read only once the rest says to close.
 func (r *Reviews) closeFacts(key string, launch *Launch, idleForMs float64) CloseFacts {
 	reviewed := liveDraft(launch)
 
@@ -410,7 +413,7 @@ func (r *Reviews) closeFacts(key string, launch *Launch, idleForMs float64) Clos
 	}
 
 	return CloseFacts{
-		IdleForMs: idleForMs, InputEmpty: false, ReviewedSinceLaunch: reviewed,
+		IdleForMs: idleForMs, InputEmpty: true, ReviewedSinceLaunch: reviewed,
 		Finished: postedWhileIdle(launch, r.now()-idleForMs),
 		AfterMs:  max(0, r.deps.Config.CloseAfterMs), CapMs: max(0, r.deps.Config.CloseCapMs),
 	}
@@ -448,15 +451,23 @@ func (r *Reviews) closeLaunch(key string, launch *Launch, id, pid string) {
 
 	delete(r.finishing, key)
 
-	if code != codeOK {
-		if code != codeBusy {
-			r.logf("reviews: workspace not closed %s", why)
-		}
+	if WasClosed(code, why, r.logf) {
+		r.markClosed(launch, r.now())
+	}
+}
 
-		return
+// WasClosed is whether a CloseWorkspace answer is a close; a failure is logged, a refusal is not.
+func WasClosed(code int, why string, logf func(format string, args ...any)) bool {
+	switch code {
+	case codeOK:
+		return true
+	case codeBusy:
+		return false
 	}
 
-	r.markClosed(launch, r.now())
+	logf("session not closed: %s", why)
+
+	return false
 }
 
 func (r *Reviews) startSweep(current settings.Settings, stale func(repo string) bool) {

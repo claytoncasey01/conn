@@ -76,7 +76,8 @@ Conn closes a round's session once the round is over: its replies file is writte
 has been idle a minute with an empty input box. If you kept working with the session after that, it
 is closed after 10 idle minutes (`CONN_REVIEW_CLOSE_MIN`), and one that never wrote the file after an
 idle hour. What it fixed stays on the row, and History can reopen it; a session you reopen is not
-closed again. *Close finished reviews* in [Settings](settings.md#where-sessions-open) turns this off.
+closed again. A command pasted outside cmux and Rex, or more than 5 minutes after Conn gave it, opens
+a session Conn does not close. *Close finished reviews* in [Settings](settings.md#where-sessions-open) turns this off.
 
 ### Where the session works
 

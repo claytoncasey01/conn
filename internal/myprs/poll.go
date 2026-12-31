@@ -209,8 +209,7 @@ func (m *MyPrs) track(open *js.Map[*PR], read pollRead) []keyedEntry {
 	now := m.now()
 
 	if m.file == nil {
-		m.file = LoadFile(m.deps.File)
-		m.savedSeen = seenOf(m.file)
+		m.readFile()
 	}
 
 	file := m.file
@@ -250,6 +249,11 @@ func (m *MyPrs) track(open *js.Map[*PR], read pollRead) []keyedEntry {
 	}
 
 	return gone
+}
+
+func (m *MyPrs) readFile() {
+	m.file = LoadFile(m.deps.File)
+	m.savedSeen = seenOf(m.file)
 }
 
 func (m *MyPrs) stamp(open *js.Map[*PR], read pollRead, now float64) {
@@ -806,6 +810,7 @@ func (m *MyPrs) markSeen(live []sessions.LiveSession) {
 			} else if _, found := m.idleSince[launch]; !found {
 				m.idleSince[launch] = now
 				m.lastWorked[launch] = now
+				m.noteWrapUp(launch)
 			}
 		}
 	}

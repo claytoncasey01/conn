@@ -155,11 +155,11 @@ test('a Rex session of my own with none picked is an edit a reload keeps, though
 })
 
 test('picking a Rex session makes the draft one to save; clearing a saved one saves the conn session', () => {
-  const picked = { ...CHOSEN, rexSession: REX_SESSION, closeFinished: true }
+  const picked = { ...CHOSEN, rexSession: REX_SESSION }
   assert.equal(rexUnpicked(picked), false)
   assert.equal(sessionsDiffer(picked, SAVED), true)
   assert.equal(sessionsDiffer(picked, picked), false)
-  const cleared = { ...picked, rexSession: '', closeFinished: true }
+  const cleared = { ...picked, rexSession: '' }
   assert.equal(sessionsDiffer(cleared, picked), true)
   assert.deepEqual(sessionsSection(cleared), SAVED)
 })

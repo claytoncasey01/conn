@@ -42,13 +42,12 @@ const (
 
 // Scope is what the settings say, answered fresh on every call.
 type Scope struct {
-	Setup        bool
-	Allow        []string
-	GitHub       bool
-	Slack        bool
-	DraftChannel *string
-	Advisor      string
-	// CloseFinished is whether a finished round's session is closed.
+	Setup         bool
+	Allow         []string
+	GitHub        bool
+	Slack         bool
+	DraftChannel  *string
+	Advisor       string
 	CloseFinished bool
 }
 
@@ -151,7 +150,6 @@ type Deps struct {
 	Launch      func(ctx context.Context, opts LaunchOpts) LaunchResult
 	Git         func(ctx context.Context, args []string, dir string, timeout time.Duration) (string,
 		error)
-	// InputState and CloseWorkspace read and close a session, as the reviews' do.
 	InputState     func(ctx context.Context, pid string) string
 	CloseWorkspace func(ctx context.Context, pid string) (int, string)
 
@@ -216,6 +214,7 @@ type state struct {
 	threadBusy     map[string]bool
 	threadAt       map[string]float64
 	closing        bool
+	wrappedUp      map[*Launch]float64
 	nextLook       map[*Launch]float64
 }
 
@@ -237,7 +236,8 @@ func New(ctx context.Context, deps Deps) *MyPrs {
 		idleSince: map[*Launch]float64{}, lastWorked: map[*Launch]float64{},
 		lastAsk: map[string]float64{}, askError: map[string]askFailure{},
 		drafting: map[string]bool{}, ignored: map[string]int{}, threadBusy: map[string]bool{},
-		threadAt: map[string]float64{}, closing: false, nextLook: map[*Launch]float64{},
+		threadAt: map[string]float64{}, closing: false,
+		wrappedUp: map[*Launch]float64{}, nextLook: map[*Launch]float64{},
 	}
 
 	return tab
@@ -311,6 +311,10 @@ func (m *MyPrs) Tick() {
 
 	if m.dry() {
 		return
+	}
+
+	if m.file == nil {
+		m.readFile()
 	}
 
 	live := m.deps.Sessions()

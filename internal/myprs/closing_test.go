@@ -64,6 +64,16 @@ func TestARoundsSessionIsClosed(t *testing.T) {
 				run.after(0)
 			}, 10,
 		},
+		{
+			"after the usual wait, when it answered you within minutes of the round", written,
+			func(run *cRound) {
+				run.after(30_000)
+				run.setStatus("busy")
+				run.after(cMinuteMs)
+				run.setStatus("idle")
+				run.after(0)
+			}, 10,
+		},
 		{"after an idle hour, with no replies file", nil, func(*cRound) {}, 60},
 		{
 			"after an idle hour, with only an earlier round's file", cAt(worldT0 - 2*hourMs),
@@ -126,6 +136,45 @@ func TestARoundsSessionIsLeftOpen(t *testing.T) {
 			run.world.Change(func(w *World) { bEqual(t, "reads", len(w.InputReads), test.reads) })
 		})
 	}
+}
+
+func TestARoundIsClosedAfterARestartWithNoDashboardOpen(t *testing.T) {
+	t.Parallel()
+
+	run := cNewRound(t, cRoundOpts{replies: cAt(worldT0 - cMinuteMs), session: "idle"})
+	run.world.Change(func(w *World) { w.Clients = false })
+	run.after(0)
+	run.after(cMinuteMs)
+	bEqual(t, "closes", run.closes(), []string{closePid})
+
+	run.world.Change(func(w *World) { bEqual(t, "polls", w.Calls, 0) })
+}
+
+func TestARoundThatEndedWhileConnWasDownIsNotClosedOnceReopened(t *testing.T) {
+	t.Parallel()
+
+	run := cNewRound(t, cRoundOpts{replies: cAt(worldT0 - cMinuteMs)})
+	run.after(0)
+	run.setStatus("idle")
+	run.after(0)
+	run.after(2 * hourMs)
+	bEqual(t, "closes", run.closes(), []string(nil))
+}
+
+func TestARoundWhoseSessionHasNotAppearedYetIsStillClosed(t *testing.T) {
+	t.Parallel()
+
+	run := cNewRound(t, cRoundOpts{
+		launch: []func(launch *myprs.Launch){
+			func(launch *myprs.Launch) { launch.At = worldT0 - cMinuteMs },
+		},
+		replies: cAt(worldT0),
+	})
+	run.after(0)
+	run.setStatus("idle")
+	run.after(0)
+	run.after(cMinuteMs)
+	bEqual(t, "closes", run.closes(), []string{closePid})
 }
 
 func TestASessionOutsideConnsFolderIsLeftOpen(t *testing.T) {
