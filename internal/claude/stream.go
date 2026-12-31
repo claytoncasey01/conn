@@ -67,26 +67,7 @@ func (s *stream) read(line []byte) {
 }
 
 func (s *stream) started(event *js.Object) {
-	needing := []string{}
-
-	for _, item := range list(event, "mcp_servers") {
-		server, isObject := item.(*js.Object)
-		if !isObject {
-			continue
-		}
-
-		name, watched := watchedConnector(server)
-		if !watched {
-			continue
-		}
-
-		if slices.Contains(needing, name) {
-			continue
-		}
-
-		needing = append(needing, name)
-	}
-
+	needing := needingConnectors(event, s.opts.AllowedTools)
 	if len(needing) == 0 {
 		return
 	}
@@ -96,19 +77,41 @@ func (s *stream) started(event *js.Object) {
 	}
 }
 
-func watchedConnector(server *js.Object) (string, bool) {
-	if text(server, "status") != "needs-auth" {
-		return "", false
+// needingConnectors are the connectors a run may use that are missing or signed out.
+func needingConnectors(event *js.Object, allowed []string) []string {
+	servers, isListed := value(event, "mcp_servers").([]any)
+	if !isListed {
+		return nil
 	}
 
-	name := text(server, "name")
-	for _, watched := range []string{"Atlassian", "Slack"} {
-		if strings.HasPrefix(name, claudeAIPrefix+watched) {
-			return strings.TrimSuffix(strings.TrimPrefix(name, claudeAIPrefix), " MCP"), true
+	needing := []string{}
+
+	for _, connector := range []string{"Atlassian", "Slack"} {
+		if !allowsPrefix(allowed, claudeAIToolPrefix+connector) {
+			continue
+		}
+
+		if !hasUsable(servers, connector) {
+			needing = append(needing, connector)
 		}
 	}
 
-	return "", false
+	return needing
+}
+
+func hasUsable(servers []any, connector string) bool {
+	return slices.ContainsFunc(servers, func(item any) bool {
+		server, isObject := item.(*js.Object)
+		if !isObject {
+			return false
+		}
+
+		if text(server, "status") == "needs-auth" {
+			return false
+		}
+
+		return strings.HasPrefix(text(server, "name"), claudeAIPrefix+connector)
+	})
 }
 
 func (s *stream) stepped(event *js.Object) {
@@ -136,7 +139,7 @@ func (s *stream) stepped(event *js.Object) {
 			continue
 		}
 
-		if name == "ToolSearch" {
+		if name == toolSearch {
 			continue
 		}
 
@@ -155,12 +158,7 @@ func outcome(final *js.Object, opts Opts, exit, stderr string) (Answer, error) {
 	}
 
 	if js.Truthy(value(final, "is_error")) {
-		reported := ErrReported.Error()
-		if result := value(final, "result"); result != nil {
-			reported = js.String(result)
-		}
-
-		return Answer{}, reportedError{text: js.Slice(reported, maxReportedShown)}
+		return Answer{}, reportedError{text: js.Slice(reported(final), maxReportedShown)}
 	}
 
 	err := denials(final, opts)
@@ -169,6 +167,30 @@ func outcome(final *js.Object, opts Opts, exit, stderr string) (Answer, error) {
 	}
 
 	return answered(final, opts)
+}
+
+func reported(final *js.Object) string {
+	if result := value(final, "result"); result != nil {
+		message := js.String(result)
+		if js.Trim(message) != "" {
+			return message
+		}
+	}
+
+	messages := []string{}
+
+	for _, item := range list(final, "errors") {
+		message, isText := item.(string)
+		if isText && message != "" {
+			messages = append(messages, message)
+		}
+	}
+
+	if len(messages) == 0 {
+		return ErrReported.Error()
+	}
+
+	return strings.Join(messages, "; ")
 }
 
 func denials(final *js.Object, opts Opts) error {

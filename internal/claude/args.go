@@ -20,10 +20,13 @@ const (
 
 	maxStepArgument = 70
 
-	mcpToolPrefix = "mcp__"
+	mcpToolPrefix      = "mcp__"
+	claudeAIToolPrefix = mcpToolPrefix + "claude_ai_"
+
+	toolSearch = "ToolSearch"
 )
 
-var connectorTool = regexp.MustCompile(`^mcp__claude_ai_(.+?)__(.+)$`)
+var connectorTool = regexp.MustCompile(`^` + claudeAIToolPrefix + `(.+?)__(.+)$`)
 
 // Opts describe one run.
 type Opts struct {
@@ -86,7 +89,7 @@ func Args(opts Opts) []string {
 	}
 
 	// --allowedTools alone is not enough: dontAsk still honours the user's permissions.allow rules.
-	args = append(args, "--tools", strings.Join(BuiltinTools(opts.AllowedTools), ","))
+	args = append(args, "--tools", strings.Join(offeredTools(opts), ","))
 
 	if len(opts.DisallowedTools) > 0 {
 		args = append(args, "--disallowedTools")
@@ -103,6 +106,26 @@ func Args(opts Opts) []string {
 	}
 
 	return args
+}
+
+// Without ToolSearch, Claude Code loads every tool of every connector into the first request.
+func offeredTools(opts Opts) []string {
+	tools := BuiltinTools(opts.AllowedTools)
+	if opts.NoMCP {
+		return tools
+	}
+
+	if !allowsPrefix(opts.AllowedTools, mcpToolPrefix) {
+		return tools
+	}
+
+	return append(tools, toolSearch)
+}
+
+func allowsPrefix(allowed []string, prefix string) bool {
+	return slices.ContainsFunc(allowed, func(tool string) bool {
+		return strings.HasPrefix(tool, prefix)
+	})
 }
 
 // BuiltinTools are the built-in tool names an allow list asks for: "Bash(git log:*)" is Bash.

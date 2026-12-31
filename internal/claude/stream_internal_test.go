@@ -64,6 +64,35 @@ func TestOutcome(t *testing.T) {
 			wantMsg: "claude reported an error",
 		},
 		{
+			name: "an error result with no text gives its errors",
+			lines: []string{
+				`{"type":"result","is_error":true,"subtype":"error_max_budget_usd",` +
+					`"errors":["Reached maximum budget ($0.25)",7,"stopped"]}`,
+			},
+			wantErr: ErrReported,
+			wantMsg: "Reached maximum budget ($0.25); stopped",
+		},
+		{
+			name: "an error result with blank text gives its errors",
+			lines: []string{
+				`{"type":"result","is_error":true,"result":" ","errors":["stopped"]}`,
+			},
+			wantErr: ErrReported,
+			wantMsg: "stopped",
+		},
+		{
+			name:    "an error result with an empty list of errors",
+			lines:   []string{`{"type":"result","is_error":true,"result":"","errors":[]}`},
+			wantErr: ErrReported,
+			wantMsg: "claude reported an error",
+		},
+		{
+			name:    "an error result whose errors are not a list",
+			lines:   []string{`{"type":"result","is_error":true,"errors":"stopped"}`},
+			wantErr: ErrReported,
+			wantMsg: "claude reported an error",
+		},
+		{
 			name: "a denial fails a strict run",
 			lines: []string{
 				`{"type":"result","result":"x","permission_denials":` +
@@ -155,11 +184,15 @@ func TestStreamReportsSignedOutConnectors(t *testing.T) {
 
 	var needing []string
 
-	opts := Opts{OnAuth: func(names []string) { needing = names }}
+	opts := Opts{
+		AllowedTools: []string{
+			"mcp__claude_ai_Atlassian__getJiraIssue", "mcp__claude_ai_Slack__slack_read_channel",
+		},
+		OnAuth: func(names []string) { needing = names },
+	}
 	readAll(opts, `{"type":"system","subtype":"init","mcp_servers":[`+
 		`{"name":"claude.ai Atlassian MCP","status":"needs-auth"},`+
 		`{"name":"claude.ai Atlassian","status":"needs-auth"},`+
-		`{"name":"claude.ai Slack","status":"connected"},`+
 		`{"name":"claude.ai Gmail","status":"needs-auth"},`+
 		`{"name":"claude.ai Slack","status":"needs-auth"}]}`)
 
@@ -169,11 +202,85 @@ func TestStreamReportsSignedOutConnectors(t *testing.T) {
 	}
 }
 
+func TestStreamReportsConnectorsTheRunCannotUse(t *testing.T) {
+	t.Parallel()
+
+	const (
+		slackTool     = "mcp__claude_ai_Slack__slack_read_user_profile"
+		atlassianTool = "mcp__claude_ai_Atlassian__atlassianUserInfo"
+	)
+
+	tests := []struct {
+		name    string
+		allowed []string
+		servers string
+		want    []string
+	}{
+		{
+			name: "the run's connector is not listed", allowed: []string{slackTool},
+			servers: `,"mcp_servers":[{"name":"claude.ai Canva","status":"connected"}]`,
+			want:    []string{"Slack"},
+		},
+		{
+			name: "no server is listed", allowed: []string{atlassianTool, slackTool},
+			servers: `,"mcp_servers":[]`, want: []string{"Atlassian", "Slack"},
+		},
+		{
+			name: "a connector still starting is there", allowed: []string{slackTool},
+			servers: `,"mcp_servers":[{"name":"claude.ai Slack","status":"pending"}]`,
+		},
+		{
+			name: "a connector under its other name is there", allowed: []string{atlassianTool},
+			servers: `,"mcp_servers":[{"name":"claude.ai Atlassian MCP","status":"connected"}]`,
+		},
+		{
+			name: "a signed-out connector is named once", allowed: []string{slackTool},
+			servers: `,"mcp_servers":[{"name":"claude.ai Slack","status":"needs-auth"}]`,
+			want:    []string{"Slack"},
+		},
+		{
+			name: "a signed-out connector beside one that works", allowed: []string{atlassianTool},
+			servers: `,"mcp_servers":[{"name":"claude.ai Atlassian","status":"needs-auth"},` +
+				`{"name":"claude.ai Atlassian MCP","status":"connected"}]`,
+		},
+		{
+			name: "a signed-out connector the run does not use", allowed: []string{atlassianTool},
+			servers: `,"mcp_servers":[{"name":"claude.ai Slack","status":"needs-auth"},` +
+				`{"name":"claude.ai Atlassian","status":"connected"}]`,
+		},
+		{
+			name: "a run that does not use the connector", allowed: []string{"Grep"},
+			servers: `,"mcp_servers":[]`,
+		},
+		{name: "a start that does not list servers", allowed: []string{slackTool}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var needing []string
+
+			opts := Opts{
+				AllowedTools: tt.allowed, OnAuth: func(names []string) { needing = names },
+			}
+			readAll(opts, `{"type":"system","subtype":"init"`+tt.servers+`}`)
+
+			if !slices.Equal(needing, tt.want) {
+				t.Errorf("needing = %q, want %q", needing, tt.want)
+			}
+		})
+	}
+}
+
 func TestStreamSaysNothingWhenEveryConnectorIsSignedIn(t *testing.T) {
 	t.Parallel()
 
 	called := false
-	opts := Opts{OnAuth: func([]string) { called = true }}
+	opts := Opts{
+		AllowedTools: []string{"mcp__claude_ai_Slack__slack_read_channel"},
+		OnAuth:       func([]string) { called = true },
+	}
 	readAll(opts, `{"type":"system","subtype":"init","mcp_servers":[`+
 		`{"name":"claude.ai Slack","status":"connected"}]}`)
 

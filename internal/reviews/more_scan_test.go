@@ -184,7 +184,7 @@ func dStandIn(t *testing.T) (string, string) {
 	return bin, argv
 }
 
-func TestDScanThroughTheRealRunnerTurnsBuiltinsOff(t *testing.T) {
+func TestDScanThroughTheRealRunnerOffersOnlyToolSearch(t *testing.T) {
 	t.Parallel()
 
 	bin, argvFile := dStandIn(t)
@@ -212,7 +212,7 @@ func TestDScanThroughTheRealRunnerTurnsBuiltinsOff(t *testing.T) {
 		t.Fatalf("no --tools in %q", argv)
 	}
 
-	if argv[tools+1] != "" {
+	if argv[tools+1] != "ToolSearch" {
 		t.Errorf("--tools %q", argv[tools+1])
 	}
 

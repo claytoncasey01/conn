@@ -13,7 +13,7 @@ dontAsk
 --max-budget-usd
 0.25
 --tools
-
+ToolSearch
 --disallowedTools
 mcp__claude_ai_Slack__slack_send_message
 mcp__claude_ai_Slack__slack_send_message_draft
